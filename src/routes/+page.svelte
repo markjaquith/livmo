@@ -928,9 +928,9 @@
   </section>
 
   <section class="editorPanel relative col-start-2 row-start-1 row-span-2 flex min-w-0 flex-col gap-4 overflow-x-hidden rounded-none border-l border-[var(--border)] bg-[var(--panel-bg)] p-7 max-[1020px]:col-auto max-[1020px]:row-auto max-[1020px]:border-l-0 max-[1020px]:pb-[calc(184px_+_env(safe-area-inset-bottom))] max-[760px]:p-[22px] max-[760px]:pb-[calc(184px_+_env(safe-area-inset-bottom))] max-[520px]:min-h-[100dvh] max-[520px]:rounded-none max-[520px]:px-4 max-[520px]:pt-[18px] max-[520px]:pb-[calc(184px_+_env(safe-area-inset-bottom))]" aria-label="Label editor">
-    <div class="topBar flex w-full min-w-0 items-start justify-between gap-[18px] max-[1020px]:flex-col max-[1020px]:gap-3">
+    <div class="topBar flex w-full min-w-0 items-start justify-between gap-[18px] max-[1020px]:gap-3">
       <Button
-        class="mobileMenuButton hidden border border-[var(--border)] bg-[var(--panel-subtle)] text-[var(--text-strong)] shadow-[var(--control-shadow)] max-[1020px]:absolute max-[1020px]:right-7 max-[1020px]:top-7 max-[1020px]:inline-flex max-[1020px]:size-11 max-[1020px]:flex-none max-[760px]:right-[22px] max-[760px]:top-[22px] max-[520px]:right-[18px] max-[520px]:top-[18px] [&_svg]:size-[21px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[2.2] [&_svg]:[stroke-linecap:round]"
+        class="mobileMenuButton hidden border border-[var(--border)] bg-[var(--panel-subtle)] text-[var(--text-strong)] shadow-[var(--control-shadow)] max-[1020px]:inline-flex max-[1020px]:size-11 max-[1020px]:flex-none [&_svg]:size-[21px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[2.2] [&_svg]:[stroke-linecap:round]"
         type="button"
         variant="outline"
         size="icon"
@@ -941,7 +941,7 @@
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
       </Button>
-      <div class="titleBlock flex min-w-0 flex-1 flex-col items-start gap-2 max-[1020px]:w-full max-[1020px]:max-w-full max-[1020px]:pr-[72px]">
+      <div class="titleBlock flex min-w-0 flex-1 flex-col items-start gap-2">
         <input
           class="titleInput box-border w-full max-w-[600px] min-w-0 rounded-[3px] border border-transparent bg-transparent px-2 pt-1 pb-2 text-[clamp(26px,4vw,42px)] leading-[1.18] font-extrabold tracking-[-0.01em] text-[var(--text-strong)] outline-none transition-[background,border-color] duration-[120ms] placeholder:text-[color-mix(in_srgb,var(--text-muted),transparent_24%)] hover:border-[var(--border)] hover:bg-[var(--panel-subtle)] focus:border-[var(--border)] focus:bg-[var(--panel-subtle)] max-[1020px]:pr-2"
           bind:value={name}
