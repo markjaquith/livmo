@@ -5,7 +5,7 @@
     <div class="glass">
       <div class="screen">
         <div class="status" aria-hidden="true">
-          9:41
+          <livmo-clock></livmo-clock>
           <span class="camera"></span>
           <svg viewBox="0 0 68 14" fill="currentColor">
             <path d="M0 13V9h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V1h3v12z"/>
@@ -30,6 +30,39 @@
 </div>
 
 <script>
+  customElements.define('livmo-clock', class extends HTMLElement {
+    private timer?: number;
+
+    private update = () => {
+      window.clearTimeout(this.timer);
+      if (document.hidden) {
+        this.textContent = '';
+        return;
+      }
+
+      const now = new Date();
+      // The iPhone status bar omits AM/PM even on a 12-hour clock.
+      this.textContent = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+        .formatToParts(now)
+        .filter(({ type }) => type === 'hour' || type === 'minute')
+        .map(({ value }) => value)
+        .join(':');
+      this.timer = window.setTimeout(this.update, 60_000 - now.getTime() % 60_000);
+    };
+
+    connectedCallback() {
+      document.addEventListener('visibilitychange', this.update);
+      window.addEventListener('pageshow', this.update);
+      this.update();
+    }
+
+    disconnectedCallback() {
+      window.clearTimeout(this.timer);
+      document.removeEventListener('visibilitychange', this.update);
+      window.removeEventListener('pageshow', this.update);
+    }
+  });
+
   for (const form of document.querySelectorAll<HTMLFormElement>('[data-livmo-phone]')) {
     const input = form.querySelector('input')!;
     const measure = document.createElement('canvas').getContext('2d')!;
@@ -121,6 +154,7 @@
     padding: 0 8% 0 12%;
     font: bold 4.25cqw Arial, sans-serif;
   }
+  livmo-clock { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .status svg { width: 17cqw; }
   .camera {
     position: absolute;
