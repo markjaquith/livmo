@@ -78,16 +78,32 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
   const before = points.map(p => p.clone())
   const delta = new Vector3()
   const row = (s: number) => Math.min(Math.floor(s * segments), length * segments - 1) * 2
-  function sample(s: number, side: number) {
+  // Use the same cubic weights for the grip and the fine mesh. Sharing
+  // tangents across joints keeps the rail smooth between solver nodes.
+  function blend(s: number) {
     const i = row(s)
-    return points[i + side]!.clone().lerp(points[i + side + 2]!, s * segments - i / 2)
+    const t = s * segments - i / 2
+    const a = i >= 2 ? .5 * t * (1 - t) ** 2 : 0
+    const b = i + 4 < points.length ? .5 * (1 - t) * t ** 2 : 0
+    return [-a, 1 - t + 2 * a - b, t + 2 * b - a, -b]
+  }
+  function sample(s: number, side: number) {
+    const i = row(s) + side
+    const weights = blend(s)
+    const p = new Vector3()
+    for (let j = 0; j < 4; j++) {
+      if (weights[j]) p.addScaledVector(points[i + 2 * (j - 1)]!, weights[j]!)
+    }
+    return p
   }
   const index = row(grab.s)
-  const v = grab.s * segments - index / 2
   const u = grab.u
-  const weights = [(1-v)*(1-u), (1-v)*u, v*(1-u), v*u]
-  const freeNorm = weights.reduce((sum, w) => sum + w*w, 0)
-  const norm = weights.reduce((sum, w, i) => sum + (index + i < 2 ? 0 : w*w), 0)
+  const grip = blend(grab.s).flatMap((w, j) => {
+    const i = index + 2 * (j - 1)
+    return [{ i, weight: w * (1 - u) }, { i: i + 1, weight: w * u }]
+  }).filter(p => p.weight !== 0)
+  const freeNorm = grip.reduce((sum, p) => sum + p.weight ** 2, 0)
+  const norm = grip.reduce((sum, p) => sum + (p.i < 2 ? 0 : p.weight ** 2), 0)
   const start = sample(grab.s, 0).lerp(sample(grab.s, 1), u)
   const target = start.clone()
   const shift = new Vector3()
@@ -97,14 +113,82 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
   let attached = true
   let held = true
 
-  function constrain(a: number, b: number, distance: number) {
+  const incoming = new Vector3(), outgoing = new Vector3()
+  const axis = new Vector3(), left = new Vector3(), right = new Vector3()
+  function bend(i: number, limit: number, minCosine: number, resistance: number) {
+    const a = points[i - 2]!, b = points[i]!, c = points[i + 2]!
+    const fixed = attached && i < 4
+    // Penalize curvature changes across the whole strip. The second
+    // difference is translation invariant; distribute its gradient in
+    // the ratio 1:-2:1 instead of pushing the middle particle alone.
+    if (resistance) {
+      delta.addVectors(a, c).addScaledVector(b, -2)
+        .sub(rest[i - 2]!).sub(rest[i + 2]!).addScaledVector(rest[i]!, 2)
+      if (!fixed) a.addScaledVector(delta, -resistance)
+      b.addScaledVector(delta, 2 * resistance)
+      c.addScaledVector(delta, -resistance)
+    }
+    // Project excessive turns in their own bending plane, on both
+    // rails, including the two joints straddling a fractional grip.
+    incoming.subVectors(b, a).normalize()
+    outgoing.subVectors(c, b).normalize()
+    const cosine = incoming.dot(outgoing)
+    if (cosine >= minCosine) return 0
+    axis.crossVectors(incoming, outgoing).normalize()
+    left.crossVectors(axis, incoming)
+    right.crossVectors(axis, outgoing)
+    const angle = Math.acos(Math.max(-1, cosine))
+    const correction = step * (angle - limit) / ((fixed ? 3 : 4) + 2 * cosine)
+    if (!fixed) a.addScaledVector(left, -correction)
+    c.addScaledVector(right, -correction)
+    b.addScaledVector(left, correction).addScaledVector(right, correction)
+    return angle
+  }
+
+  function constrain(a: number, b: number, distance: number, minimum = false) {
     delta.subVectors(points[b]!, points[a]!)
+    if (minimum && delta.lengthSq() >= distance * distance) return
     const size = delta.length()
     if (!size) return
     const fixed = attached && a < 2
-    delta.multiplyScalar((1 - distance / size) * (fixed ? 1 : .5))
+    delta.multiplyScalar((1 - distance / size) * (fixed ? 1 : .5) * (minimum ? .5 : 1))
     if (!fixed) points[a]!.add(delta)
     points[b]!.sub(delta)
+  }
+  // Approximate the sloping fascia and rounded lower shell. Project the
+  // target too: a grip behind the shell would crush the adjacent spans.
+  function support(p: Vector3) {
+    if (p.x > -115 && p.x < 94)
+      p.z = Math.max(p.z, Math.min(19, -.56 * p.y, 2 * (p.y + 55)))
+  }
+  function projectLengths() {
+    for (let i = points.length - 2; i >= 2; i -= 2) {
+      constrain(i - 2, i + 1, diagonal)
+      constrain(i - 1, i, diagonal)
+      constrain(i - 2, i, step)
+      constrain(i - 1, i + 1, step)
+      constrain(i, i + 1, stockWidth)
+      if (attached) {
+        support(points[i]!)
+        support(points[i + 1]!)
+      }
+    }
+    if (!attached) constrain(0, 1, stockWidth)
+  }
+  function resistTwist(i: number) {
+    // Off-centre pulls torque the crossbars. Keep the two rail
+    // tangents from pointing in opposite directions at the grip.
+    delta.subVectors(points[i + 1]!, points[i]!).sub(points[i - 1]!).add(points[i - 2]!)
+    const limit = step * .6
+    if (delta.lengthSq() <= limit * limit) return
+    const fixed = attached && i === 2
+    delta.multiplyScalar((1 - limit / delta.length()) / (fixed ? 2 : 4))
+    points[i]!.add(delta)
+    points[i + 1]!.sub(delta)
+    if (!fixed) {
+      points[i - 2]!.sub(delta)
+      points[i - 1]!.add(delta)
+    }
   }
   function pin() {
     // Long-range limits propagate a fast pull through the entire coil
@@ -114,15 +198,16 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
       if (delta.lengthSq() > reach[i]! ** 2) points[i]!.copy(target).add(delta.setLength(reach[i]!))
     }
     delta.copy(target)
-    weights.forEach((w, i) => delta.addScaledVector(points[index + i]!, -w))
-    weights.forEach((w, i) => {
-      if (!attached || index + i >= 2) points[index + i]!.addScaledVector(delta, w / (attached ? Math.max(.2, norm) : freeNorm))
-    })
+    for (const { i, weight } of grip) delta.addScaledVector(points[i]!, -weight)
+    for (const { i, weight } of grip) {
+      if (!attached || i >= 2) points[i]!.addScaledVector(delta, weight / (attached ? Math.max(.2, norm) : freeNorm))
+    }
   }
   return {
     sample,
     move(offset: Vector3) {
       target.copy(start).add(offset)
+      support(target)
       let tension = 0
       for (let i = 0; i < 2; i++) {
         delta.subVectors(target, rest[i]!)
@@ -140,8 +225,8 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
         const { y, z } = natural(Math.floor(i / 2) / segments)
         p.set(p.x, y, z)
       })
-      start.copy(rest[index]!).lerp(rest[index + 2]!, v)
-      start.x = u * stockWidth
+      start.set(0, 0, 0)
+      for (const { i, weight } of grip) start.addScaledVector(rest[i]!, weight)
     },
     // Fixed 120 Hz semi-implicit integration followed by distance projection.
     tick() {
@@ -166,23 +251,38 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
         }
       }
       for (let i = first; i < points.length; i++) points[i]!.addScaledVector(velocity[i]!, 1 / 120)
-      for (let pass = 0; pass < 10; pass++) {
-        if (held) pin()
-        for (let i = points.length - 2; i >= 2; i -= 2) {
-          constrain(i-2, i+1, diagonal)
-          constrain(i-1, i, diagonal)
-          constrain(i-2, i, step)
-          constrain(i-1, i+1, step)
-          constrain(i, i+1, stockWidth)
-          if (attached) {
-            // Approximate the sloping fascia and rounded lower shell.
-            for (const p of [points[i]!, points[i+1]!]) {
-              if (p.y > -65 && p.y < 65 && p.x > -115 && p.x < 94)
-                p.z = Math.max(p.z, Math.min(19, -.56 * p.y))
-            }
+      const radius = settings.bendRadius!
+      const limit = step / radius
+      const minCosine = Math.cos(limit)
+      const resistance = .01 * radius / 16
+      // A circular bend subtending theta has chord 2R sin(theta/2).
+      // Limit compression over several joints to keep the load from
+      // simply moving a crease one segment away from the grip.
+      const chords = [3, 4].map(n => n * limit <= Math.PI ? 2 * radius * Math.sin(n * limit / 2) : 0)
+      const passes = held ? 16 : 10
+      // Bound the extra work for tight folds. Leave a little compliance
+      // when radius, shell contact and the pointer position conflict.
+      for (let pass = 0; pass < passes + 12; pass++) {
+        const finish = pass >= passes
+        if (finish) {
+          // Resolve residual stretch and sharp turns without repinning.
+          for (let i = 2; i < points.length; i++) constrain(i - 2, i, step)
+        } else {
+          if (held) pin()
+          for (let k = 0; k < chords.length; k++) {
+            const span = 2 * (k + 3)
+            if (!chords[k]) continue
+            for (let i = 0; i < points.length - span; i++) constrain(i, i + span, chords[k]!, true)
           }
+          projectLengths()
         }
-        if (!attached) constrain(0, 1, stockWidth)
+        for (let i = 2; i < points.length; i += 2) resistTwist(i)
+        let worst = 0
+        for (let i = 2; i < points.length - 2; i++) {
+          const joint = pass % 2 ? points.length - 1 - i : i
+          worst = Math.max(worst, bend(joint, limit, minCosine, finish ? 0 : resistance))
+        }
+        if (pass >= passes + 3 && worst < limit * 1.35) break
       }
       for (let i = first; i < points.length; i++) {
         velocity[i]!.subVectors(points[i]!, before[i]!).multiplyScalar(120).clampLength(0, 1250)

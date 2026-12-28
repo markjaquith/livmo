@@ -7,6 +7,7 @@ export const controls: Record<string, {
   unit?: string
 }> = {
   curlStrength: { label: 'Curl strength', min: .5, max: 2, step: .05, default: 1, unit: '×' },
+  bendRadius: { label: 'Minimum bend radius', min: 7, max: 18, step: 1, default: 16, unit: 'mm' },
   weight: { label: 'Paper weight', min: .25, max: 2.5, step: .05, default: 1, unit: '×' },
   diameter: { label: 'Single label curl diameter', min: 60, max: 110, step: 1, default: 80, unit: 'mm' },
   coilDiameter: { label: 'Coil diameter', min: 46, max: 60, step: .2, default: 52.4, unit: 'mm' },

@@ -22,6 +22,11 @@ In a browser, drag the printer, type a label on the demo phone and tap Print.
 Check that the printed label stays visible on mobile when the keyboard closes.
 Verify that Copy commands copies the three Homebrew commands.
 
+Run `bun tests/bending.mjs` without a server to check tight pulls, off-axis
+grips, local stretch, and resting curl. In the dev Physics panel, **Minimum
+bend radius** sets the target for resisting folds (default 16 mm). The solver
+allows some give under load. **Curl strength** controls recovery separately.
+
 With the dev or preview server running, exercise the simulated paper, both tear
 paths, the viewport pile, and the touch/software fallback in headless Chromium:
 
