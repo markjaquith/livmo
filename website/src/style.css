@@ -182,7 +182,7 @@ footer { padding-block: 2em; }
     grid-template-columns: 100%;
     margin-inline: 0;
   }
-  .machine { width: min(85%, 305px); margin-bottom: .75rem; }
+  .machine { width: 98vw; justify-self: center; margin-bottom: .75rem; }
   .handset { width: 200px; justify-self: end; }
   #instructions { margin-top: 1.2rem; }
 }
