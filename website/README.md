@@ -22,6 +22,23 @@ In a browser, drag the printer, type a label on the demo phone and tap Print.
 Check that the printed label stays visible on mobile when the keyboard closes.
 Verify that Copy commands copies the three Homebrew commands.
 
+With the dev or preview server running, exercise the simulated paper, both tear
+paths, the viewport pile, and the touch/software fallback in headless Chromium:
+
+```sh
+bun x playwright-core install chromium --only-shell
+bun tests/paper.mjs http://localhost:4321
+bun tests/long-strip.mjs http://localhost:4321
+```
+
+Set `CHROMIUM_PATH` to use an existing Chromium executable instead. The load
+response is an estimate: the first two pitches retain the measured curl, the
+upper span bends under increasing weight, and support limits further sag.
+Each print adds one connected pitch. Older turns use lower-resolution ink
+and fewer mesh rows. The visible pile retains the last twelve torn strips.
+The long-strip test queues 31 jobs in real time and checks the rendered
+length, order, and joins at 7, 15, and 32 pitches, including the initial greeting.
+
 ## Cloudflare Workers Static Assets
 
 `wrangler.jsonc` serves only the generated static files on the custom domain

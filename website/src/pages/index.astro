@@ -41,7 +41,7 @@ brew services start livmo`;
               <div class="controls">
                 <button id="tear" type="button">
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h14v4M3 13v4h14v-4"/><path d="M1 10h18" stroke-dasharray="3 2"/></svg>
-                  Tear off
+                  Tear it off
                 </button>
                 <button id="mute" type="button" aria-label="Mute printer" aria-pressed="false" title="Mute printer">
                   <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -50,11 +50,12 @@ brew services start livmo`;
                     <path class="cross" d="M14 8l4 4m0-4-4 4"/>
                   </svg>
                 </button>
+                <button id="clear-pile" type="button" hidden>Clear pile</button>
               </div>
             </div>
             <div class="handset"><Phone /></div>
           </div>
-          <div id="instructions">Type a label on the phone and tap <strong>Print</strong>.<span id="rotate" hidden> Drag the printer to turn it.</span></div>
+          <div id="instructions">Tap <strong>Print</strong>, then pull the label taut to tear it off.<span id="rotate" hidden> Drag the printer to turn it.</span></div>
           <span id="status" role="status" aria-atomic="true"></span>
         </div>
       </section>
@@ -116,7 +117,7 @@ brew services start livmo`;
       const stage = document.querySelector<HTMLElement>('#printer')!;
       const tear = document.querySelector<HTMLButtonElement>('#tear')!;
       const mute = document.querySelector<HTMLButtonElement>('#mute')!;
-      const printer = mountPrinter(stage, tear);
+      const printer = mountPrinter(stage, tear, document.querySelector<HTMLButtonElement>('#clear-pile')!);
       const devices = document.querySelector('.devices')!;
       const status = document.querySelector('.demo > #status')!;
       document.querySelector<HTMLElement>('#rotate')!.hidden = !stage.querySelector('canvas[tabindex]');
@@ -125,10 +126,10 @@ brew services start livmo`;
         mute.setAttribute('aria-pressed', String(muted));
         mute.title = muted ? 'Unmute printer' : 'Mute printer';
       };
-      tear.onclick = () => {
-        printer.tear();
+      tear.onclick = printer.tear;
+      stage.addEventListener('livmo:tear', () => {
         status.textContent = 'Label strip torn off.';
-      };
+      });
       let count = 0;
       window.addEventListener('livmo:print', (event) => {
         const { text } = (event as CustomEvent<{text: string}>).detail;

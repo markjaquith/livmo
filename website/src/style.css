@@ -74,7 +74,24 @@ p { max-width: 43ch; line-height: 1.48; font-size: clamp(17px, 1.38vw, 21px); ma
 }
 #printer { position: relative; width: 100%; aspect-ratio: 1.25; min-width: 0; }
 #printer canvas { display: block; max-width: 100%; }
-.controls { display: flex; justify-content: center; gap: .4rem; }
+.controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
+.torn-label {
+  position: fixed;
+  left: 0;
+  top: 0;
+  cursor: grab;
+  touch-action: none;
+  z-index: 2;
+}
+.torn-label.held { cursor: grabbing; z-index: 4; pointer-events: none; }
+.controls button, .handset, a, #copy { position: relative; z-index: 3; }
+#clear-pile {
+  position: fixed;
+  z-index: 5;
+  left: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  background: var(--paper);
+}
 .controls button {
   display: flex;
   align-items: center;

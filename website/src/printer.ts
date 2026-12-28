@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { cycle, printerSound, startup } from './sound'
+import { curl, feedFlex, pitch, ribbon, stockWidth, type Grab, type Ribbon } from './paper'
+import { detail, paint, pile, projectStrip, type Project } from './pile'
 
 const greeting = 'Hello, world!'
 type Ink = CanvasRenderingContext2D
@@ -59,83 +61,218 @@ function label(c: Ink, text: string) {
   })
 }
 
-// Six pitches of backing plus one partially emerging label.
-const pitches = 6
-type Strip = (maps: T.CanvasTexture[], travel: number) => void
+type Strip = (maps: T.CanvasTexture[], travel: number, paper?: Ribbon, flex?: number) => void
 
 // 30252: 329 × 1050 dots at 300 dpi. Work in millimetres along the
 // strip, then convert to the model's centimetres at the outlet.
-const pitch = 88.9
-const stockWidth = 329 / 300 * 25.4
 // Register the backing against the left guide of the right-hand outlet,
 // just beyond the rounded end of the slot. Same fraction in both renderers.
 const guideInset = .025
 const paperLeft = 4.86 - 7.84 / 2 + 7.84 * guideInset
-function curl(length: number) {
-  const tight = T.MathUtils.smoothstep(length, 1, 2)
-  const lead = 42 * (1 - (1 - tight) ** 2)
-  // The first tight revolution runs from 26.2 to 23.8 mm (mean 25).
-  const radius = 40 - 13.8 * tight
-  const spacing = 2.4 * tight / (2 * Math.PI)
-  const exit = -.68
-  const sin = Math.sin(exit), cos = Math.cos(exit)
-  return (s: number) => {
-    const mm = pitch * s
-    const straight = Math.min(lead, mm)
-    const arc = mm - straight
-    // Radius of curvature decreases by 2.4 mm per revolution. Integrate
-    // ds = (radius - spacing * angle) dAngle to preserve feed length.
-    const r = Math.sqrt(radius ** 2 - 2 * spacing * arc)
-    const angle = exit + 2 * arc / (radius + r)
-    const y = straight * cos + r * Math.sin(angle) - radius * sin - spacing * (Math.cos(angle) - cos)
-    const z = -straight * sin + r * Math.cos(angle) - radius * cos + spacing * (Math.sin(angle) - sin)
-    return { y, z, angle }
-  }
-}
 
-function spool(draw: Strip, describe: (text: string) => void, tear: HTMLButtonElement) {
+function spool(canvas: HTMLCanvasElement, draw: Strip, describe: (text: string) => void,
+  tear: HTMLButtonElement, clear: HTMLButtonElement, hit: (e: PointerEvent) => Grab | undefined,
+  projection: () => Project, rotate?: (dx: number) => void) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  const pileup = pile(clear, motion)
   const maps: T.CanvasTexture[] = []
   const queue: string[] = []
   let frame = 0
+  let settling = 0
   let epoch = 0
   const sound = printerSound(time => { epoch = time })
   let printed = 0
   let total = 0
+  let position = 0
   function insert(text: string) {
-    const map = maps.length > pitches ? maps.pop()! : artwork(329, 1050, () => {})
+    const map = artwork(329, 1050, ink => label(ink, text))
+    map.userData.text = text
     map.anisotropy = 4
-    const ink = map.image.getContext('2d')!
-    ink.resetTransform()
-    label(ink, text)
-    map.needsUpdate = true
     maps.unshift(map)
+    // Older turns occupy fewer pixels. Retain every label and its text,
+    // reducing the raster only as it moves deeper into the roll.
+    for (const age of [8, 24, 64]) {
+      const old = maps[age]
+      if (!old) continue
+      const { width, height } = old.image
+      const smaller = artwork(Math.ceil(width / 2), Math.ceil(height / 2), c =>
+        c.drawImage(old.image, 0, 0, c.canvas.width, c.canvas.height))
+      smaller.userData.text = old.userData.text
+      old.dispose()
+      maps[age] = smaller
+    }
     describe(text)
   }
   function advance() {
-    const position = (performance.now() / 1000 - epoch - startup) / cycle
-    // Catch up after slow or background frames without drifting from audio.
+    const elapsed = performance.now() / 1000 - epoch - startup
+    // Follow the motor clock, but don't skip queued feeds after a suspended tab.
+    const next = Math.min(elapsed / cycle, position + .25)
+    if (next < elapsed / cycle) epoch += elapsed - next * cycle
+    position = next
     const previous = printed
-    while (queue.length && printed <= position) {
+    if (queue.length && printed <= position) {
       insert(queue.shift()!)
       printed++
     }
     if (motion.matches) {
       if (previous !== printed) draw(maps, 1)
-    } else if (printed) draw(maps, Math.min(1, position - printed + 1))
+    } else if (printed) draw(maps, Math.min(1, position - printed + 1), undefined, feedFlex(position * cycle, total * cycle))
     if (position < total) frame = requestAnimationFrame(advance)
     else {
       frame = 0
       tear.disabled = false
+      if (!motion.matches) settling = requestAnimationFrame(settle)
     }
   }
+  function settle() {
+    const elapsed = performance.now() / 1000 - epoch - startup
+    if (elapsed - total * cycle < .85 && !motion.matches) {
+      draw(maps, 1, undefined, feedFlex(elapsed, total * cycle))
+      settling = requestAnimationFrame(settle)
+    } else draw(maps, 1)
+  }
+  let paper: Ribbon | undefined
+  let grab: Grab | undefined
+  let pointer: number | undefined
+  let lastX = 0
+  let animation = 0
+  let clock = 0
+  let released = 0
+  let loose: ReturnType<typeof pileup.add> | undefined
+  let automatic = false
+  let started = 0
+  let lastY = 0
+  let lastTime = 0
+  const velocity = new T.Vector2()
+  function stop() {
+    cancelAnimationFrame(animation)
+    animation = 0
+    paper = grab = undefined
+    automatic = false
+    draw(maps, 1)
+    tear.disabled = !maps.length
+  }
+  function animate(now: number) {
+    if (!paper) return
+    if (!grab && (motion.matches || now - released > 740)) {
+      stop()
+      return
+    }
+    clock = Math.max(clock, now - 66)
+    while (clock < now) {
+      if (automatic) {
+        const t = T.MathUtils.smoothstep(clock - started, 0, 470)
+        if (paper.move(new T.Vector3(-70, -106, 54).multiplyScalar(t))) {
+          rip()
+          return
+        }
+      }
+      paper.tick()
+      clock += 1000 / 120
+    }
+    draw(maps, 1, paper)
+    animation = requestAnimationFrame(animate)
+  }
+  function rip(event?: PointerEvent) {
+    if (!grab || !paper) return
+    paper.tick()
+    sound.tear()
+    describe('')
+    const part = pileup.add(maps.slice(), paper, projection(), grab,
+      event ? velocity.clone() : new T.Vector2(-4, 6), event)
+    if (event) loose = part
+    maps.splice(0).forEach(map => map.dispose())
+    stop()
+    canvas.dispatchEvent(new Event('livmo:tear', { bubbles: true }))
+  }
+  function begin(pick: Grab) {
+    cancelAnimationFrame(settling)
+    sound.unlock()
+    grab = pick
+    tear.disabled = true
+    const length = maps.length
+    paper = ribbon(length, curl(maps.length), pick)
+    started = clock = performance.now()
+    if (!animation) animation = requestAnimationFrame(animate)
+  }
+  function finish() {
+    if (pointer === undefined) return
+    const id = pointer
+    pointer = undefined
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
+    canvas.style.cursor = 'grab'
+    loose?.drop()
+    loose = undefined
+    if (!grab) return
+    grab = undefined
+    paper?.release()
+    released = performance.now()
+    tear.disabled = false
+    if (motion.matches) stop()
+  }
+  canvas.style.touchAction = 'pinch-zoom'
+  canvas.style.cursor = 'grab'
+  canvas.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0 || pointer !== undefined || automatic) return
+    const pick = !frame && maps.length ? hit(e) : undefined
+    if (!pick && !rotate) return
+    canvas.setPointerCapture(e.pointerId)
+    pointer = e.pointerId
+    lastX = e.clientX
+    lastY = e.clientY
+    lastTime = e.timeStamp
+    velocity.set(0, 0)
+    canvas.style.cursor = 'grabbing'
+    if (pick) begin(pick)
+  }
+  function move(e: PointerEvent) {
+    if (pointer !== e.pointerId) return
+    if (loose) loose.move(e)
+    else if (grab && paper) {
+      velocity.lerp(new T.Vector2(e.clientX - lastX, e.clientY - lastY)
+        .multiplyScalar(16.67 / Math.max(8, e.timeStamp - lastTime)), .55)
+      const offset = grab.move(e)
+      // When the camera retreats to fit a long pull, extend the reach of
+      // the hand too. Keep one-to-one tracking for small movements.
+      if (grab.s > 2) {
+        const fraction = offset.length() / (2 * pitch)
+        offset.multiplyScalar(1 + (grab.s - 2) * .5 * T.MathUtils.smoothstep(fraction, .3, 1))
+      }
+      if (paper.move(offset)) rip(e)
+    } else rotate?.(e.clientX - lastX)
+    lastX = e.clientX
+    lastY = e.clientY
+    lastTime = e.timeStamp
+  }
+  canvas.onpointermove = move
+  canvas.onpointerup = e => {
+    if (e.pointerId !== pointer) return
+    move(e)
+    finish()
+  }
+  canvas.onpointercancel = canvas.onlostpointercapture = e => {
+    if (e.pointerId === pointer) finish()
+  }
+  window.addEventListener('blur', finish)
+  function tune() {
+    pileup.refresh()
+    if (!frame && !grab) stop()
+  }
+  if (import.meta.env.DEV) window.addEventListener('livmo:physics-change', tune)
   insert(greeting)
   draw(maps, 1)
   return {
+    get pulling() { return !!grab },
     print(text: string) {
+      cancelAnimationFrame(settling)
+      if (automatic) rip()
+      if (paper) {
+        finish()
+        stop()
+      }
       if (!frame) {
         epoch = performance.now() / 1000
-        printed = total = 0
+        position = printed = total = 0
         tear.disabled = true
       }
       sound.print(epoch, total++)
@@ -144,27 +281,63 @@ function spool(draw: Strip, describe: (text: string) => void, tear: HTMLButtonEl
     },
     toggle: sound.toggle,
     tear() {
-      if (frame || !maps.length) return
-      sound.tear()
-      maps.splice(0).forEach(map => map.dispose())
-      describe('')
-      draw(maps, 1)
-      tear.disabled = true
+      if (tear.disabled || frame || !maps.length) return
+      finish()
+      automatic = true
+      begin({ s: .66, u: .2, move: () => new T.Vector3() })
+      if (motion.matches) rip()
     },
     destroy() {
+      window.removeEventListener('blur', finish)
+      if (import.meta.env.DEV) window.removeEventListener('livmo:physics-change', tune)
+      finish()
+      pileup.destroy()
+      cancelAnimationFrame(animation)
       sound.destroy()
       cancelAnimationFrame(frame)
+      cancelAnimationFrame(settling)
       queue.length = 0
       maps.forEach(map => map.dispose())
     },
   }
 }
 
-function fallback(canvas: HTMLCanvasElement): Strip {
+function fallback(canvas: HTMLCanvasElement) {
   const c = canvas.getContext('2d')!
   canvas.width = 1000
   canvas.height = 800
-  return (maps, travel) => {
+  const left = 705 - 185 + 370 * guideInset
+  let scale = 4.8
+  let oblique = 0
+  const project = (p: T.Vector3, k = scale, tilt = oblique) =>
+    new T.Vector3(left + k * (p.x + p.z * tilt), 442 - k * p.y, p.z * k)
+  const projection = () => {
+    const box = canvas.getBoundingClientRect()
+    const k = scale, tilt = oblique
+    return (p: T.Vector3) => project(p, k, tilt).multiplyScalar(box.width / 1000).add(new T.Vector3(box.left, box.top, 0))
+  }
+  let rows: ReturnType<typeof projectStrip> = []
+  let bands = detail(1)
+  let order: number[] = []
+  function hit(e: PointerEvent): Grab | undefined {
+    const box = canvas.getBoundingClientRect()
+    const k = 1000 / box.width
+    const mm = k / scale
+    const pos = new T.Vector2((e.clientX - box.left) * k, (e.clientY - box.top) * k)
+    for (const i of order) {
+      const [a, b] = rows[i]!
+      const [c] = rows[i + 1]!
+      const x = new T.Vector2(b.x - a.x, b.y - a.y)
+      const y = new T.Vector2(c.x - a.x, c.y - a.y)
+      const delta = pos.clone().sub(new T.Vector2(a.x, a.y))
+      const u = delta.cross(y) / x.cross(y)
+      const v = x.cross(delta) / x.cross(y)
+      if (!(u >= 0 && u <= 1 && v >= 0 && v <= 1)) continue
+      return { s: (i + v) / bands, u, move: ev =>
+        new T.Vector3(ev.clientX - e.clientX, e.clientY - ev.clientY, 0).multiplyScalar(mm) }
+    }
+  }
+  const draw: Strip = (maps, travel, paper, flex) => {
     c.clearRect(0, 0, 1000, 800)
     function panel(x: number, y: number, w: number, h: number, r: number, ...colors: string[]) {
       const g = c.createLinearGradient(0, y, 0, y + h)
@@ -189,24 +362,22 @@ function fallback(canvas: HTMLCanvasElement): Strip {
     }
     lettering(c, 'DYMO', 379, 27, 94, '#69b8fa')
     lettering(c, 'LabelWriter® 450 Twin Turbo', 579, 37, 490, '#ddd')
-    // Project short bands of the same curve, stopping at the top of the coil.
-    const point = curl(maps.length - 1 + travel)
-    const left = Math.round(705 - 185 + 370 * guideInset)
-    maps.slice(0, 3).forEach(({ image }, i) => {
-      for (let j = 0; j < 105; j++) {
-        const s = i + travel - j / 105
-        if (s <= 0) continue
-        const { y, angle } = point(s)
-        if (angle > Math.PI / 2) continue
-        const h = (y - point(Math.max(0, s - 1 / 105)).y) * 4.8
-        const top = Math.round(442 - 4.8 * y)
-        const height = Math.round(442 - 4.8 * y + h) - top
-        c.drawImage(image, 0, j * 10, 329, 10, left, top, 146, height)
-        c.fillStyle = `rgba(61,49,44,${.2 * Math.abs(Math.sin(angle))})`
-        c.fillRect(left, top, 146, height)
-      }
+    const length = maps.length - 1 + travel
+    bands = detail(length)
+    const point = curl(length, flex)
+    oblique = .45 * T.MathUtils.smoothstep(length, 2, 5)
+    scale = 4.8
+    rows = projectStrip(length, paper?.sample ?? ((s, side) => {
+      const { y, z } = point(s)
+      return new T.Vector3(side * stockWidth, y, z)
+    }), p => {
+      scale = Math.min(scale, 348 / Math.abs(p.y), 460 / Math.abs(p.x + p.z * oblique))
+      return p
     })
+    rows = rows.map(([a, b]) => [project(a), project(b)] as const)
+    order = paint(c, maps, rows, travel).reverse()
   }
+  return { draw, projection, hit }
 }
 
 // A grid with shared normals; used for the moulded shell and the moving web.
@@ -356,26 +527,35 @@ function build(scene: T.Scene) {
   brand('DYMO', 3.15, 1.09, '#5ca5e1', 7.82, 5.08, -.6)
   brand('LabelWriter 450 Twin Turbo', 10.3, .94, '#dadbdd', 3.6, 7.18, -.305)
 
-  const backing = new T.MeshStandardMaterial({ side: T.BackSide, color: 0xe3dfd6, vertexColors: true })
-  const paper = Array.from({ length: pitches + 1 }, () => {
-    const strip = surface(1, 72)
+  const backing = new T.MeshStandardMaterial({ side: T.BackSide, color: 0xdad6cd, vertexColors: true })
+  function panel(index: number) {
+    const rows = index < 8 ? 72 : index < 24 ? 32 : 16
+    const strip = surface(1, rows)
     const mat = new T.MeshStandardMaterial({ roughness: .96, emissive: 0x282828, vertexColors: true })
-    strip.geo.setAttribute('color', new T.BufferAttribute(new Float32Array(73 * 2 * 3), 3))
+    strip.geo.setAttribute('color', new T.BufferAttribute(new Float32Array((rows + 1) * 6), 3))
     const sheet = mesh(strip.geo, mat)
     const reverse = mesh(strip.geo, backing)
     reverse.castShadow = true
     reverse.visible = false
     sheet.visible = false
-    return { ...strip, sheet, reverse, mat }
-  })
-  const feed: Strip = (maps, travel) => {
-    const point = curl(maps.length - 1 + travel)
-    for (const { sheet, reverse } of paper) reverse.visible = sheet.visible = false
+    return { ...strip, sheet, reverse, mat, rows }
+  }
+  const paper: ReturnType<typeof panel>[] = []
+  const bounds = new T.Box3()
+  const feed: Strip = (maps, travel, ribbon, flex) => {
+    const point = curl(maps.length - 1 + travel, flex)
+    bounds.makeEmpty()
+    while (paper.length > maps.length) {
+      const { sheet, reverse, mat, geo } = paper.pop()!
+      body.remove(sheet, reverse)
+      mat.dispose()
+      geo.dispose()
+    }
     maps.forEach((map, index) => {
-      const { sheet, reverse, mat, geo, update } = paper[index]!
+      const { sheet, reverse, mat, geo, update, rows } = paper[index] ??= panel(index)
       const end = index + travel
       const lo = Math.max(0, end - 1)
-      const hi = Math.min(pitches, end)
+      const hi = end
       reverse.visible = sheet.visible = hi > lo
       if (!sheet.visible) return
       mat.map = mat.emissiveMap = map
@@ -384,14 +564,20 @@ function build(scene: T.Scene) {
       const uv = geo.getAttribute('uv')
       const colors = geo.getAttribute('color')
       update((i, j) => {
-        const s = T.MathUtils.lerp(hi, lo, j / 72)
+        const s = T.MathUtils.lerp(hi, lo, j / rows)
         uv.setXY(j * 2 + i, i, 1 + s - end)
         const { y, z, angle } = point(s)
         const shade = 1 - .45 * T.MathUtils.smoothstep(angle, 4.5, 6.5)
           - .22 * T.MathUtils.smoothstep(angle, 10, 13)
         colors.setXYZ(j * 2 + i, shade, shade, shade)
+        if (ribbon) {
+          const p = ribbon.sample(s, i)
+          return [paperLeft + p.x / 10, 6.51 + p.y / 10, 6.09 + p.z / 10]
+        }
         return [paperLeft + i * stockWidth / 10, 6.51 + y / 10, 6.09 + z / 10]
       })
+      geo.computeBoundingBox()
+      bounds.union(geo.boundingBox!)
       uv.needsUpdate = true
       colors.needsUpdate = true
     })
@@ -409,7 +595,14 @@ function build(scene: T.Scene) {
   })
   mesh(new T.PlaneGeometry(33, 20), new T.MeshBasicMaterial({ map: shadow, transparent: true,
     depthWrite: false }), 0, 0, 0).rotation.x = -Math.PI / 2
-  return feed
+  function pick(ray: T.Raycaster) {
+    const hit = ray.intersectObject(body).find(({ object }) =>
+      object.visible && object instanceof T.Mesh && !object.material.transparent)
+    if (!hit?.uv) return
+    const index = paper.findIndex(p => p.sheet === hit.object || p.reverse === hit.object)
+    if (index >= 0) return { point: hit.point, u: hit.uv.x, s: index + hit.uv.y }
+  }
+  return { feed, pick, bounds }
 }
 
 function studio(scene: T.Scene) {
@@ -448,7 +641,7 @@ function studio(scene: T.Scene) {
   scene.add(kicker)
 }
 
-export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement) {
+export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, clear: HTMLButtonElement) {
   const canvas = document.createElement('canvas')
   canvas.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain'
   canvas.setAttribute('role', 'img')
@@ -458,7 +651,8 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement) {
   container.append(canvas)
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true })
   if (!gl) {
-    const strip = spool(fallback(canvas), describe, tear)
+    const { draw, hit, projection } = fallback(canvas)
+    const strip = spool(canvas, draw, describe, tear, clear, hit, projection)
     return {
       ...strip,
       destroy() {
@@ -473,18 +667,45 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement) {
   renderer.shadowMap.type = T.PCFShadowMap
   const scene = new T.Scene()
   studio(scene)
-  const feed = build(scene)
+  const { feed, pick, bounds } = build(scene)
   const camera = new T.PerspectiveCamera(20, 1, 1, 160)
   const home = -.48
   let yaw = home
   let frame = 0
   let extension = 0
+  let hanging = 0
   function render() {
     frame = 0
-    const center = 5.46 + .56 * extension
-    camera.position.setFromSphericalCoords(63 + 2 * extension, Math.PI / 2 - .245, yaw)
-    camera.position.y += center
-    camera.lookAt(0, center, 0)
+    const center = 5.46 + .56 * extension - .62 * hanging
+    // A hanging coil reaches furthest across the view near side-on.
+    const room = hanging * (4 + 17 * T.MathUtils.smoothstep(Math.abs(Math.sin(yaw)), .38, .96))
+    const focus = new T.Vector3(0, center, 0)
+    if (!bounds.isEmpty()) {
+      focus.z = Math.max(0, bounds.max.z - 16) / 2
+      focus.y += Math.max(0, bounds.max.y - 14) / 2
+    }
+    const outward = new T.Vector3().setFromSphericalCoords(1, Math.PI / 2 - .245, yaw)
+    const right = new T.Vector3().crossVectors(camera.up, outward).normalize()
+    const up = new T.Vector3().crossVectors(outward, right)
+    let distance = 63 + 2 * extension + room
+    // Fit the whole strip, including the oldest end and a pulled-out
+    // span, to the actual camera frustum at every rotation.
+    function include(box: T.Box3) {
+      const slope = Math.tan(camera.fov * Math.PI / 360) / camera.zoom * .96
+      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) {
+        for (const z of [box.min.z, box.max.z]) {
+          const p = new T.Vector3(x, y, z).sub(focus)
+          const size = Math.max(Math.abs(p.dot(right)) / camera.aspect, Math.abs(p.dot(up)))
+          distance = Math.max(distance, p.dot(outward) + size / slope)
+        }
+      }
+    }
+    if (!bounds.isEmpty()) include(bounds)
+    if (focus.z || focus.y !== center) include(new T.Box3(new T.Vector3(-10.7, 0, -7.2), new T.Vector3(10.7, 13, 7.8)))
+    camera.far = Math.max(160, distance * 3)
+    camera.updateProjectionMatrix()
+    camera.position.copy(focus).addScaledVector(outward, distance)
+    camera.lookAt(focus)
     renderer.render(scene, camera)
   }
   function redraw() {
@@ -503,30 +724,44 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement) {
   const observer = new ResizeObserver(resize)
   observer.observe(container)
   resize()
-  const strip = spool((maps, travel) => {
+  const ray = new T.Raycaster()
+  function hit(e: PointerEvent): Grab | undefined {
+    const box = canvas.getBoundingClientRect()
+    const view = camera.clone()
+    function aim(ev: PointerEvent) {
+      ray.setFromCamera(new T.Vector2(2 * (ev.clientX - box.left) / box.width - 1,
+        1 - 2 * (ev.clientY - box.top) / box.height), view)
+    }
+    aim(e)
+    const found = pick(ray)
+    if (!found) return
+    const plane = new T.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new T.Vector3()), found.point)
+    return { ...found, move(ev) {
+      aim(ev)
+      return ray.ray.intersectPlane(plane, new T.Vector3())!.sub(found.point).multiplyScalar(10)
+    } }
+  }
+  function projection() {
+    const box = canvas.getBoundingClientRect()
+    const view = camera.clone()
+    return (p: T.Vector3) => {
+      const q = new T.Vector3(paperLeft + p.x / 10, 6.51 + p.y / 10, 6.09 + p.z / 10).project(view)
+      return new T.Vector3(box.left + (1 + q.x) * box.width / 2, box.top + (1 - q.y) * box.height / 2, -q.z)
+    }
+  }
+  const strip = spool(canvas, (maps, travel, paper, flex) => {
     extension = T.MathUtils.clamp(maps.length - 2 + travel, 0, 1)
-    feed(maps, travel)
+    hanging = T.MathUtils.smoothstep(maps.length - 1 + travel, 2.75, 4)
+    feed(maps, travel, paper, flex)
     redraw()
-  }, describe, tear)
-  canvas.style.touchAction = 'pan-y'
-  canvas.style.cursor = 'grab'
+  }, describe, tear, clear, hit, projection, dx => {
+    yaw -= dx * 4 / canvas.clientWidth
+    redraw()
+  })
   canvas.tabIndex = 0
   canvas.setAttribute('aria-description', 'Drag or use the left and right arrows to rotate. Home resets the view.')
-  let lastX = 0
-  canvas.onpointerdown = e => {
-    if (!e.isPrimary || e.button !== 0) return
-    canvas.setPointerCapture(e.pointerId)
-    lastX = e.clientX
-    canvas.style.cursor = 'grabbing'
-  }
-  canvas.onpointermove = e => {
-    if (!canvas.hasPointerCapture(e.pointerId)) return
-    yaw -= (e.clientX - lastX) * 4 / canvas.clientWidth
-    lastX = e.clientX
-    redraw()
-  }
-  canvas.onlostpointercapture = () => { canvas.style.cursor = 'grab' }
   canvas.onkeydown = e => {
+    if (strip.pulling) return
     if (e.key === 'Home') yaw = home
     else if (e.key === 'ArrowLeft') yaw += .13
     else if (e.key === 'ArrowRight') yaw -= .13

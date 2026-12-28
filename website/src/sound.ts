@@ -44,6 +44,10 @@ export function printerSound(onStartup: (time: number) => void) {
   let start = 0
   let burst = 0
   return {
+    unlock() {
+      // A tension crossing may happen after the activating pointer gesture.
+      if (!muted) void play([rip], () => {})
+    },
     print(epoch: number, index: number) {
       if (!index) {
         burst++
