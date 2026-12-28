@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "livmo-website",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "livmo.markjaquith.com", "custom_domain": true }
+  ],
+  "assets": { "directory": "./dist" }
+}

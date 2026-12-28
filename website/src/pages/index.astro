@@ -1,0 +1,136 @@
+---
+import '@fontsource-variable/archivo/standard.css';
+import '../style.css';
+
+const repo = 'https://github.com/markjaquith/livmo';
+const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
+const install = `brew install librsvg libusb pkgconf
+git clone ${repo}.git
+cd livmo
+bun install --frozen-lockfile
+bun run build
+bun run start`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Livmo — Print labels on your Mac without DYMO software</title>
+    <meta name="description" content="Design, save and print labels from a browser or terminal. Livmo connects your Mac directly to a DYMO LabelWriter 450 Twin Turbo over USB." />
+    <link rel="canonical" href={Astro.site} />
+    <link rel="icon" href="/roll.svg" />
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img src="/roll.svg" alt="" width="48" height="40" />Livmo</div>
+      <nav>
+        <a href="#install">Install</a>
+        <a href={repo}>GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="intro">
+          <h1>Keep the printer.<br />Uninstall the<br />DYMO software.</h1>
+          <p>Use your LabelWriter 450 Twin Turbo from your Mac’s browser or terminal. You can even <a href="#phone">print from your phone with Tailscale</a>.</p>
+          <a class="action" href="#install">Install on macOS <span aria-hidden="true">↓</span></a>
+        </div>
+        <div class="demo">
+          <div id="printer" role="img" aria-label="Label printer showing Hello, world!"></div>
+          <form hidden aria-label="Try the label printer">
+            <div class="controls">
+              <input name="label" type="text" aria-label="Label text" value="Hello, world!" placeholder="Type a label" required maxlength="32" pattern=".*\S.*" title="Enter some label text" />
+              <button>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">
+                  <path d="M6 8V2h12v6M6 17H2V8h20v9h-4M6 14h12v8H6zM17 11h2"/>
+                </svg>
+                Print
+              </button>
+            </div>
+            <div class="caption">
+              <span id="status" role="status">Try a virtual label</span>
+              <span id="rotate">↔ Drag to rotate</span>
+            </div>
+          </form>
+        </div>
+      </section>
+      <section class="uninstall">
+        <div>
+          <h2>Yes, all four.</h2>
+          <p>Livmo talks directly to the printer over USB using libusb. It doesn’t need a CUPS print queue. You can uninstall these DYMO components if your other printers and apps don’t need them.</p>
+        </div>
+        <ul>
+          <li>DYMO Connect for Desktop</li>
+          <li>DYMO Label Software</li>
+          <li>DYMO Web Service</li>
+          <li>DYMO printer driver</li>
+        </ul>
+      </section>
+      <section id="phone">
+        <div>
+          <h2>Print from your phone.</h2>
+          <p>Livmo can join your Tailscale tailnet directly as its own device. Remote access is optional and limited to your Tailscale account.</p>
+        </div>
+        <div>
+          <p>With Tailscale connected, open Livmo’s private HTTPS address in your phone’s browser and print from anywhere. No Livmo mobile app needed.</p>
+          <p>Keep your Mac on, running Livmo and connected to the printer over USB.</p>
+          <p><a href={tailscale}>Set up Tailscale with the full build</a></p>
+        </div>
+      </section>
+      <section id="install">
+        <div>
+          <h2>Install on macOS</h2>
+          <p>Livmo supports one printer and one label size: the <strong>DYMO LabelWriter 450 Twin Turbo</strong> with <strong>30252 Address</strong> labels.</p>
+          <p>Connect it by USB. With <a href="https://bun.sh/">Bun</a>, <a href="https://brew.sh/">Homebrew</a> and the <a href="https://developer.apple.com/xcode/resources/">Xcode Command Line Tools</a> installed, run these commands in Terminal.</p>
+        </div>
+        <div class="commands">
+          <pre tabindex="0"><code>{install}</code></pre>
+          <button id="copy" hidden aria-live="polite">Copy commands</button>
+          <p>Then open <a href="http://127.0.0.1:9595/">127.0.0.1:9595</a> to make your first label.</p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <span>Made by <a href="https://markjaquith.com/">Mark Jaquith</a></span>
+      <a href={`${repo}#cli-and-configuration`}>CLI &amp; configuration</a>
+    </footer>
+    <script>
+      import { mountPrinter } from '../printer';
+
+      const copy = document.querySelector<HTMLButtonElement>('#copy')!;
+      const commands = document.querySelector('pre')!;
+      copy.hidden = !navigator.clipboard;
+      copy.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(commands.textContent!);
+          copy.textContent = 'Copied!';
+        } catch {
+          window.getSelection()?.selectAllChildren(commands);
+          copy.textContent = 'Press ⌘C to copy';
+        }
+        setTimeout(() => copy.textContent = 'Copy commands', 2500);
+      };
+
+      const stage = document.querySelector<HTMLElement>('#printer')!;
+      const printer = mountPrinter(stage);
+      const form = document.querySelector('form')!;
+      const input = form.querySelector('input')!;
+      const status = document.querySelector('#status')!;
+      document.querySelector<HTMLElement>('#rotate')!.hidden = !stage.querySelector('canvas');
+      form.hidden = false;
+      input.onfocus = () => input.select();
+      let count = 0;
+      form.onsubmit = (event) => {
+        event.preventDefault();
+        const text = input.value.trim();
+        printer.print(text);
+        stage.setAttribute('aria-label', `Label printer showing ${text}`);
+        status.textContent = `Virtual label #${++count}`;
+      };
+      window.addEventListener('pagehide', event => {
+        if (!event.persisted) printer.destroy();
+      });
+    </script>
+  </body>
+</html>
