@@ -1,6 +1,6 @@
 {
-  "name": "Livemo Labels",
-  "short_name": "Livemo",
+  "name": "Livmo Labels",
+  "short_name": "Livmo",
   "description": "Local DYMO label editor and printer.",
   "start_url": "/",
   "scope": "/",
