@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { cycle, printerSound, startup } from './sound'
 
 const greeting = 'Hello, world!'
 type Ink = CanvasRenderingContext2D
@@ -66,6 +67,10 @@ type Strip = (maps: T.CanvasTexture[], travel: number) => void
 // strip, then convert to the model's centimetres at the outlet.
 const pitch = 88.9
 const stockWidth = 329 / 300 * 25.4
+// Register the backing against the left guide of the right-hand outlet,
+// just beyond the rounded end of the slot. Same fraction in both renderers.
+const guideInset = .025
+const paperLeft = 4.86 - 7.84 / 2 + 7.84 * guideInset
 function curl(length: number) {
   const tight = T.MathUtils.smoothstep(length, 1, 2)
   const lead = 42 * (1 - (1 - tight) ** 2)
@@ -88,45 +93,66 @@ function curl(length: number) {
   }
 }
 
-function spool(draw: Strip, describe: (text: string) => void) {
+function spool(draw: Strip, describe: (text: string) => void, tear: HTMLButtonElement) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const maps: T.CanvasTexture[] = []
   const queue: string[] = []
   let frame = 0
+  let epoch = 0
+  const sound = printerSound(time => { epoch = time })
+  let printed = 0
+  let total = 0
   function insert(text: string) {
     const map = maps.length > pitches ? maps.pop()! : artwork(329, 1050, () => {})
     map.anisotropy = 4
-    label(map.image.getContext('2d')!, text)
+    const ink = map.image.getContext('2d')!
+    ink.resetTransform()
+    label(ink, text)
     map.needsUpdate = true
     maps.unshift(map)
     describe(text)
   }
-  function next() {
-    const text = queue.shift()
-    if (text === undefined) return
-    insert(text)
-    const start = performance.now()
-    function advance(now: number) {
-      const t = motion.matches ? 1 : T.MathUtils.smoothstep(now - start, 0, 920)
-      draw(maps, t)
-      if (t < 1) frame = requestAnimationFrame(advance)
-      else {
-        frame = 0
-        next()
-      }
+  function advance() {
+    const position = (performance.now() / 1000 - epoch - startup) / cycle
+    // Catch up after slow or background frames without drifting from audio.
+    const previous = printed
+    while (queue.length && printed <= position) {
+      insert(queue.shift()!)
+      printed++
     }
-    advance(start)
+    if (motion.matches) {
+      if (previous !== printed) draw(maps, 1)
+    } else if (printed) draw(maps, Math.min(1, position - printed + 1))
+    if (position < total) frame = requestAnimationFrame(advance)
+    else {
+      frame = 0
+      tear.disabled = false
+    }
   }
   insert(greeting)
   draw(maps, 1)
   return {
     print(text: string) {
-      // Fast-forward the oldest pending item on exceptionally large bursts.
-      if (queue.length >= pitches * 2) insert(queue.shift()!)
+      if (!frame) {
+        epoch = performance.now() / 1000
+        printed = total = 0
+        tear.disabled = true
+      }
+      sound.print(epoch, total++)
       queue.push(text)
-      if (!frame) next()
+      if (!frame) advance()
+    },
+    toggle: sound.toggle,
+    tear() {
+      if (frame || !maps.length) return
+      sound.tear()
+      maps.splice(0).forEach(map => map.dispose())
+      describe('')
+      draw(maps, 1)
+      tear.disabled = true
     },
     destroy() {
+      sound.destroy()
       cancelAnimationFrame(frame)
       queue.length = 0
       maps.forEach(map => map.dispose())
@@ -165,6 +191,7 @@ function fallback(canvas: HTMLCanvasElement): Strip {
     lettering(c, 'LabelWriter® 450 Twin Turbo', 579, 37, 490, '#ddd')
     // Project short bands of the same curve, stopping at the top of the coil.
     const point = curl(maps.length - 1 + travel)
+    const left = Math.round(705 - 185 + 370 * guideInset)
     maps.slice(0, 3).forEach(({ image }, i) => {
       for (let j = 0; j < 105; j++) {
         const s = i + travel - j / 105
@@ -174,9 +201,9 @@ function fallback(canvas: HTMLCanvasElement): Strip {
         const h = (y - point(Math.max(0, s - 1 / 105)).y) * 4.8
         const top = Math.round(442 - 4.8 * y)
         const height = Math.round(442 - 4.8 * y + h) - top
-        c.drawImage(image, 0, j * 10, 329, 10, 632, top, 146, height)
+        c.drawImage(image, 0, j * 10, 329, 10, left, top, 146, height)
         c.fillStyle = `rgba(61,49,44,${.2 * Math.abs(Math.sin(angle))})`
-        c.fillRect(632, top, 146, height)
+        c.fillRect(left, top, 146, height)
       }
     })
   }
@@ -343,6 +370,7 @@ function build(scene: T.Scene) {
   })
   const feed: Strip = (maps, travel) => {
     const point = curl(maps.length - 1 + travel)
+    for (const { sheet, reverse } of paper) reverse.visible = sheet.visible = false
     maps.forEach((map, index) => {
       const { sheet, reverse, mat, geo, update } = paper[index]!
       const end = index + travel
@@ -362,7 +390,7 @@ function build(scene: T.Scene) {
         const shade = 1 - .45 * T.MathUtils.smoothstep(angle, 4.5, 6.5)
           - .22 * T.MathUtils.smoothstep(angle, 10, 13)
         colors.setXYZ(j * 2 + i, shade, shade, shade)
-        return [4.86 + (i - .5) * stockWidth / 10, 6.51 + y / 10, 6.09 + z / 10]
+        return [paperLeft + i * stockWidth / 10, 6.51 + y / 10, 6.09 + z / 10]
       })
       uv.needsUpdate = true
       colors.needsUpdate = true
@@ -420,19 +448,19 @@ function studio(scene: T.Scene) {
   scene.add(kicker)
 }
 
-export function mountPrinter(container: HTMLElement): { print(text: string): void; destroy(): void } {
+export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement) {
   const canvas = document.createElement('canvas')
   canvas.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain'
   canvas.setAttribute('role', 'img')
   function describe(text: string) {
-    canvas.setAttribute('aria-label', `DYMO LabelWriter 450 Twin Turbo printing “${text}”`)
+    canvas.setAttribute('aria-label', `DYMO LabelWriter 450 Twin Turbo${text ? ` showing “${text}”` : ', empty'}`)
   }
   container.append(canvas)
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true })
   if (!gl) {
-    const strip = spool(fallback(canvas), describe)
+    const strip = spool(fallback(canvas), describe, tear)
     return {
-      print: strip.print,
+      ...strip,
       destroy() {
         strip.destroy()
         canvas.remove()
@@ -476,10 +504,10 @@ export function mountPrinter(container: HTMLElement): { print(text: string): voi
   observer.observe(container)
   resize()
   const strip = spool((maps, travel) => {
-    extension = Math.min(1, maps.length - 2 + travel)
+    extension = T.MathUtils.clamp(maps.length - 2 + travel, 0, 1)
     feed(maps, travel)
     redraw()
-  }, describe)
+  }, describe, tear)
   canvas.style.touchAction = 'pan-y'
   canvas.style.cursor = 'grab'
   canvas.tabIndex = 0
@@ -507,7 +535,7 @@ export function mountPrinter(container: HTMLElement): { print(text: string): voi
     redraw()
   }
   return {
-    print: strip.print,
+    ...strip,
     destroy() {
       observer.disconnect()
       strip.destroy()

@@ -74,6 +74,26 @@ p { max-width: 43ch; line-height: 1.48; font-size: clamp(17px, 1.38vw, 21px); ma
 }
 #printer { position: relative; width: 100%; aspect-ratio: 1.25; min-width: 0; }
 #printer canvas { display: block; max-width: 100%; }
+.controls { display: flex; justify-content: center; gap: .4rem; }
+.controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 .75rem;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid #18171433;
+  border-radius: 6px;
+  font: 650 .92rem 'Archivo Variable', Arial, sans-serif;
+  cursor: pointer;
+}
+.controls button:enabled:hover { color: var(--ink); border-color: currentColor; }
+.controls button:disabled { cursor: default; opacity: .5; }
+.controls svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+#mute[aria-pressed="false"] .cross, #mute[aria-pressed="true"] .waves { display: none; }
 .handset { min-width: 0; }
 #instructions {
   margin-top: 1.6rem;
@@ -145,7 +165,7 @@ footer { padding-block: 2em; }
     grid-template-columns: 100%;
     margin-inline: 0;
   }
-  #printer { width: min(85%, 305px); }
+  .machine { width: min(85%, 305px); margin-bottom: .75rem; }
   .handset { width: 200px; justify-self: end; }
   #instructions { margin-top: 1.2rem; }
 }

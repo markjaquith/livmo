@@ -36,7 +36,22 @@ brew services start livmo`;
         </div>
         <div class="demo" role="group" aria-label="Virtual label printer" aria-describedby="instructions">
           <div class="devices">
-            <div id="printer" role="img" aria-label="Label printer showing Hello, world!"></div>
+            <div class="machine">
+              <div id="printer"></div>
+              <div class="controls">
+                <button id="tear" type="button">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h14v4M3 13v4h14v-4"/><path d="M1 10h18" stroke-dasharray="3 2"/></svg>
+                  Tear off
+                </button>
+                <button id="mute" type="button" aria-label="Mute printer" aria-pressed="false" title="Mute printer">
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M2 7h4l5-4v14l-5-4H2z"/>
+                    <path class="waves" d="M14 7q2 3 0 6m2-9q5 6 0 12"/>
+                    <path class="cross" d="M14 8l4 4m0-4-4 4"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
             <div class="handset"><Phone /></div>
           </div>
           <div id="instructions">Type a label on the phone and tap <strong>Print</strong>.<span id="rotate" hidden> Drag the printer to turn it.</span></div>
@@ -101,15 +116,25 @@ brew services start livmo`;
       };
 
       const stage = document.querySelector<HTMLElement>('#printer')!;
-      const printer = mountPrinter(stage);
+      const tear = document.querySelector<HTMLButtonElement>('#tear')!;
+      const mute = document.querySelector<HTMLButtonElement>('#mute')!;
+      const printer = mountPrinter(stage, tear);
       const devices = document.querySelector('.devices')!;
       const status = document.querySelector('.demo > #status')!;
-      document.querySelector<HTMLElement>('#rotate')!.hidden = !stage.querySelector('canvas');
+      document.querySelector<HTMLElement>('#rotate')!.hidden = !stage.querySelector('canvas[tabindex]');
+      mute.onclick = () => {
+        const muted = printer.toggle();
+        mute.setAttribute('aria-pressed', String(muted));
+        mute.title = muted ? 'Unmute printer' : 'Mute printer';
+      };
+      tear.onclick = () => {
+        printer.tear();
+        status.textContent = 'Label strip torn off.';
+      };
       let count = 0;
       window.addEventListener('livmo:print', (event) => {
         const { text } = (event as CustomEvent<{text: string}>).detail;
         printer.print(text);
-        stage.setAttribute('aria-label', `Label printer showing ${text}`);
         status.textContent = `Virtual label ${++count} sent to printer: ${text}`;
         if (matchMedia('(pointer: coarse), (max-width: 820px)').matches) {
           const field = devices.querySelector<HTMLElement>('input:focus, textarea:focus, [contenteditable]:focus');
