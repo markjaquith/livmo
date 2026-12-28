@@ -1,0 +1,143 @@
+# Livmo Labels
+
+Design, save and print labels from a browser or CLI. The server runs on a Mac with one USB DYMO LabelWriter 450 Twin Turbo (`0922:0022`) and 30252 Address stock. Other printers and stock sizes are unsupported. Remote browsers can connect through optional owner-only Tailscale HTTPS.
+
+**Upgrading an existing checkout?** [Back up and migrate first](docs/operations.md#move-from-an-old-checkout). The production launcher uses a different database location from development. The [HEAD-only Homebrew formula](docs/operations.md#homebrew-pending-publication) is pending publication.
+
+## Run from source
+
+Install [Bun](https://bun.sh/), Xcode Command Line Tools (`xcode-select --install`) and the following dependencies. `pkgconf` provides `pkg-config`; the native helper needs libusb 1.0.27+ and macOS Core Graphics. `librsvg` provides `rsvg-convert` for rendering labels with installed fonts.
+
+```bash
+brew install librsvg libusb pkgconf
+bun install --frozen-lockfile
+bun run build
+bun run start
+```
+
+Open <http://127.0.0.1:9595/> to initialize the database. `bun run start` serves the existing build in the foreground; `bun run serve` rebuilds the local app first. For Tailscale, use [the full build](docs/operations.md#tailscale) instead. Wait for jobs to finish, then press Ctrl-C to stop. Run only one server per printer.
+
+## CLI and configuration
+
+From a second terminal in the checkout, define this shell function for the examples here and in the [operations guide](docs/operations.md). Use the same environment as the server. Skip the function for a packaged CLI.
+
+```bash
+livmo() { bun cli/index.ts "$@"; }
+livmo help
+livmo config path
+livmo config show
+livmo status --json
+livmo printers
+livmo doctor
+livmo open
+livmo print "Sample" --roll right --quantity 2 --dry-run
+livmo print template "Visitor Badge" --set name=Guest --set date=Today --dry-run
+```
+
+The template example requires a saved template with `{{name}}` and `{{date}}`. Supply a name or numeric ID. **Removing `--dry-run` submits a physical job** (default: one copy on the left). `doctor` checks the build, renderer, data, server, printer and enabled Tailscale node; it exits nonzero on failure. `livmo serve` runs the built server in the foreground.
+
+Source defaults work without a file. `livmo config edit` creates a sample if missing and opens it with `$VISUAL`, `$EDITOR` or the macOS text editor. Restart after edits.
+
+```toml
+# Optional top-level setting, relative to the config file or absolute:
+# dataDir = "storage"
+
+[server]
+host = "127.0.0.1"
+port = 9595
+
+[tailscale]
+enabled = false
+hostname = "livmo"
+```
+
+- Config: `$XDG_CONFIG_HOME/livmo/config.toml` (default `~/.config/livmo/config.toml`). `LIVMO_CONFIG` selects an existing file.
+- Data: `$XDG_DATA_HOME/livmo` (default `~/.local/share/livmo`). `LIVMO_DATA_DIR` overrides `dataDir`. Check `dbPath` in `config show` before [backup or restore](docs/operations.md#backup-and-restore).
+- Build: `build/` in the checkout. `LIVMO_BUILD_DIR` selects another build for the CLI and `bun run start`. Use absolute paths for environment overrides.
+- The launcher requires IPv4 loopback and sets the database path to `labels.sqlite` inside the data directory. Legacy `HOST`, `PORT` and `LABEL_DB_PATH` do not configure it. Local processes can read labels and submit jobs without a password. Use a trusted Mac; avoid port forwarding or publishing the HTTP endpoint.
+
+## Development
+
+`bun run dev` compiles the USB helper and starts Vite at <http://127.0.0.1:9595/> with a strict port. Stop any existing service first. Vite uses `LABEL_DB_PATH` or `./data/labels.sqlite` and can print real jobs. For disposable offline development use `LABEL_DB_PATH=:memory: LIVMO_USB_OFFLINE=1 bun run dev`.
+
+TypeScript is kept on 6.0.x because the current Svelte checker requires a second compiler and opt-in flags to use TypeScript 7.
+
+Run validation with `bun run check`, `bun test`, and `bun run build`. Unit tests do not access the label database or submit print jobs.
+
+Run browser regressions with `bun run test:e2e`. These start an isolated in-memory database on port 9596 and use offline USB encoding (or intercept print requests), so they never submit physical print jobs. Tests use installed Google Chrome on macOS; set `CHROME_PATH` to use another Chrome/Chromium executable.
+
+The build script supplies one `BUILD_ID` to both the server and client builds so their hydration globals match. You can supply a unique release ID explicitly with `BUILD_ID=... bun run build`.
+
+`bun run test:server` covers the launcher. `bun run test:package` builds both helpers and runs an isolated offline smoke test; it requires Go like `bun run build:package`.
+
+## Printing
+
+Connect one LabelWriter 450 Twin Turbo (USB `0922:0022`) with `30252 Address` stock. Livmo talks directly to the printer. It needs no macOS print queue, DYMO software, or Rosetta. Avoid printing from other apps at the same time. If the interface is busy, finish any other jobs and close other printer utilities.
+
+Labels are rendered to SVG and converted to PDF with `rsvg-convert`. Core Graphics rasterizes the frozen pages at 300 dpi, preserving the 30252 printable area. The native helper sends monochrome rows directly over libusb. Custom fonts must be installed and visible to `rsvg-convert` on the Mac running the app.
+
+Auto fit and Shrink to fit measure the installed fonts with that same renderer before sizing the final label. This avoids approximate character-width estimates that can clip wide/bold text such as Avenir Next `CR1220` at the DYMO's nonprintable edge. The existing 0.2-inch layout insets and safety allowance remain; None preserves explicit font sizes. Archived reprints bypass fitting and retain their original frozen PDF.
+
+Print quantities (1–99) use one PDF page per label. Each job selects `Left` (default) or `Right`, checks the selected roll before each page, and ejects at the end. Status reflects the currently selected roll. Jobs are serialized in the server process; there is no persistent spooler. After an interrupted transfer, inspect the output before retrying because some pages may already have printed.
+
+After `make -C native`, query hardware status (normally `3` when ready) or encode a PDF offline:
+
+```bash
+native/livmo-usb status
+native/livmo-usb encode Right label.pdf > label.bin
+```
+
+Send `"dryRun": true` to render only, without submission or history. For isolated tests, set `LIVMO_USB_OFFLINE=1` on the server process to simulate ready status and encode without opening USB. Simulated submissions still write history, so use a separate test data directory. **`LABEL_DB_PATH=:memory:` does not disable USB in production.** The `serve` launcher replaces that variable with the configured database path, so jobs can reach the printer.
+
+## REST API
+
+Create a saved label:
+
+```bash
+curl -X POST http://127.0.0.1:9595/api/labels \
+  -H 'content-type: application/json' \
+  --data '{"name":"Example","text":"Hello","fontFamily":"Helvetica-Bold"}'
+```
+
+Dry-run a print:
+
+```bash
+curl -X POST http://127.0.0.1:9595/api/print \
+  -H 'content-type: application/json' \
+  --data '{"text":"Hello","fontFamily":"Helvetica-Bold","dryRun":true}'
+```
+
+Setting `dryRun` to `false` submits a physical job on the left roll by default.
+
+## Print history
+
+Successful print submissions are archived from this version onward; existing saved labels are not backfilled as prints. Recents shows the last two submissions and All lists the latest 200. Each entry records the quantity printed, so a three-copy job is one history entry with quantity 3. Older archives are retained rather than deleted.
+
+History stores the rendered document, fit mode, original template content/version and values, and frozen SVG/PDF bytes in the same SQLite database as saved labels. Editing/deleting the original template cannot change history. Original PDF downloads are byte-exact. Reprint submits the archived PDF (or repackages its frozen first page for a different quantity), never the current template. Use as new label creates an independent editable copy without overwriting the source.
+
+- `GET /api/history?limit=2` — recent summaries (maximum 200).
+- `GET /api/history/:id` — complete snapshot and provenance.
+- `GET /api/history/:id/preview` / `pdf` — frozen image/PDF.
+- `POST /api/history/:id/print` — reprint, accepting `quantity`, `slot`, and optional `dryRun`.
+
+The archive is persisted before USB submission; storage failure prevents printing. Only accepted submissions appear in history (not dry runs or rejected jobs). This records **submission**, not sensor-confirmed physical output. If history confirmation fails after USB transfer, the API returns success with `historyWarning` to prevent a duplicate print. Its pending archive remains in SQLite for manual reconciliation; do not automatically retry. Keep database backups, including the history blobs; the release rollback does not roll back the database.
+
+## Templates
+
+Create a saved label containing placeholders like `{{name}}` and `{{date}}`. Formatting applied to the placeholder text is preserved when values are substituted.
+
+List saved labels that contain template variables:
+
+```bash
+curl http://127.0.0.1:9595/api/templates
+```
+
+Dry-run print a template by name:
+
+```bash
+curl -X POST http://127.0.0.1:9595/api/templates/print \
+  -H 'content-type: application/json' \
+  --data '{"name":"Visitor Badge","values":{"name":"Guest","date":"Today"},"dryRun":true}'
+```
+
+To select a template by ID, replace `"name":"Visitor Badge"` with `"id":1` using the actual saved ID.

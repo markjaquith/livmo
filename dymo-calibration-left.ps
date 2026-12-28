@@ -1,0 +1,75 @@
+%!PS-Adobe-3.0
+%%Title: DYMO 30252 Left Roll Calibration
+%%Creator: OpenCode
+%%Pages: 1
+%%BoundingBox: 0 0 79 252
+%%EndComments
+%%BeginSetup
+<< /PageSize [78.96 252.00] >> setpagedevice
+%%EndSetup
+%%Page: 1 1
+
+/W 78.96 def
+/H 252.00 def
+/IX 4.32 def
+/IY 4.32 def
+/IR 76.08 def
+/IT 235.44 def
+/IW IR IX sub def
+/IH IT IY sub def
+
+1 setlinejoin
+1 setlinecap
+
+% Physical page edge. This may be clipped by the DYMO driver/printer.
+0 setgray
+0.8 setlinewidth
+newpath
+0.4 0.4 moveto
+W 0.8 sub 0.4 lineto
+W 0.8 sub H 0.8 sub lineto
+0.4 H 0.8 sub lineto
+closepath
+stroke
+
+% Driver-reported printable area for w79h252 / 30252 Address labels.
+[3 2] 0 setdash
+0.5 setlinewidth
+newpath
+IX IY moveto
+IR IY lineto
+IR IT lineto
+IX IT lineto
+closepath
+stroke
+[] 0 setdash
+
+/Helvetica-Bold findfont 7 scalefont setfont
+/centerText {
+  dup stringwidth pop 2 div neg 0 rmoveto show
+} def
+
+% Edge/orientation markers in physical-page coordinates.
+W 2 div H 8 sub moveto (TOP) centerText
+W 2 div 4 moveto (BOTTOM) centerText
+gsave
+7 H 2 div translate
+90 rotate
+0 0 moveto (LEFT EDGE) centerText
+grestore
+gsave
+W 7 sub H 2 div translate
+90 rotate
+0 0 moveto (RIGHT EDGE) centerText
+grestore
+
+% Rotated center text, matching the intended app behavior.
+/Helvetica-Bold findfont 14 scalefont setfont
+gsave
+W 2 div H 2 div translate
+90 rotate
+0 0 moveto (LEFT 30252 TEST) centerText
+grestore
+
+showpage
+%%EOF

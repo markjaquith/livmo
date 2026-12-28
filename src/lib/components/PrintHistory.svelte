@@ -1,0 +1,217 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import type { PrintHistoryEntry, PrintHistorySummary } from '$lib/print-history';
+
+  let { refreshKey = 0, onUse, onPrinted }: {
+    refreshKey?: number;
+    onUse: (entry: PrintHistoryEntry) => void | Promise<void>;
+    onPrinted: () => void;
+  } = $props();
+  let recent = $state<PrintHistorySummary[]>([]);
+  let entries = $state<PrintHistorySummary[]>([]);
+  let selected = $state<PrintHistoryEntry | null>(null);
+  let dialog = $state<HTMLDialogElement | null>(null);
+  let mounted = $state(false);
+  let recentLoading = $state(true);
+  let loading = $state(false);
+  let detailLoading = $state(false);
+  let printing = $state(false);
+  let recentError = $state('');
+  let error = $state('');
+  let message = $state('');
+  let recentRequest = 0;
+  let detailRequest = 0;
+
+  async function historyList(limit: number): Promise<PrintHistorySummary[]> {
+    const response = await fetch(`/api/history?limit=${limit}`);
+    if (!response.ok) throw new Error('History could not be loaded. Try again.');
+    return (await response.json()).entries;
+  }
+
+  async function refreshRecent() {
+    const request = ++recentRequest;
+    try {
+      const result = await historyList(2);
+      if (request !== recentRequest) return;
+      recent = result;
+      recentError = '';
+    } catch (cause) {
+      if (request === recentRequest) recentError = cause instanceof Error ? cause.message : 'History could not be loaded.';
+    } finally {
+      if (request === recentRequest) recentLoading = false;
+    }
+  }
+
+  $effect(() => {
+    refreshKey;
+    if (mounted) void refreshRecent();
+  });
+
+  onMount(() => {
+    mounted = true;
+    const interval = window.setInterval(refreshRecent, 30000);
+    window.addEventListener('focus', refreshRecent);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshRecent);
+      recentRequest += 1;
+      detailRequest += 1;
+    };
+  });
+
+  function printedDate(value: string) {
+    return new Date(value).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  async function selectEntry(entry: PrintHistorySummary) {
+    const request = ++detailRequest;
+    selected = null;
+    detailLoading = true;
+    error = '';
+    message = '';
+    try {
+      const response = await fetch(`/api/history/${entry.id}`);
+      if (!response.ok) throw new Error('This history entry could not be loaded.');
+      const result = await response.json();
+      if (request === detailRequest) selected = result.entry;
+    } catch (cause) {
+      if (request === detailRequest) error = cause instanceof Error ? cause.message : 'History entry could not be loaded.';
+    } finally {
+      if (request === detailRequest) detailLoading = false;
+    }
+  }
+
+  async function openHistory(entry?: PrintHistorySummary) {
+    detailRequest += 1;
+    detailLoading = false;
+    selected = null;
+    error = '';
+    message = '';
+    loading = true;
+    dialog?.showModal();
+    if (entry) void selectEntry(entry);
+    try {
+      entries = await historyList(200);
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'History could not be loaded.';
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function reprint() {
+    if (!selected || printing) return;
+    const entry = selected;
+    printing = true;
+    error = '';
+    message = '';
+    try {
+      const response = await fetch(`/api/history/${entry.id}/print`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ quantity: 1, slot: entry.slot })
+      });
+      if (!response.ok) throw new Error('Reprint failed. Check the printer before trying again.');
+      const result = await response.json();
+      message = result.historyWarning ? `1 label submitted. ${result.historyWarning}` : '1 label submitted.';
+      onPrinted();
+      void refreshRecent();
+      // A refresh failure must never be reported as a failed print/retry prompt.
+      try { entries = await historyList(200); } catch { /* Recents reports refresh errors separately. */ }
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : 'Reprint failed.';
+    } finally {
+      printing = false;
+    }
+  }
+
+  async function useAsNewLabel() {
+    if (!selected || printing) return;
+    try {
+      await onUse(selected);
+      dialog?.close();
+    } catch {
+      error = 'Could not open this label in the editor.';
+    }
+  }
+</script>
+
+<section aria-label="Print history" class="historySection mb-6">
+  <div class="mb-3 flex items-center justify-between gap-2">
+    <h2 class="m-0 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">Recents</h2>
+    <button class="allButton rounded px-2 py-1 text-xs font-bold text-[var(--text)] hover:bg-[var(--panel-subtle)]" type="button" aria-label="All print history" onclick={() => openHistory()}>All</button>
+  </div>
+  {#if recentError}
+    <p role="alert" class="text-xs text-[var(--danger)]">{recentError} <button type="button" class="underline" onclick={refreshRecent}>Retry</button></p>
+  {:else if recentLoading}
+    <p class="px-2 text-[13px] text-[var(--text-muted)]">Loading history…</p>
+  {:else if recent.length === 0}
+    <p class="px-2 text-[13px] text-[var(--text-muted)]">No printed labels yet.</p>
+  {/if}
+  <div class="grid gap-1">
+    {#each recent as entry (entry.id)}
+      <button class="recentPrint grid min-w-0 gap-1 rounded-[3px] bg-transparent px-2.5 py-[9px] text-left text-[var(--text)] hover:bg-[var(--panel-subtle)]" type="button" onclick={() => openHistory(entry)}>
+        <strong class="truncate text-sm">{entry.name}</strong>
+        <span class="truncate text-[13px] text-[var(--text-muted)]">{entry.text}</span>
+        <span class="text-[11px] text-[var(--text-muted)]">{printedDate(entry.printedAt)} · {entry.quantity} {entry.quantity === 1 ? 'label' : 'labels'}</span>
+      </button>
+    {/each}
+  </div>
+</section>
+
+<dialog bind:this={dialog} aria-label="Print history" class="historyDialog" onclose={() => { detailRequest += 1; detailLoading = false; }}>
+  <header class="flex items-center justify-between gap-4 border-b border-[var(--border)] p-4">
+    <div><h2 class="m-0 text-lg font-bold">Print history</h2><p class="m-0 mt-1 text-xs text-[var(--text-muted)]">The latest 200 prints, preserved as printed.</p></div>
+    <button type="button" class="historyAction" aria-label="Close print history" onclick={() => dialog?.close()}>Close</button>
+  </header>
+  {#if error}<p role="alert" class="mx-4 text-sm text-[var(--danger)]">{error}</p>{/if}
+  {#if message}<p role="status" class="mx-4 text-sm">{message}</p>{/if}
+  <div class="historyBody">
+    <div class="historyList" aria-label="Previously printed labels" aria-busy={loading}>
+      {#if loading}<p class="p-3 text-sm text-[var(--text-muted)]">Loading…</p>{/if}
+      {#if !loading && !error && entries.length === 0}<p class="p-3 text-sm text-[var(--text-muted)]">No printed labels yet.</p>{/if}
+      {#each entries as entry (entry.id)}
+        <button type="button" class="historyEntry" class:active={selected?.id === entry.id} aria-pressed={selected?.id === entry.id} onclick={() => selectEntry(entry)} disabled={printing}>
+          <strong class="truncate">{entry.name}</strong>
+          <span class="truncate text-[var(--text-muted)]">{entry.text}</span>
+          <span class="text-xs text-[var(--text-muted)]">{printedDate(entry.printedAt)} · {entry.quantity} {entry.quantity === 1 ? 'label' : 'labels'}</span>
+        </button>
+      {/each}
+    </div>
+    <section class="historyDetail" aria-label="Printed label details" aria-busy={detailLoading}>
+      {#if detailLoading}
+        <p class="text-sm text-[var(--text-muted)]">Loading snapshot…</p>
+      {:else if selected}
+        <h3 class="m-0 break-words text-lg font-bold">{selected.name}</h3>
+        <div class="snapshotFrame"><img class="snapshotImage" src={`/api/history/${selected.id}/preview`} alt="Printed label snapshot" /></div>
+        <p class="text-sm whitespace-pre-wrap break-words">{selected.text}</p>
+        <p class="text-xs text-[var(--text-muted)]">{printedDate(selected.printedAt)} · {selected.quantity} {selected.quantity === 1 ? 'label' : 'labels'} · {selected.slot} roll</p>
+        <p class="text-xs text-[var(--text-muted)]">Frozen snapshot. Changes to the original label or template do not change this print.</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="historyAction primaryAction" disabled={printing} onclick={reprint}>{printing ? 'Printing…' : 'Reprint 1 label'}</button>
+          <button type="button" class="historyAction" disabled={printing} onclick={useAsNewLabel}>Use as new label</button>
+          <a class="historyAction" href={`/api/history/${selected.id}/pdf`} target="_blank" rel="noreferrer">Original PDF</a>
+        </div>
+      {:else}
+        <p class="text-sm text-[var(--text-muted)]">Select a print to see its original label.</p>
+      {/if}
+    </section>
+  </div>
+</dialog>
+
+<style>
+  .historyDialog { margin: auto; width: min(920px, calc(100vw - 32px)); max-height: min(85dvh, 800px); padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-bg); color: var(--text-strong); box-shadow: 0 24px 80px #0005; }
+  .historyDialog::backdrop { background: #10182888; }
+  .historyBody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); min-height: 320px; }
+  .historyList { overflow: auto; max-height: 58dvh; padding: 8px; border-right: 1px solid var(--border); }
+  .historyEntry { display: grid; width: 100%; min-width: 0; gap: 5px; padding: 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); text-align: left; font-size: 13px; }
+  .historyEntry:hover, .historyEntry.active { background: var(--panel-subtle); border-color: var(--border); }
+  .historyDetail { min-width: 0; padding: 20px; }
+  .historyDetail p { margin: 10px 0; }
+  .snapshotFrame { position: relative; overflow: hidden; width: 100%; aspect-ratio: 252 / 78.96; margin-top: 20px; border: 1px solid var(--border); border-radius: 5px; background: white; }
+  .snapshotImage { position: absolute; top: 50%; left: 50%; width: 31.333333%; height: 319.148936%; max-width: none; transform: translate(-50%, -50%) rotate(-90deg); }
+  .historyAction { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-subtle); color: var(--text-strong); font-size: 12px; font-weight: 700; text-decoration: none; }
+  .historyAction:disabled { opacity: .5; }
+  .primaryAction { background: #d9480f; color: white; border-color: #d9480f; }
+  button:focus-visible, a:focus-visible { outline: 2px solid #d9480f; outline-offset: 2px; }
+  @media (max-width: 640px) { .historyBody { grid-template-columns: minmax(0, 1fr); } .historyList { max-height: 26dvh; border-right: 0; border-bottom: 1px solid var(--border); } .historyAction { min-height: 44px; } .historyDetail { padding: 16px; } }
+</style>

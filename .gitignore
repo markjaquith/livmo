@@ -1,0 +1,11 @@
+.svelte-kit/
+build/
+node_modules/
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+test-results/
+playwright-report/
+native/livmo-usb

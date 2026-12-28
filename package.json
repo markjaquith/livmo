@@ -1,0 +1,51 @@
+{
+  "name": "livmo-labels",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "make -C native && bun --bun vite --host 127.0.0.1 --port 9595 --strictPort",
+    "build": "make -C native && BUILD_ID=${BUILD_ID:-$(date +%s)} bun --bun vite build && cp native/livmo-usb build/ && mv build/index.js build/adapter.js && cp cli/legacy.js build/index.js",
+    "build:package": "bun run build && make -C tailnet build",
+    "serve": "bun run build && LIVMO_BUILD_DIR=./build bun cli/serve.ts",
+    "start": "LIVMO_BUILD_DIR=${LIVMO_BUILD_DIR:-./build} bun cli/serve.ts",
+    "preview": "bun --bun vite preview --host 127.0.0.1",
+    "test:server": "bun test ./cli/server.test.ts ./cli/serve.integration.ts",
+    "test:package": "bun run build:package && bun --no-env-file tests/packaging/smoke.ts",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "bun test",
+    "test:e2e": "make -C native && playwright test",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate"
+  },
+  "dependencies": {
+    "@sveltejs/adapter-node": "^5.5.7",
+    "@sveltejs/kit": "^2.70.3",
+    "@sveltejs/vite-plugin-svelte": "^7.3.0",
+    "@tiptap/core": "^3.31.3",
+    "@tiptap/extension-bubble-menu": "^3.31.3",
+    "@tiptap/extension-font-family": "^3.31.3",
+    "@tiptap/extension-text-style": "^3.31.3",
+    "@tiptap/starter-kit": "^3.31.3",
+    "drizzle-orm": "^0.45.2",
+    "pdf-lib": "^1.17.1",
+    "svelte": "^5.57.0",
+    "vite": "^8.2.2"
+  },
+  "devDependencies": {
+    "@internationalized/date": "^3.12.4",
+    "@lucide/svelte": "^1.41.0",
+    "@pdf-lib/upng": "^1.0.1",
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/bun": "^1.4.1",
+    "bits-ui": "^2.19.0",
+    "clsx": "^2.1.1",
+    "drizzle-kit": "^0.31.10",
+    "svelte-check": "^4.7.6",
+    "tailwind-merge": "^3.6.0",
+    "tailwind-variants": "^3.3.1",
+    "tailwindcss": "^4.3.3",
+    "typescript": "~6.0.3"
+  }
+}
