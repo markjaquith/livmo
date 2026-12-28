@@ -18,9 +18,9 @@ bun run build
 bun run preview
 ```
 
-In a browser, drag the printer, type a new label, and press Enter or Print.
-Check the mobile layout and verify that Copy commands copies the source
-installation instructions. Keep those commands in sync with the [app README](../README.md).
+In a browser, drag the printer, type a label on the demo phone and tap Print.
+Check that the printed label stays visible on mobile when the keyboard closes.
+Verify that Copy commands copies the three Homebrew commands.
 
 ## Cloudflare Workers Static Assets
 
