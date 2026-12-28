@@ -100,6 +100,8 @@ brew services start livmo`;
     <script>
       import { mountPrinter } from '../printer';
 
+      if (import.meta.env.DEV) void import('../physics-panel');
+
       const copy = document.querySelector<HTMLButtonElement>('#copy')!;
       const commands = document.querySelector('.commands pre')!;
       copy.hidden = !navigator.clipboard;
