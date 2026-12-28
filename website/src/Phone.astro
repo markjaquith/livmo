@@ -1,0 +1,188 @@
+<div class="phone">
+  <div class="frame">
+    <span class="volume" aria-hidden="true"></span>
+    <span class="power" aria-hidden="true"></span>
+    <div class="glass">
+      <div class="screen">
+        <div class="status" aria-hidden="true">
+          9:41
+          <span class="camera"></span>
+          <svg viewBox="0 0 68 14" fill="currentColor">
+            <path d="M0 13V9h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V1h3v12z"/>
+            <path d="M23 5q9-8 18 0l-2 2q-7-6-14 0zm3 3q6-5 12 0l-2 2q-4-3-8 0zm3 3q3-3 6 0l-3 3z"/>
+            <rect x="46" y="2" width="19" height="11" rx="3" fill="none" stroke="currentColor"/>
+            <rect x="48" y="4" width="15" height="7" rx="1"/>
+            <path d="M67 5v5q2-2 0-5"/>
+          </svg>
+        </div>
+        <form data-livmo-phone aria-label="Label printer demo">
+          <img src="/phone/editor.webp" width="1080" height="1950" alt="" draggable="false"/>
+          <input
+            type="text" aria-label="Label text, up to 22 characters" maxlength="22"
+            value="Hello, world!" placeholder="Your label" autocomplete="off"
+            enterkeyhint="go" required pattern=".*\S.*" title="Enter some label text"
+          />
+          <button type="submit">Print</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-livmo-phone]')) {
+    const input = form.querySelector('input')!;
+    const measure = document.createElement('canvas').getContext('2d')!;
+    measure.font = 'bold 100px Arial';
+
+    // Fit the text inside the screenshot's 309px safe area, including wide glyphs.
+    function fit() {
+      const width = measure.measureText(input.value || input.placeholder).width;
+      input.style.setProperty('--label-size', `${Math.min(14, 7600 / width)}cqw`);
+    }
+    fit();
+    input.addEventListener('input', fit);
+    input.addEventListener('focus', () => input.select());
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const text = input.value;
+      if (navigator.maxTouchPoints) input.blur();
+      window.dispatchEvent(new CustomEvent('livmo:print', { detail: { text } }));
+    });
+  }
+</script>
+
+<style>
+  .phone {
+    width: 100%;
+    aspect-ratio: 392 / 752;
+    container-type: inline-size;
+    position: relative;
+    isolation: isolate;
+  }
+  .phone::before {
+    content: "";
+    position: absolute;
+    inset: 96% -8% -8%;
+    background: radial-gradient(ellipse, #38241055, transparent 68%);
+    filter: blur(2cqw);
+  }
+  .frame {
+    position: absolute;
+    inset: 0;
+    transform: perspective(440cqw) rotateY(-12deg) rotateX(4deg) rotateZ(3deg);
+    border-radius: 15cqw;
+    background: linear-gradient(165deg, #393938, #f9f8f4 5%, #696965 12%, #c3bfb6 42%, #555450 79%, #f4efe5 96%, #484743);
+    box-shadow:
+      inset 0 0 0 .35cqw #3b3935,
+      inset 0 0 0 .6cqw #ffffff88,
+      -.45cqw .3cqw .2cqw #3c3a36,
+      -1.6cqw 1cqw .3cqw #949089,
+      -2cqw 1.2cqw .2cqw #343332,
+      -4cqw 6cqw 9cqw #39250e38;
+  }
+  .volume, .power {
+    position: absolute;
+    width: 1.6cqw;
+    height: 14cqw;
+    top: 26%;
+    left: -2.8cqw;
+    border-radius: 1cqw;
+    background: linear-gradient(#ece9e3, #504e4b 6%, #817d76 87%, #ded9ce);
+    box-shadow: 0 0 .4cqw #111, 0 17cqw #66645f, 0 17cqw .4cqw #111;
+  }
+  .power {
+    left: auto;
+    right: -1cqw;
+    top: 31%;
+    height: 22cqw;
+    box-shadow: 0 0 .4cqw #111;
+  }
+  .glass, .screen {
+    position: absolute;
+    inset: 1.15cqw;
+    border-radius: 14cqw;
+    background: #090909;
+    box-shadow: inset 0 0 0 .4cqw #444;
+  }
+  .screen {
+    inset: 2.93cqw;
+    border-radius: 11cqw;
+    overflow: hidden;
+    background: white;
+    box-shadow: none;
+    color: #090909;
+  }
+  .status {
+    height: calc(50 / 720 * 100%);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8% 0 12%;
+    font: bold 4.25cqw Arial, sans-serif;
+  }
+  .status svg { width: 17cqw; }
+  .camera {
+    position: absolute;
+    left: 35%;
+    width: 30%;
+    height: 7.6cqw;
+    border-radius: 6cqw;
+    background: radial-gradient(circle at 86% 50%, #34394a, #0f1019 4%, black 6%);
+  }
+  .screen::after {
+    content: "";
+    position: absolute;
+    bottom: 2.4cqw;
+    left: 32%;
+    width: 36%;
+    height: 1.2cqw;
+    border-radius: 1cqw;
+    background: currentColor;
+  }
+  form {
+    position: relative;
+    margin: 0;
+    height: calc(650 / 720 * 100%);
+  }
+  img { display: block; width: 100%; height: 100%; pointer-events: none; }
+  /* Coordinates in the 360 × 650 mobile app capture, stored at 3×. */
+  input, button {
+    position: absolute;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 1.6cqw;
+    appearance: none;
+    background: transparent;
+    touch-action: manipulation;
+  }
+  input {
+    inset: calc(205 / 650 * 100%) auto auto calc(5 / 360 * 100%);
+    width: calc(350 / 360 * 100%);
+    height: calc(110 / 650 * 100%);
+    text-align: center;
+    font: bold var(--label-size, 12cqw)/1 Arial, sans-serif;
+    color: #111827;
+    caret-color: #d9480f;
+  }
+  input:focus { font-size: max(16px, var(--label-size, 12cqw)); }
+  button {
+    top: calc(542 / 650 * 100%);
+    left: calc(16 / 360 * 100%);
+    width: calc(328 / 360 * 100%);
+    height: calc(90 / 650 * 100%);
+    color: transparent;
+    cursor: pointer;
+  }
+  @media (forced-colors: active) {
+    button { background: ButtonFace; color: ButtonText; border: 1px solid; }
+  }
+  input:focus, button:focus-visible { outline: max(2px, .9cqw) solid #2155c2; outline-offset: 0; }
+  @media (hover: hover) {
+    input:hover { box-shadow: inset 0 0 0 .65cqw #d9480f; }
+    button:hover { background: #65180024; }
+  }
+  button:active { background: #46100050; box-shadow: inset 0 1cqw 2cqw #45140055; }
+</style>
