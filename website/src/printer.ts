@@ -837,7 +837,10 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     camera.aspect = width / height
     camera.zoom = Math.min(1, camera.aspect / 1.25)
     camera.updateProjectionMatrix()
-    redraw()
+    // ResizeObserver can run after rAF. Repaint both cleared buffers
+    // before the browser presents this layout.
+    cancelAnimationFrame(frame)
+    render()
   }
   const observer = new ResizeObserver(resize)
   observer.observe(container)
@@ -877,7 +880,8 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     // old pixels immediately, including when no buffer resize clears them.
     foreground.hidden = !maps.length
     const scale = paper ? 2 : 1
-    if (factor !== scale) {
+    const resized = factor !== scale
+    if (resized) {
       factor = scale
       sizeForeground()
     }
@@ -885,7 +889,9 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     feed(maps, travel, paper, flex)
     // Pull updates already run on rAF. Deferring them one more frame put
     // the displayed mesh and camera a step behind the tear simulation.
-    if (paper) {
+    // Returning to rest also clears the WebGL buffer when it shrinks.
+    // Paint the resting mesh in that same frame.
+    if (paper || resized) {
       cancelAnimationFrame(frame)
       render()
     } else redraw()

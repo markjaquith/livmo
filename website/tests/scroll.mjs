@@ -22,7 +22,9 @@ try {
         scrollTo(0, y)
         if (scrollY !== y) throw Error('scroll did not move')
         const a = stage.getBoundingClientRect(), b = paper.getBoundingClientRect()
-        for (const key of ['left', 'top', 'width', 'height']) max = Math.max(max, Math.abs(a[key] - b[key]))
+        // Stock spans the viewport horizontally and tracks the stage vertically.
+        max = Math.max(max, Math.abs(b.left), Math.abs(b.right - document.documentElement.clientWidth),
+          Math.abs(a.top - b.top), Math.abs(a.height - b.height))
       }
       return max
     })
