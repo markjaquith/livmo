@@ -7,12 +7,13 @@ import { join } from 'node:path';
 // Run the entry point in isolation, with no production config, server, editor or USB access.
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'livmo-cli-')));
 const requests: { path: string; body: unknown }[] = [];
+let printerInfo = {};
 const server = Bun.serve({
   hostname: '127.0.0.1', port: 0,
   async fetch(req) {
     const path = new URL(req.url).pathname;
     if (path === '/api/printer/status') {
-      return Response.json({ ok: true, printer: 'test', status: 'Idle', jobCount: 0 });
+      return Response.json({ ok: true, printer: 'test', status: 'Idle', jobCount: 0, ...printerInfo });
     }
     if (req.method !== 'POST') return new Response(null, { status: 405 });
     const body = await req.json() as Record<string, unknown>;
@@ -127,6 +128,21 @@ test('status, printers and doctor use the mock server and build', async () => {
   writeFileSync(join(root, 'handler.js'), '');
   new Database(config.dbPath).close();
   expect((await run('doctor')).code).toBe(0);
+});
+
+test('printers labels a single roll and preserves reported slots, including unknown', async () => {
+  try {
+    printerInfo = { model: 'DYMO LabelWriter 450 Turbo', rollCount: 1, slots: ['Left'] };
+    const text = (await run('printers')).out;
+    expect(text).toContain('DYMO LabelWriter 450 Turbo: Idle');
+    expect(text).toContain('Single roll');
+    expect(text).not.toContain('Right');
+    expect(JSON.parse((await run('printers', '--json')).out).printers[0]).toMatchObject(printerInfo);
+    printerInfo = { model: null, printer: null, rollCount: null, slots: [], status: 'Disconnected' };
+    expect(JSON.parse((await run('printers', '--json')).out).printers[0]).toMatchObject(printerInfo);
+  } finally {
+    printerInfo = {};
+  }
 });
 
 test('Tailscale uses the private state directory and only login reveals a link', async () => {

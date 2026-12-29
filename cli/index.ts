@@ -169,9 +169,13 @@ async function main() {
   }
   if (typeof printer.status !== 'string') throw new Error('Invalid printer status response.');
   const detail = printer.message && printer.message !== printer.status ? `\n${printer.message}` : '';
-  const summary = `${printer.printer}: ${printer.status} (${printer.jobCount} jobs)${detail}`;
+  const name = printer.model ?? printer.printer?.replaceAll('_', ' ') ?? 'Printer';
+  const summary = `${name}: ${printer.status} (${printer.jobCount} jobs)${detail}`;
   if (command === 'printers') {
-    return show({ printers: [{ ...printer, slots: ['Left', 'Right'] }] }, `${summary}\nSlots: Left, Right`);
+    // Older servers supported only the Twin and omitted slots.
+    const slots = printer.slots ?? (printer.connected === false ? [] : ['Left', 'Right']);
+    const rolls = slots.length === 1 ? 'Single roll' : slots.length ? `Slots: ${slots.join(', ')}` : 'Rolls: unavailable';
+    return show({ printers: [{ ...printer, slots }] }, `${summary}\n${rolls}`);
   }
   show({ url, printer }, `${url}\n${summary}`);
 }
