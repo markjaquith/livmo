@@ -1,5 +1,5 @@
 // Real-time sequential feeds and geometry check. No mocked timers or shortened feeds.
-import { prepare450 } from './demo.mjs'
+import { prepare450, findPile } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -161,7 +161,8 @@ try {
   const held = await page.locator('.torn-label').boundingBox()
   assert.ok(held.x < 495 && held.x + held.width > 495)
   await page.mouse.up()
-  await page.waitForTimeout(3200)
+  await findPile(page)
+  await page.waitForTimeout(1600)
   const landed = await page.locator('.torn-label').boundingBox()
   console.log('long strip landing', landed)
   assert.ok(landed.y < 940 && landed.y + landed.height > 900)

@@ -126,7 +126,7 @@
       window.dispatchEvent(new CustomEvent('livmo:print', { detail: { text, intro } }));
     });
 
-    // Programmatic clicks use the normal controls while the demo is inert.
+    // The model tabs stay live even while the greeting is being typed.
     const demo = form.closest<HTMLElement>('.demo')!;
     const cursor = form.querySelector<SVGSVGElement>('.demo-pointer')!;
     const arrow = cursor.querySelector<SVGElement>('.arrow')!;
@@ -137,21 +137,32 @@
     const { signal } = controller;
     let timer: number;
     let frame = 0;
+    let chosen = false;
+    demo.querySelector('.model-tabs')!.addEventListener('click', () => { chosen = true; }, { signal });
+    function unlock() {
+      demo.querySelectorAll<HTMLElement>('[inert]').forEach(el => el.inert = false);
+    }
     function release() {
       controller.abort();
       clearTimeout(timer);
       cancelAnimationFrame(frame);
       cursor.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
       cursor.remove();
-      demo.inert = false;
+      unlock();
+      delete demo.dataset.intro;
     }
     window.addEventListener('pagehide', event => { if (!event.persisted) release(); }, { signal });
+    if (import.meta.env.DEV) window.addEventListener('livmo:debug-print', release, { capture: true, signal });
     function chooseTwin() {
+      unlock();
+      demo.addEventListener('livmo:manual-pull', release, { signal });
+      demo.querySelector('#tear')!.addEventListener('click', release, { capture: true, signal });
+      window.addEventListener('livmo:print', release, { capture: true, signal });
       const tab = demo.querySelector<HTMLButtonElement>('#tab-twin')!;
-      const select = demo.querySelector<HTMLSelectElement>('#printer-model')!;
       function click() {
-        const stage = demo.querySelector('#printer')!;
-        stage.addEventListener('livmo:model-ready', () => {
+        const stage = demo.querySelector<HTMLElement>('#printer')!;
+        if (!chosen) tab.click();
+        function pull() {
           const origin = cursor.isConnected
             ? new DOMPoint(2, 2).matrixTransform(cursor.getScreenCTM()!)
             : new DOMPoint();
@@ -165,11 +176,11 @@
             const dy = top + (y + scrollY - top) * t - offset;
             cursor.style.transform = `translate(${dx}px, ${dy}px)`;
           }
-          stage.dispatchEvent(new CustomEvent('livmo:intro-pull', { detail: { follow, release } }));
-        }, { once: true, signal });
-        // Both layouts use the tab's change handler. Don't open the
-        // native mobile picker or take focus away from the visitor.
-        tab.click();
+          stage.dispatchEvent(new CustomEvent('livmo:intro-pull', { detail: { follow, release, signal } }));
+        }
+        if (stage.hasAttribute('data-morphing')) {
+          stage.addEventListener('livmo:model-ready', pull, { once: true, signal });
+        } else pull();
       }
       if (reducedMotion.matches) {
         timer = window.setTimeout(click, 300);
@@ -188,8 +199,8 @@
       const origin = { x: start.x + scrollX, y: start.y + scrollY };
       const begun = performance.now();
       function move(now: number) {
-        const target = tab.offsetWidth ? tab : select;
-        const box = target.getBoundingClientRect();
+        if (chosen) return click();
+        const box = tab.getBoundingClientRect();
         const t = Math.min(1, Math.max(0, now - begun) / 720);
         const ease = t * t * (3 - 2 * t);
         const x = origin.x + (box.left + scrollX + box.width * .68 - origin.x) * ease;
@@ -198,7 +209,7 @@
           const r = el.getBoundingClientRect();
           return x-scrollX >= r.left && x-scrollX <= r.right && y-scrollY >= r.top && y-scrollY <= r.bottom;
         };
-        const pointing = over(print) || over(target);
+        const pointing = over(print) || over(tab);
         hand.style.opacity = pointing ? '1' : '0';
         arrow.style.opacity = pointing ? '0' : '1';
         cursor.style.transform = `translate(${x - size/12}px, ${y - size/12}px)`;
@@ -383,6 +394,18 @@
     min-width: 0;
   }
   .rolls:not([hidden]) { display: flex; }
+  .rolls::before {
+    content: "";
+    position: absolute;
+    inset: 1.1cqw 50% 1.1cqw 1.1cqw;
+    border-radius: 1.6cqw;
+    background: #111827;
+  }
+  .rolls:has([value=right]:checked)::before { transform: translateX(100%); }
+  @media (prefers-reduced-motion: no-preference) {
+    .rolls::before { transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+    .rolls label { transition: color .2s; }
+  }
   .rolls label {
     position: relative;
     display: grid;
@@ -393,7 +416,7 @@
     font: bold 6cqw Arial, sans-serif;
   }
   .rolls input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-  .rolls label:has(:checked) { background: #111827; color: white; }
+  .rolls label:has(:checked) { color: white; }
   .rolls label:has(:focus-visible) { outline: 2px solid #2155c2; }
   .rolls:disabled input { cursor: wait; }
   input[type=text], button {

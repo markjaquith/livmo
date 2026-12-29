@@ -1,6 +1,28 @@
 import { prepare450 } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
+import { Vector3 } from 'three'
+import { curl, ribbon } from '../src/paper.ts'
+
+// Two pulls on identical stock must be free to settle differently. A
+// subsequent grab should reconstruct the last pose, including its twist.
+const tips = [0, 1].map(direction => {
+  const pick = { s: 3.9, u: .4 }
+  const strip = ribbon(6, curl(6), pick)
+  for (let i = 0; i < 45; i++) {
+    assert.equal(strip.move(new Vector3(-5, -i * 6 * direction, 12)), false)
+    strip.tick()
+  }
+  strip.release()
+  for (let i = 0; i < 600 && !strip.settled; i++) strip.tick()
+  assert.ok(strip.settled)
+  const next = ribbon(6, curl(6), pick, strip.sample)
+  for (let i = 0; i <= 432; i++) for (const side of [0, 1]) {
+    assert.ok(next.sample(i / 72, side).distanceTo(strip.sample(i / 72, side)) < 1e-6)
+  }
+  return strip.sample(6, 0)
+})
+assert.ok(tips[0].distanceTo(tips[1]) > 10)
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'],

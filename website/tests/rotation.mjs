@@ -1,6 +1,33 @@
 import { prepare450 } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
+import { Vector3 } from 'three'
+import { extend, recoveryHz, stockWidth } from '../src/paper.ts'
+import { cycle } from '../src/sound.ts'
+
+// Measure displacement in the printer frame, independent of camera motion.
+for (const length of [1, 6]) {
+  let strip
+  for (let n = 1; n <= length; n++) {
+    strip = extend(n, strip)
+    const ticks = Math.ceil(cycle * recoveryHz)
+    for (let i = 1; i <= ticks; i++) {
+      strip.feed(1 - i / ticks)
+      strip.tick()
+    }
+  }
+  const { sample } = strip
+  for (const direction of [1, -1]) {
+    const start = sample(length, 0)
+    strip.turn(direction * .35, 0)
+    for (let i = 0; i < 5; i++) {
+      strip.tick()
+      for (const side of [0, 1]) assert.deepEqual(sample(0, side), new Vector3(side * stockWidth, 0, 0))
+      assert.ok(Math.abs(sample(.8, 0).distanceTo(sample(.8, 1)) - stockWidth) < 1)
+    }
+    assert.ok((sample(length, 0).x - start.x) * direction > 2)
+  }
+}
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'],

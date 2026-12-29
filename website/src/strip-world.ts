@@ -47,8 +47,8 @@ export function stripWorld() {
     body.wakeUp()
   }
   function tune(body: Body) {
-    contact.restitution = settings.restitution!
-    body.linearDamping = 1 - (1 - settings.airDrag!) ** 60
+    contact.restitution = .34
+    body.linearDamping = 1 - Math.exp(-1.09 / settings.weight!)
     body.angularDamping = .95
   }
   function create(length: number) {

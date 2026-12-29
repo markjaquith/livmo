@@ -1,5 +1,5 @@
 import { Quaternion, Vector2, Vector3, type CanvasTexture } from 'three'
-import { curl, stockWidth, type Grab, type Ribbon } from './paper'
+import { curl, recoveryHz, stockWidth, type Grab, type Ribbon } from './paper'
 import { fit, sleeping, stripWorld } from './strip-world'
 import { depthBuffer } from './strip-raster'
 
@@ -76,12 +76,17 @@ function compact(maps: CanvasTexture[]) {
 function paperClip(rows: Rows, w: number, h: number) {
   const point = (p: Vector3) => `${(p.x + w).toFixed(2)} ${(p.y + h).toFixed(2)}`
   let path = ''
+  let left = point(rows[0]![0]), right = point(rows[0]![1])
   for (let i = 1; i < rows.length; i++) {
     const [a, b] = rows[i - 1]!
     const [c, d] = rows[i]!
     // Wind both faces alike so overlapping turns don't cancel.
     const front = (b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x)
-    path += `M${(front ? [a, b, d, c] : [a, c, d, b]).map(point).join(' ')}Z`
+    const nextLeft = point(c), nextRight = point(d)
+    path += front ? `M${left} ${right} ${nextRight} ${nextLeft}Z`
+      : `M${left} ${nextLeft} ${nextRight} ${right}Z`
+    left = nextLeft
+    right = nextRight
   }
   return `path('${path}')`
 }
@@ -159,11 +164,29 @@ function locate(rows: Rows, order: number[], point: Vector2) {
 }
 
 function pointer(e: PointerEvent) {
-  return new Vector2(e.clientX, e.clientY)
+  return new Vector2(e.pageX, e.pageY)
 }
 
 const origin = new Vector2()
+// Positions in paper widths, or fractions of the page on small screens.
+// The last two strips settle across the edges of the earlier ones.
+const starters = [
+  { text: '', x: -6.85, narrow: -.18, yaw: .38, roll: .2, lift: .15, z: 1.22 },
+  { text: '', x: 4.15, narrow: .16, yaw: -.78, roll: -1.4, lift: 1.1, z: -.64 },
+  { text: 'Test 2', x: -5.13, narrow: -.25, yaw: -.26, roll: Math.PI + .64, lift: .6, z: 1.25 },
+  { text: 'Test 3 final', x: 2.83, narrow: .25, yaw: .18, roll: 0, lift: 0, z: 1 },
+  { text: 'test 87 final (final)', x: -2.77, narrow: -.41, yaw: -.23, roll: -.12, lift: 0, z: 1.12 },
+  { text: 'DO NOT EAT', x: 4.62, narrow: .42, yaw: .09, roll: 1.07, lift: .65, z: 1.22 },
+]
+type Tear = { paper: Ribbon, view: TearView, grab: Grab, event?: PointerEvent }
+type Starter = { index: number, scale: number }
+
 export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
+  // Clip the rotating canvases to the document so their padded corners
+  // can never extend the scroll range and move the floor beneath them.
+  const layer = document.createElement('div')
+  layer.className = 'label-pile'
+  document.body.append(layer)
   const sim = stripWorld()
   const raster = depthBuffer()
   // Held paper rotates with its canvas and sits above the pile. Resolve
@@ -199,29 +222,34 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
     wake()
   }
   function resize() {
-    width = document.documentElement.clientWidth
-    const viewport = window.visualViewport
-    floor = viewport ? viewport.height + viewport.offsetTop : innerHeight
+    width = layer.clientWidth
+    floor = layer.clientHeight
     sim.resize(width, floor, depth, motion.matches)
     wakeStack()
   }
-  function piece(maps: CanvasTexture[], paper: Ribbon, view: TearView, grab: Grab,
-    velocity: Vector2, event?: PointerEvent) {
+  function piece(maps: CanvasTexture[], velocity: Vector2, source: Tear | Starter) {
+    const tear = 'paper' in source ? source : undefined
     const canvas = document.createElement('canvas')
     canvas.className = 'torn-label'
     canvas.setAttribute('aria-hidden', 'true')
-    document.body.append(canvas)
+    layer.append(canvas)
     const ctx = canvas.getContext('2d')!
-    let recoil: Ribbon | undefined = paper
-    if (!motion.matches) recoil.detach()
+    const event = tear?.event
+    const physical = tear?.view.physical
+    // Reduced motion keeps the exact geometry at separation.
+    let recoil = motion.matches ? undefined : tear?.paper
+    recoil?.detach()
     const ink = compact(maps)
     const bands = detail(ink.length)
-    let grip = { s: grab.s * bands, u: grab.u }
-    const span = stockWidth * view.scale
+    let grip = { s: (tear?.grab.s ?? .5) * bands, u: tear?.grab.u ?? .5 }
+    const span = stockWidth * ('scale' in source ? source.scale : source.view.scale)
     const required = Math.ceil(span * Math.max(5.6, 1 + Math.sqrt(ink.length) * .74))
     if (required > depth) sim.resize(width, floor, depth = required)
-    let base = projectStrip(ink.length, paper.sample, view.physical)
-    let handoff: Rows | undefined = projectStrip(ink.length, paper.sample, view.screen)
+    let base: Rows = tear ? projectStrip(ink.length, tear.paper.sample, tear.view.physical) : []
+    // The attached view projects into client coordinates. From separation
+    // onward the simulation, pointer and depth buffer use page coordinates.
+    const offset = new Vector3(scrollX, scrollY, 0)
+    let handoff = tear && projectStrip(ink.length, tear.paper.sample, p => tear.view.screen(p).add(offset))
     let rows = base
     const body = sim.create(ink.length)
     const orientation = new Quaternion()
@@ -229,6 +257,7 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
     const image = ink[0]!.image
     const atlas = image.getContext('2d')!.getImageData(0, 0, image.width, image.height)
     let buffer: ImageData | undefined
+    let cached = false
     let angle = 0
     let w = 0, h = 0
     const begun = performance.now()
@@ -239,15 +268,17 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
     let hand = event ? pointer(event) : new Vector2()
     // Before the tear the pointer can travel beyond the tensioned stock.
     // Close that gap over the first few frames instead of teleporting.
-    const gap = anchor(handoff, grip.s, grip.u).sub(hand)
-    const center = centroid(handoff)
-    body.position.set(center.x, center.y, 0)
+    const gap = handoff ? anchor(handoff, grip.s, grip.u).sub(hand) : new Vector2()
     // Match the final attached pixels, then ease away their screen-space
     // offset during recoil. Never feed that offset to the collision body.
-    const initial = centroid(base)
-    handoff.forEach((row, i) => row.forEach((p, j) => {
-      p.sub(center).sub(base[i]![j]!).add(initial).setZ(0)
-    }))
+    if (handoff) {
+      const center = centroid(handoff)
+      body.position.set(center.x, center.y, 0)
+      const initial = centroid(base)
+      handoff.forEach((row, i) => row.forEach((p, j) => {
+        p.sub(center).sub(base[i]![j]!).add(initial).setZ(0)
+      }))
+    }
     let catchup = event && !motion.matches ? 1 : 0
     let last = begun
     let local = new Vector2()
@@ -258,6 +289,27 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
     const lag = new Vector3(), speed = new Vector3()
     let springTime = begun
     let dirty = false
+    if ('index' in source) {
+      // Start with the same relaxed curl and scale as a torn label, turned
+      // so its long edge rests on the floor and the ink faces the reader.
+      const { index, scale } = source
+      const natural = curl(1, 0, false)
+      const pose = starters[index]!
+      const narrow = width < 17 * span
+      const angle = natural(.5).angle + pose.yaw
+      const c = Math.cos(angle), s = Math.sin(angle)
+      base = projectStrip(1, (t, rail) => {
+        const { y, z } = natural(t)
+        return new Vector3(y*c - z*s, rail * stockWidth, y*s + z*c).multiplyScalar(scale)
+      }, p => p)
+      const roll = narrow && index === 2 ? Math.PI : narrow && index === 4 ? -.83 : pose.roll
+      body.quaternion.setFromEuler(0, 0, roll)
+      const x = narrow ? width * pose.narrow : pose.x * span
+      const lift = narrow && index === 4 ? .7 : pose.lift
+      const bottom = .5 * Math.abs(Math.cos(roll)) + 1.3 * Math.abs(Math.sin(roll))
+      const z = narrow && index === 0 ? -1 : pose.z
+      body.position.set(width / 2 + x, floor - span * (bottom + lift) - 3, z * span)
+    }
     function advance(now: number) {
       let dt = Math.min(.1, (now - springTime) / 1000)
       springTime = Math.max(now, springTime)
@@ -358,25 +410,26 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
       // from these rows, so repeated shakes cannot distort the resting curl.
       // Don't skip the first recoil arc when a slow frame straddles a tear.
       previous = Math.max(previous, now - (ticks < 12 ? 25 : 66))
-      if (recoil && motion.matches) {
-        // Skip solving 168 invisible frames in a single input handler.
-        const natural = curl(ink.length, 0, false)
-        base = projectStrip(ink.length, (s, side) => {
-          const { y, z } = natural(s)
-          return new Vector3(side * stockWidth, y, z)
-        }, view.physical)
-        ticks = 168
-      } else if (recoil) {
-        while (ticks < 168 && previous < now) {
+      if (motion.matches) {
+        recoil = undefined
+        handoff = undefined
+      }
+      if (recoil) {
+        while ((!recoil.settled || ticks < 18) && previous < now) {
           recoil.tick()
-          previous += 1000 / 120
+          previous += 1000 / recoveryHz
           ticks++
         }
-        if (ticks && painted !== ticks) base = projectStrip(ink.length, recoil.sample, view.physical)
+        if (ticks && painted !== ticks) base = projectStrip(ink.length, recoil.sample, physical!)
+        if (recoil.settled && held === undefined && ticks >= 18) recoil = undefined
       }
-      if (ticks === 168) recoil = undefined
       const changed = painted !== ticks || dirty
-      if (changed || held === undefined) {
+      // A sleeping label still participates in the shared depth test.
+      // Reuse its projected rails, canvas size and clip path until it wakes.
+      if (cached && !changed && held === undefined && sleeping(body)) {
+        const { x, y, z } = body.position
+        raster.draw(ctx, Math.round(x)-w, Math.round(y)-h, z, rows, bands, ink, atlas, buffer!)
+      } else if (changed || held === undefined) {
         painted = ticks
         dirty = false
         const pivot = centroid(base)
@@ -399,6 +452,7 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
         h = Math.ceil(points.reduce((max, p) => Math.max(max, Math.abs(p.y)), 0) + 2)
         radius = Math.max(25, Math.min(90, w * .84))
         const loose = held === undefined && now !== begun
+        cached = loose && !handoff && sleeping(body)
         const ratio = loose ? 1 : Math.min(2, devicePixelRatio, 900 / Math.max(w,h))
         const pixels = Math.ceil(w * 2 * ratio), lines = Math.ceil(h * 2 * ratio)
         if (canvas.width !== pixels || canvas.height !== lines) {
@@ -423,7 +477,8 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
       const { x, y } = body.position
       const tx = held === undefined ? Math.round(x) : x, ty = held === undefined ? Math.round(y) : y
       canvas.style.transform = `translate(${tx}px,${ty}px) translate(-50%,-50%) rotate(${angle}rad)`
-      return ticks < 168 || !!(lag.lengthSq() || speed.lengthSq()) || (!motion.matches && !sleeping(body) && held === undefined)
+      return !!(recoil && (!recoil.settled || ticks < 18)) || !!(lag.lengthSq() || speed.lengthSq()) ||
+        (!motion.matches && !sleeping(body) && held === undefined)
     }
     function take(e: PointerEvent, band: number | undefined) {
       if (!e.isPrimary || e.button || held !== undefined) return
@@ -444,7 +499,7 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
       last = performance.now()
     }
     canvas.onpointerdown = e => {
-      const hit = raster.pick(e.clientX, e.clientY)
+      const hit = raster.pick(e.pageX, e.pageY)
       const target = pieces.find(p => p.canvas === hit.canvas)
       if (target) target.take(e, hit.band)
       else take(e, undefined)
@@ -454,7 +509,11 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
     function blur() { if (held !== undefined) drop() }
     window.addEventListener('blur', blur)
     render(begun)
-    if (!event) drop()
+    if (!tear) {
+      sim.world.addBody(body)
+      sim.contain(body, motion.matches)
+      if (motion.matches) body.sleep()
+    } else if (!event) drop()
     return { body, canvas, take, render, move, drop, remove() {
       window.removeEventListener('blur', blur)
       sim.world.removeBody(body)
@@ -471,10 +530,20 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
     heldRaster.begin(0, 0)
   }
   clear.onclick = empty
-  window.addEventListener('resize', resize)
-  window.visualViewport?.addEventListener('resize', resize)
+  const observer = new ResizeObserver(resize)
+  observer.observe(layer)
   resize()
   return {
+    seed(scale: number, make: (text: string) => CanvasTexture) {
+      clear.hidden = false
+      resize()
+      starters.forEach(({ text }, index) => {
+        const map = make(text)
+        pieces.push(piece([map], new Vector2(), { index, scale }))
+        map.dispose()
+      })
+      wake()
+    },
     refresh() {
       for (const { body } of pieces) {
         sim.tune(body)
@@ -486,7 +555,7 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
         pieces.shift()!.remove()
         wakeStack()
       }
-      const p = piece(maps, paper, view, grab, velocity, event)
+      const p = piece(maps, velocity, { paper, view, grab, event })
       pieces.push(p)
       clear.hidden = false
       wake()
@@ -495,8 +564,8 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
     destroy() {
       empty()
       clear.onclick = null
-      window.removeEventListener('resize', resize)
-      window.visualViewport?.removeEventListener('resize', resize)
+      observer.disconnect()
+      layer.remove()
     },
   }
 }

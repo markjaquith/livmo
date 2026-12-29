@@ -117,7 +117,7 @@ export function build450(body: T.Group): void {
     mesh(new T.SphereGeometry(r, 48, 24), mat, 0, -1.91, z, fascia).scale.z = .46
   }
   mesh(new T.SphereGeometry(.626, 48, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
-    satin, 0, -1.91, .363, fascia).scale.z = .46
+    chrome, 0, -1.91, .363, fascia).scale.z = .46
   trim(slot(1.012, .034), new T.MeshBasicMaterial({ color: 0xa8f5ff }), -1.906, .568, .012)
 
   // The 450 routes its cables under the rear edge. The sockets face down.

@@ -50,13 +50,10 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
           <p>Use your LabelWriter 450, 450 Turbo or 450 Twin Turbo <a href="#phone">from your phone</a> (or anywhere), without any Dymo bloatware.</p>
           <a class="action" href="#install">Install on macOS <span aria-hidden="true">↓</span></a>
         </div>
-        <div class="demo" inert role="group" aria-label="Virtual DYMO LabelWriter 450">
+        <div class="demo" data-intro role="group" aria-label="Virtual DYMO LabelWriter 450">
           <div class="devices">
             <div class="machine">
               <div class="printer-stage">
-                <select id="printer-model" aria-label="LabelWriter model" aria-controls="printer">
-                  {models.map(([value, label]) => <option value={value} selected={value === '450'}>{label}</option>)}
-                </select>
                 <div class="model-tabs" role="tablist" aria-label="LabelWriter model">
                   {models.map(([value, label]) => (
                     <button type="button" role="tab" id={`tab-${value}`} value={value}
@@ -64,9 +61,9 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
                       aria-controls="printer">{label}</button>
                   ))}
                 </div>
-                <div id="printer"></div>
+                <div id="printer" inert role="tabpanel" aria-labelledby="tab-450"></div>
               </div>
-              <div class="controls">
+              <div class="controls" inert>
                 <button id="tear" type="button" disabled>
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h14v4M3 13v4h14v-4"/><path d="M1 10h18" stroke-dasharray="3 2"/></svg>
                   Tear it off
@@ -78,10 +75,9 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
                     <path class="cross" d="M14 8l4 4m0-4-4 4"/>
                   </svg>
                 </button>
-                <button id="clear-pile" type="button" hidden>Clear pile</button>
               </div>
             </div>
-            <div class="handset"><Phone /></div>
+            <div class="handset" inert><Phone /></div>
           </div>
           <span id="status" role="status" aria-atomic="true"></span>
         </div>
@@ -217,6 +213,7 @@ brew services start livmo</code></pre>
       <span>Made by <a href="https://markjaquith.com/">Mark Jaquith</a></span>
       <a href={`${repo}#cli-and-configuration`}>CLI &amp; configuration</a>
     </footer>
+    <div class="controls"><button id="clear-pile" type="button" hidden>Clear pile</button></div>
     <script>
       import { mountPrinter, type IntroPull } from '../printer';
 
@@ -250,33 +247,18 @@ brew services start livmo</code></pre>
       };
 
       const stage = document.querySelector<HTMLElement>('#printer')!;
-      const model = document.querySelector<HTMLSelectElement>('#printer-model')!;
       const rolls = document.querySelector<HTMLFieldSetElement>('[data-livmo-phone] .rolls')!;
       const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.model-tabs button'));
-      const desktop = matchMedia('(min-width: 981px)');
-      function syncTabs() {
-        rolls.hidden = model.value !== 'twin';
-        for (const tab of tabs) {
-          const selected = tab.value === model.value;
-          tab.setAttribute('aria-selected', String(selected));
-          tab.tabIndex = selected ? 0 : -1;
-        }
-        if (desktop.matches) {
-          stage.setAttribute('role', 'tabpanel');
-          stage.setAttribute('aria-labelledby', `tab-${model.value}`);
-        } else {
-          stage.removeAttribute('role');
-          stage.removeAttribute('aria-labelledby');
-        }
-      }
-      syncTabs();
-      desktop.addEventListener('change', syncTabs);
-      model.addEventListener('change', syncTabs);
       tabs.forEach((tab, i) => {
         tab.onclick = () => {
-          if (model.value === tab.value) return;
-          model.value = tab.value;
-          model.dispatchEvent(new Event('change', { bubbles: true }));
+          if (tab.getAttribute('aria-selected') === 'true') return;
+          for (const item of tabs) {
+            item.setAttribute('aria-selected', String(item === tab));
+            item.tabIndex = item === tab ? 0 : -1;
+          }
+          stage.setAttribute('aria-labelledby', tab.id);
+          rolls.hidden = tab.value !== 'twin';
+          printer.selectModel(tab.value);
         };
         tab.onkeydown = event => {
           const next = event.key === 'ArrowRight' ? i + 1 : event.key === 'ArrowLeft' ? i - 1
@@ -306,9 +288,7 @@ brew services start livmo</code></pre>
       const print = document.querySelector<HTMLButtonElement>('[data-livmo-phone] button')!;
       stage.addEventListener('livmo:printed', () => {
         print.disabled = false;
-        model.disabled = false;
         rolls.disabled = false;
-        tabs.forEach(tab => tab.disabled = false);
       });
       window.addEventListener('livmo:print', (event) => {
         const { text, intro } = (event as CustomEvent<{text: string, intro?: boolean}>).detail;
@@ -316,8 +296,6 @@ brew services start livmo</code></pre>
         if (!printer.print(text, roll, intro)) return;
         rolls.disabled = true;
         print.disabled = true;
-        model.disabled = true;
-        tabs.forEach(tab => tab.disabled = true);
         status.textContent = `Virtual label ${++count} sent to ${rolls.hidden ? 'printer' : `${roll} roll`}: ${text}`;
       });
       window.addEventListener('pagehide', event => {

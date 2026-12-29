@@ -1,6 +1,6 @@
 // Measure the actual transformed clip path: it follows the ink, including
 // the free edges, unlike the padded rectangular bounds of the canvas.
-import { prepare450 } from './demo.mjs'
+import { prepare450, findPile } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -46,9 +46,8 @@ try {
 
     for (const path of ['torn', 're-grab']) {
       if (path === 're-grab') {
-        // The phone sits above the pile. Move it away from the landing
-        // area before picking the fixed-position strip up again.
-        if (mobile) await page.evaluate(() => window.scrollBy({ top: 400, behavior: 'instant' }))
+        await findPile(page)
+        await page.waitForTimeout(1400)
         const pick = await label.evaluate(c => {
           const r = c.getBoundingClientRect()
           for (let y = r.top; y < r.bottom; y += 4) for (let x = r.left; x < r.right; x += 4) {
@@ -67,7 +66,7 @@ try {
         const read = () => {
           const matrix = new DOMMatrix(getComputedStyle(c).transform)
           const hw = c.clientWidth/2, hh = c.clientHeight/2
-          matrix.preMultiplySelf(new DOMMatrix().translate(hw, hh)).translateSelf(-hw, -hh)
+          matrix.preMultiplySelf(new DOMMatrix().translate(hw - scrollX, hh - scrollY)).translateSelf(-hw, -hh)
           const angle = Math.atan2(matrix.b, matrix.a)
           const points = c.style.clipPath.match(/-?[\d.]+/g).map(Number)
           const local = [], world = []
@@ -105,7 +104,7 @@ try {
         }
         const base = read()
         const m = new DOMMatrix(getComputedStyle(c).transform)
-        const arm = { x: cx - m.e - c.clientWidth/2, y: cy - m.f - c.clientHeight/2 }
+        const arm = { x: cx + scrollX - m.e - c.clientWidth/2, y: cy + scrollY - m.f - c.clientHeight/2 }
         const size = Math.hypot(arm.x, arm.y) || 1
         const dir = { x: -arm.y / size, y: arm.x / size }
         window.positions = []

@@ -7,6 +7,7 @@
 
 @scope (:root) to (.handset > *) {
 :scope {
+  position: relative;
   --paper: #faf7ed;
   --ink: #181714;
   --red: #fa4020;
@@ -85,72 +86,52 @@ p { max-width: 43ch; line-height: 1.48; font-size: clamp(17px, 1.38vw, 21px); ma
 #printer canvas { display: block; max-width: 100%; }
 .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
 .printer-stage { position: relative; }
-#printer-model {
+.model-tabs {
   position: absolute;
   z-index: 3;
-  top: -2rem;
+  bottom: calc(100% - .3rem);
   left: 50%;
   transform: translateX(-50%);
-  appearance: none;
-  padding: .55rem 2.1rem .55rem .9rem;
-  font: 700 1rem 'Archivo Variable', Arial, sans-serif;
-  color: var(--ink);
+  display: grid;
+  grid-template-columns: 20% 33% 47%;
+  width: min(95%, 370px);
+  padding: 4px;
   border: 1px solid #18171433;
-  border-radius: 2rem;
-  background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 7'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23fa4020' stroke-width='2'/%3E%3C/svg%3E") right .8rem center / 12px auto no-repeat;
+  border-radius: 99px;
+  background: #18171408;
+}
+.model-tabs::before {
+  content: '';
+  position: relative;
+  grid-area: 1 / 1 / 2 / -1;
+  width: 47%;
+  left: 53%;
+  border-radius: inherit;
+  background: var(--ink);
+}
+.model-tabs:has(#tab-450[aria-selected=true])::before { width: 20%; left: 0; }
+.model-tabs:has(#tab-turbo[aria-selected=true])::before { width: 33%; left: 20%; }
+.model-tabs button {
+  position: relative;
+  grid-row: 1;
+  border: 0;
+  padding: .65rem 0;
+  white-space: nowrap;
+  border-radius: inherit;
+  color: var(--ink);
+  background: transparent;
+  font: 750 clamp(13px, 1.32vw, 16px) 'Archivo Variable', Arial, sans-serif;
   cursor: pointer;
 }
-#printer-model:enabled:hover { border-color: var(--red); }
-#printer-model:disabled { opacity: .5; cursor: wait; }
-.model-tabs { display: none; }
-@media (min-width: 981px) {
-  #printer-model { display: none; }
-  .model-tabs {
-    position: absolute;
-    z-index: 3;
-    bottom: calc(100% - .3rem);
-    left: 50%;
-    transform: translateX(-50%);
-    display: grid;
-    grid-template-columns: 20% 33% 47%;
-    width: min(95%, 370px);
-    padding: 4px;
-    border: 1px solid #18171433;
-    border-radius: 99px;
-    background: #18171408;
-  }
-  .model-tabs::before {
-    content: '';
-    position: relative;
-    grid-area: 1 / 1 / 2 / -1;
-    width: 47%;
-    left: 53%;
-    border-radius: inherit;
-    background: var(--ink);
-  }
-  .model-tabs:has(#tab-450[aria-selected=true])::before { width: 20%; left: 0; }
-  .model-tabs:has(#tab-turbo[aria-selected=true])::before { width: 33%; left: 20%; }
-  .model-tabs button {
-    position: relative;
-    grid-row: 1;
-    border: 0;
-    padding: .65rem 0;
-    border-radius: inherit;
-    color: var(--ink);
-    background: transparent;
-    font: 750 clamp(13px, 1.32vw, 16px) 'Archivo Variable', Arial, sans-serif;
-    cursor: pointer;
-  }
-  .model-tabs button:nth-child(1) { grid-column: 1; }
-  .model-tabs button:nth-child(2) { grid-column: 2; }
-  .model-tabs button:nth-child(3) { grid-column: 3; }
-  .model-tabs button[aria-selected=true] { color: var(--paper); }
-  .model-tabs button[aria-selected=false]:enabled:hover { color: var(--red); }
-  .model-tabs button:disabled { cursor: wait; }
-  @media (prefers-reduced-motion: no-preference) {
-    .model-tabs::before { transition: left .3s cubic-bezier(.2,.8,.2,1), width .3s cubic-bezier(.2,.8,.2,1); }
-    .model-tabs button { transition: color .2s; }
-  }
+.model-tabs button:nth-child(1) { grid-column: 1; }
+.model-tabs button:nth-child(2) { grid-column: 2; }
+.model-tabs button:nth-child(3) { grid-column: 3; }
+.model-tabs button[aria-selected=true] { color: var(--paper); }
+.model-tabs button[aria-selected=false]:enabled:hover { color: var(--red); }
+.model-tabs button:disabled { cursor: wait; }
+@media (prefers-reduced-motion: no-preference) {
+  .model-tabs::before { transition: left .3s cubic-bezier(.2,.8,.2,1), width .3s cubic-bezier(.2,.8,.2,1); }
+  .model-tabs button { transition: color .2s; }
 }
 .attached-label {
   position: absolute;
@@ -163,8 +144,15 @@ p { max-width: 43ch; line-height: 1.48; font-size: clamp(17px, 1.38vw, 21px); ma
 }
 .attached-label.expanded { top: -50%; height: 200%; }
 .attached-label.coiled { top: -100%; height: 300%; }
+.label-pile {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
 .torn-label {
-  position: fixed;
+  position: absolute;
+  pointer-events: auto;
   left: 0;
   top: 0;
   cursor: grab;
@@ -174,9 +162,10 @@ p { max-width: 43ch; line-height: 1.48; font-size: clamp(17px, 1.38vw, 21px); ma
 .torn-label.held { cursor: grabbing; z-index: calc(var(--paper-layer) + 2); pointer-events: none; }
 .controls button, a, #copy { position: relative; z-index: 3; }
 #clear-pile {
-  position: fixed;
-  z-index: 5;
-  left: 12px;
+  position: absolute;
+  z-index: calc(var(--paper-layer) + 4);
+  left: 50%;
+  transform: translateX(-50%);
   bottom: max(12px, env(safe-area-inset-bottom));
   background: var(--paper);
 }
@@ -286,9 +275,15 @@ pre {
 }
 .commands p { font-size: 1rem; }
 footer { padding-block: 2em; }
+body:has(#clear-pile:not([hidden])) astro-dev-toolbar { display: none; }
 
 @media (max-width: 980px) {
   #features { grid-template-columns: repeat(2, 1fr); column-gap: 4%; }
+  .model-tabs { width: min(calc(100% - 16px), 370px); left: calc(50% - 8px); }
+  .model-tabs button { min-height: 44px; }
+}
+@media (min-width: 821px) and (max-width: 940px) {
+  .model-tabs button { font-stretch: 88%; }
 }
 
 @media (max-width: 820px) {
@@ -296,7 +291,7 @@ footer { padding-block: 2em; }
   .brand { font-size: 1.9rem; }
   nav { gap: 1.15em; font-size: .94rem; }
   section, .hero { grid-template-columns: 100%; gap: 2rem; padding-block: 44px; }
-  .hero { gap: 2rem; }
+  .hero { gap: 4rem; }
   h1 { font-size: min(12vw, 77px); }
   .intro p { font-size: 1.08rem; line-height: 1.4; }
   .intro .action { display: none; }
@@ -318,26 +313,73 @@ footer { padding-block: 2em; }
   #features p { margin-top: .25em; line-height: 1.35; }
 }
 
+@media (max-width: 500px), (max-width: 820px) and (max-height: 820px) {
+  .intro { display: contents; }
+  .intro p { order: 1; margin: 0; max-width: none; }
+  .hero { padding-top: 18px; gap: 1.5rem; }
+  h1 { margin: 0; }
+  .demo { padding-top: 2.75rem; }
+}
+
 @media (max-width: 500px) {
   .demo {
     position: relative;
-    --phone-width: min(200px, 49vw, max(146px, 25svh));
+    --phone-width: min(200px, 48vw, 21svh);
+    /* Reserve the header, two heading lines, tabs and tilted phone.
+       The phone tucks into the empty bottom tenth of the printer canvas. */
+    --printer-width: min(98vw, (100svh - 155px - 23.04vw - var(--phone-width) * 1.98) / .7);
   }
   .devices {
     grid-template-columns: minmax(0, 1fr) var(--phone-width);
     column-gap: 18px;
     margin-inline: 0;
-    padding-bottom: 24px;
+    padding-bottom: 8px;
   }
   .machine { display: contents; }
-  #printer-model { top: -1rem; }
+  .model-tabs { width: min(94vw, 370px); left: 50%; }
+  .model-tabs button { font-size: clamp(13px, 4vw, 16px); }
   .printer-stage {
+    margin-bottom: calc(var(--printer-width) * -.1);
     grid-column: 1 / -1;
     justify-self: center;
-    /* Leave room for the 392 × 752 phone and its tilted bottom edge. */
-    width: min(98vw, (100svh - var(--phone-width) * 752 / 392 - 28px) * 1.25);
+    width: var(--printer-width);
   }
   .controls { align-self: start; margin-top: 1.5rem; justify-content: start; }
+  .controls button { padding-inline: .35rem; }
+}
+
+@media (max-width: 500px) and (max-height: 700px) {
+  .demo { --phone-width: min(42vw, 160px); }
+  .devices { margin-inline: -3vw; column-gap: 0; align-items: center; }
+  .machine { display: block; }
+  .printer-stage { position: static; width: 100%; margin: 0; }
+  .model-tabs { top: -1rem; bottom: auto; }
+  .controls { margin-top: .5rem; justify-content: center; }
+}
+
+/* Short landscape viewports: put the heading beside the demo and
+   reserve the remaining height for the handset and printer controls. */
+@media (min-width: 501px) and (max-width: 980px) and (max-height: 680px) {
+  body { width: 94%; }
+  header { padding-top: 10px; }
+  .brand { font-size: 1.65rem; }
+  .hero {
+    padding-top: 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1rem;
+  }
+  .intro { display: contents; }
+  h1 { font-size: min(5vw, 52px); margin: 0; }
+  .intro p { grid-column: 1 / -1; order: 1; margin: 0; max-width: none; }
+  .intro .action { display: none; }
+  .demo { padding: 0; }
+  .devices {
+    margin: 0;
+    grid-template-columns: clamp(229px, 40vw, max(229px, (100svh - 160px) * 1.25))
+      min(25vw, 196px, (100svh - 68px) / 2);
+  }
+  .machine { padding-top: 50px; }
+  .model-tabs button { font-stretch: 84%; }
   .controls button { padding-inline: .5rem; }
 }
 

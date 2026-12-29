@@ -1,6 +1,6 @@
 // Check composited pixels as well as hit targets: captured paper deliberately
 // ignores pointer events, so elementFromPoint alone cannot prove it's visible.
-import { prepare450 } from './demo.mjs'
+import { prepare450, findPile } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -16,7 +16,7 @@ try {
     await page.goto(process.argv[2] ?? 'http://localhost:4321')
     // Exercise overlap with the controls from the Twin's right outlet.
     await prepare450(page)
-    await page.selectOption('#printer-model', 'twin', { force: true })
+    await page.click('#tab-twin')
     await page.waitForSelector('#printer:not([data-morphing])')
     const stage = page.locator('#printer canvas[tabindex]')
     const loose = page.locator('.torn-label')
@@ -135,19 +135,24 @@ try {
     await loose.waitFor({ timeout: 3000 })
     await page.waitForTimeout(1550)
     await handset.evaluate(el => el.style.translate = '')
+    await page.locator('#clear-pile').evaluate(el => el.style.position = 'fixed')
     for (const selector of ['#tear', '#clear-pile']) {
       const point = await center(selector)
       if (point.y > viewport.height) continue
       await move(point)
-      await visible(point, true, `held above ${selector}`)
+      await visible(point, selector === '#tear', `held paper overlapping ${selector}`)
     }
+    await page.locator('#clear-pile').evaluate(el => el.removeAttribute('style'))
     const held = { x: viewport.width / 2, y: viewport.height * .42 }
     await move(held)
     await page.waitForTimeout(400)
     await align('button', held)
     await visible(held, false, 'Print above held paper')
     // Keep the landing zone clear until we know where the strip settled.
-    await handset.evaluate(el => el.style.translate = '100vw 0')
+    await handset.evaluate(el => {
+      el.style.translate = ''
+      el.style.visibility = 'hidden'
+    })
     // Cover the page below the paper and handset.
     await page.locator('#mute').evaluate(el => Object.assign(el.style, {
       position: 'fixed', zIndex: '4', inset: '0', width: '100vw', height: '100vh',
@@ -165,26 +170,34 @@ try {
     })
     await page.waitForTimeout(100)
     assert.ok(await exposed(), 'falling strip above the page')
-    await page.waitForTimeout(3200)
+    await findPile(page)
+    await page.waitForTimeout(1800)
+    // Keep Chrome's enlarged touch target away from the re-grab. Test
+    // the button directly over the strip after releasing it again.
+    await page.locator('#clear-pile').evaluate(el => el.style.visibility = 'hidden')
     const pick = await exposed()
     assert.ok(pick && pick.y > viewport.height * .65, 'settled strip above the page')
+    await handset.evaluate(el => el.style.visibility = '')
     await align('button', pick)
     assert.ok(await page.evaluate(p => document.elementFromPoint(p.x, p.y)?.matches('.handset button'), pick),
       'Print above settled paper')
-    // The top-left corner of the wrapper lies outside the tilted frame.
-    await handset.evaluate((el, p) => {
-      el.style.translate = ''
-      const b = el.getBoundingClientRect()
-      el.style.translate = `${p.x - b.x - 2}px ${p.y - b.y - 2}px`
-    }, pick)
+    await handset.evaluate(el => el.style.translate = '')
+    await findPile(page)
     const bounds = await loose.boundingBox()
-    const corner = { x: bounds.x + 1, y: bounds.y + 1 }
-    assert.equal(await page.evaluate(p => document.elementFromPoint(p.x, p.y)?.id, corner), 'mute')
+    // The footer controls can cover a corner of the settled canvas.
+    const corners = [1, bounds.width - 1].flatMap(dx => [1, bounds.height - 1].map(dy =>
+      ({ x: bounds.x + dx, y: bounds.y + dy })))
+    assert.ok(await page.evaluate(points => points.some(p => {
+      const el = document.elementFromPoint(p.x, p.y)
+      return el && !document.elementsFromPoint(p.x, p.y).some(item => item.matches('.torn-label'))
+    }), corners), 'transparent canvas corners pass hits to the page')
+    const again = await exposed()
+    assert.ok(again, 'paper exposed after restoring handset')
     if (!mobile) {
-      await page.mouse.move(pick.x, pick.y)
+      await page.mouse.move(again.x, again.y)
       assert.equal(await loose.evaluate(el => getComputedStyle(el).cursor), 'grab')
     }
-    await down(pick)
+    await down(again)
     assert.ok(await loose.evaluate(el => el.classList.contains('held')), 're-grab')
     if (!mobile) assert.equal(await loose.evaluate(el => getComputedStyle(el).cursor), 'grabbing')
     await move({ x: viewport.width / 2, y: viewport.height / 2 })
@@ -192,6 +205,15 @@ try {
     await up()
     await page.mouse.click(20, 120)
     assert.equal(await page.getAttribute('#mute', 'aria-pressed'), 'false')
+    await page.waitForTimeout(2500)
+    const overlap = await exposed()
+    assert.ok(overlap)
+    await page.locator('#clear-pile').evaluate((el, p) => {
+      Object.assign(el.style, { visibility: 'visible', left: `${p.x}px`, top: `${p.y + scrollY - 22}px`, bottom: 'auto' })
+    }, overlap)
+    await visible(overlap, false, 'Clear pile above settled paper')
+    await tap(overlap)
+    assert.equal(await loose.count(), 0)
     assert.deepEqual(errors, [])
     console.log(mobile ? 'mobile' : 'desktop', 'attached overflow, held, falling, settled, re-grab, click-through passed')
     await page.close()

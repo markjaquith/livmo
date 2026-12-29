@@ -3,8 +3,8 @@ import { build450 } from './model-450'
 import { build450Turbo } from './model-450-turbo'
 import { modelMotion, shapes, shellMorph, type Model, type Shape } from './model-morph'
 import { cycle, printerSound, startup } from './sound'
-import { curl, fasciaAngle, fasciaOrigin, feedFlex, guideInset, outlet, paperLeft, ribbon,
-  stockWidth, type Grab, type Ribbon } from './paper'
+import { curl, extend, fasciaAngle, fasciaOrigin, guideInset, outlet, paperLeft, ribbon,
+  recoveryHz, stockWidth, type Grab, type Ribbon } from './paper'
 import { detail, paint, pile, projectStrip, tearView, type TearView } from './pile'
 
 const builders = { twin: buildTwin, '450': build450, turbo: build450Turbo }
@@ -84,12 +84,13 @@ function label(c: Ink, text: string) {
 
 type Roll = 'left' | 'right'
 type Pick = Grab & { roll: Roll }
-type Feed = { roll: Roll, maps: T.CanvasTexture[], travel: number, paper?: Ribbon, flex?: number }
+type Feed = { roll: Roll, maps: T.CanvasTexture[], travel: number, paper?: Ribbon, moving?: boolean }
 type Strip = (feeds: Feed[]) => void
 
 export type IntroPull = {
   follow: (x: number, y: number, approach: number) => void
   release: () => void
+  signal: AbortSignal
 }
 
 function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render: Strip, describe: (feeds: Feed[]) => void,
@@ -97,28 +98,56 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   projection: (roll: Roll) => TearView, selected: () => Model, rotate?: (dx: number) => void) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const pileup = pile(clear, motion)
+  const scale = tearView(canvas.getBoundingClientRect().width, p => p).scale
+  pileup.seed(scale, text => artwork(329, 1050, ink => label(ink, text)))
   // Single-feed housings share the original right-hand strip. Park the
   // left strip when switching away from the Twin without losing its ink.
   const rolls: Record<Roll, T.CanvasTexture[]> = { right: [], left: [] }
+  const resting: Partial<Record<Roll, Ribbon>> = {}
+  let physicsFrame = 0, physicsTime = 0
+  let travel = 1
   let active: Roll = 'right'
   const visible = (): Roll[] => selected() === 'twin' ? ['left', 'right'] : ['right']
   const loaded = () => visible().filter(roll => rolls[roll].length)
-  function draw(travel = 1, paper?: Ribbon, flex?: number) {
-    const feeds = loaded().map(roll => roll === active
-      ? { roll, maps: rolls[roll], travel, paper, flex }
-      : { roll, maps: rolls[roll], travel: 1 })
-    render(feeds)
+  function draw(progress = 1, current?: Ribbon) {
+    travel = progress
+    render(loaded().map(roll => roll === active
+      ? { roll, maps: rolls[roll], travel, paper: current ?? resting[roll], moving: !!current }
+      : { roll, maps: rolls[roll], travel: 1, paper: resting[roll] }))
+  }
+  function wake() {
+    if (physicsFrame || motion.matches) return
+    physicsTime = performance.now()
+    physicsFrame = requestAnimationFrame(simulate)
+  }
+  function simulate(now: number) {
+    physicsFrame = 0
+    if (motion.matches) return
+    physicsTime = Math.max(now - 66, physicsTime)
+    const free = loaded().flatMap(roll => {
+      const strip = resting[roll]
+      return strip && !strip.settled && !(roll === active && frame && pending === undefined) ? [strip] : []
+    })
+    if (!free.length) return
+    while (physicsTime < now) {
+      for (const strip of free) strip.tick()
+      physicsTime += 1000 / recoveryHz
+    }
+    draw(travel, paper)
+    physicsFrame = requestAnimationFrame(simulate)
   }
   function describeStock() {
     describe(loaded().map(roll => ({ roll, maps: rolls[roll], travel: 1 })))
   }
   let pending: string | undefined
   let frame = 0
-  let settling = 0
   let epoch = 0
   const sound = printerSound(time => { epoch = time })
-  function insert(text: string) {
+  function insert(text: string, instant = false) {
     const maps = rolls[active]
+    resting[active] = extend(maps.length + 1, resting[active])
+    travel = 0
+    if (instant) advanceStock(1)
     const map = artwork(329, 1050, ink => label(ink, text))
     map.userData.text = text
     map.anisotropy = 4
@@ -137,29 +166,40 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     }
     describeStock()
   }
+  function advanceStock(progress: number) {
+    const strip = resting[active]
+    if (!strip) return
+    const ticks = Math.ceil(cycle * recoveryHz)
+    const end = Math.floor(progress * ticks)
+    for (let i = Math.round(travel * ticks) + 1; i <= end; i++) {
+      strip.feed(1 - i / ticks)
+      strip.tick()
+    }
+    travel = end / ticks
+    if (progress === 1) wake()
+  }
   function advance() {
     const elapsed = performance.now() / 1000 - epoch - startup
     if (elapsed >= 0 && pending !== undefined) {
       insert(pending)
       pending = undefined
-      if (motion.matches) draw()
+      if (motion.matches) {
+        advanceStock(1)
+        draw()
+      }
     }
-    if (elapsed >= 0 && !motion.matches) draw(Math.min(1, elapsed / cycle), undefined, feedFlex(elapsed, cycle))
+    if (elapsed >= 0 && !motion.matches) {
+      const progress = Math.min(1, elapsed / cycle)
+      advanceStock(progress)
+      draw(travel)
+    }
     if (elapsed < cycle) frame = requestAnimationFrame(advance)
     else {
       frame = 0
-      tear.disabled = false
+      tear.disabled = !loaded().length
       refreshCursor()
-      if (!motion.matches) settling = requestAnimationFrame(settle)
       canvas.dispatchEvent(new Event('livmo:printed', { bubbles: true }))
     }
-  }
-  function settle() {
-    const elapsed = performance.now() / 1000 - epoch - startup
-    if (elapsed - cycle < .85 && !motion.matches) {
-      draw(1, undefined, feedFlex(elapsed, cycle))
-      settling = requestAnimationFrame(settle)
-    } else draw()
   }
   let paper: Ribbon | undefined
   let grab: Grab | undefined
@@ -167,7 +207,6 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   let lastX = 0
   let animation = 0
   let clock = 0
-  let released = 0
   let loose: ReturnType<typeof pileup.add> | undefined
   let automatic = false
   let intro: IntroPull | undefined
@@ -180,6 +219,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   function stop() {
     cancelAnimationFrame(animation)
     animation = 0
+    if (paper && rolls[active].length) resting[active] = paper
     paper = grab = undefined
     automatic = false
     draw()
@@ -187,7 +227,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   }
   function animate(now: number) {
     if (!paper) return
-    if (!grab && (motion.matches || now - released > 740)) {
+    if (!grab && (motion.matches || paper.settled)) {
       stop()
       return
     }
@@ -207,7 +247,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     }
     while (clock < now) {
       paper.tick()
-      clock += 1000 / 120
+      clock += 1000 / (grab ? 120 : recoveryHz)
     }
     draw(1, paper)
     if (automatic && grab) {
@@ -233,8 +273,9 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     maps.splice(0).forEach(map => map.dispose())
     describeStock()
     stop()
-    intro?.release()
+    const cursor = intro
     intro = undefined
+    cursor?.release()
     canvas.dispatchEvent(new Event('livmo:tear', { bubbles: true }))
     if (all && loaded().length) tearNext()
   }
@@ -251,13 +292,15 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     if (motion.matches) rip()
   }
   function begin(pick: Pick) {
-    cancelAnimationFrame(settling)
     if (!intro) sound.unlock()
     grab = pick
-    tear.disabled = true
+    tear.disabled = !intro
+    if (paper) resting[active] = paper
     active = pick.roll
     const length = rolls[active].length
-    paper = ribbon(length, curl(length), pick)
+    const previous = resting[active]
+    paper = ribbon(length, curl(length), pick, previous?.sample, previous?.settled ? undefined : previous?.velocityAt)
+    delete resting[active]
     // Hold the resting ribbon until the fingertip reaches its grip.
     pullTime = intro ? -520 : 0
     previousGrip = undefined
@@ -273,10 +316,9 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     resetCursor()
     loose?.drop()
     loose = undefined
-    if (!grab) return
+    if (!grab || intro) return
     grab = undefined
     paper?.release()
-    released = performance.now()
     tear.disabled = false
     if (motion.matches) stop()
   }
@@ -284,9 +326,9 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   const idleCursor = rotate ? 'ew-resize' : 'auto'
   canvas.style.cursor = idleCursor
   function stockAt(e: PointerEvent, target: Element) {
-    if (frame || automatic || !loaded().length || canvas.closest('[inert]')) return
+    if (frame || (automatic && !intro) || !loaded().length || canvas.closest('[inert]')) return
     if (target !== canvas) {
-      if (target.closest('.torn-label, .handset')) return
+      if (target.closest('.torn-label, .handset, #clear-pile, .model-tabs')) return
       const box = foreground.getBoundingClientRect()
       if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) return
     }
@@ -327,7 +369,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   }
   function press(e: PointerEvent) {
     if (canvas.closest('[inert]')) return
-    if (!e.isPrimary || e.button !== 0 || pointer !== undefined || automatic || !(e.target instanceof Element)) return
+    if (!e.isPrimary || e.button !== 0 || pointer !== undefined || (automatic && !intro) || !(e.target instanceof Element)) return
     const onStage = e.target === canvas
     const pick = stockAt(e, e.target)
     if (!pick && (!onStage || !rotate)) return
@@ -337,6 +379,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       e.preventDefault()
       e.stopPropagation()
     }
+    if (pick) canvas.dispatchEvent(new Event('livmo:manual-pull', { bubbles: true }))
     canvas.setPointerCapture(e.pointerId)
     pointer = e.pointerId
     lastX = e.clientX
@@ -363,7 +406,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   function move(e: PointerEvent) {
     if (pointer !== e.pointerId) return
     if (loose) loose.move(e)
-    else if (grab && paper) {
+    else if (grab && paper && !intro) {
       velocity.lerp(new T.Vector2(e.clientX - lastX, e.clientY - lastY)
         .multiplyScalar(16.67 / Math.max(8, e.timeStamp - lastTime)), .55)
       if (paper.move(grab.move(e))) rip(e)
@@ -385,16 +428,51 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   window.addEventListener('blur', finish)
   function tune() {
     pileup.refresh()
-    if (!frame && !grab) stop()
+    if (!frame && !grab) {
+      for (const roll of loaded()) resting[roll]?.wake()
+      wake()
+    }
   }
-  if (import.meta.env.DEV) window.addEventListener('livmo:physics-change', tune)
+  function debugPrint() {
+    const form = document.querySelector<HTMLFormElement>('[data-livmo-phone]')!
+    const text = form.querySelector<HTMLInputElement>('input[type=text]')!.value || 'Hello, world!'
+    cancelAnimationFrame(frame)
+    frame = 0
+    if (pending !== undefined) insert(pending, true)
+    else if (travel < 1) advanceStock(1)
+    pending = undefined
+    finish()
+    stop()
+    active = selected() === 'twin' && form.querySelector('[value=left]:checked') ? 'left' : 'right'
+    for (let i = 0; i < 6; i++) insert(text, true)
+    draw()
+    tear.disabled = false
+    canvas.dispatchEvent(new Event('livmo:printed', { bubbles: true }))
+  }
+  if (import.meta.env.DEV) {
+    window.addEventListener('livmo:physics-change', tune)
+    window.addEventListener('livmo:debug-print', debugPrint)
+  }
   tear.disabled = true
   describeStock()
   draw()
   return {
     refreshCursor,
+    turn(delta: number, center: (roll: Roll) => number) {
+      if (motion.matches) return
+      for (const roll of loaded()) {
+        if (roll === active && paper) paper.turn(delta, center(roll))
+        else {
+          resting[roll]?.turn(delta, center(roll))
+          wake()
+        }
+      }
+    },
     get pulling() { return !!grab },
     beforeSwitch() {
+      // The greeting travels with the shared right outlet. Keep its
+      // simulation and cursor running through an interrupted morph.
+      if (intro) return
       while (automatic) rip()
       if (paper) {
         finish()
@@ -402,21 +480,22 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       }
     },
     refreshModel() {
-      tear.disabled = !loaded().length
+      tear.disabled = !!frame || !loaded().length
       describeStock()
-      draw()
+      draw(travel, paper)
+      wake()
     },
     print(text: string, roll: Roll = 'right', silent = false) {
       if (frame) return false
       frame = requestAnimationFrame(advance)
       refreshCursor()
-      cancelAnimationFrame(settling)
       while (automatic) rip()
       if (paper) {
         finish()
         stop()
       }
       active = selected() === 'twin' ? roll : 'right'
+      wake()
       epoch = performance.now() / 1000
       tear.disabled = true
       pending = text
@@ -426,6 +505,12 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     toggle: sound.toggle,
     introPull(cursor: IntroPull) {
       intro = cursor
+      cursor.signal.addEventListener('abort', () => {
+        if (intro !== cursor) return
+        intro = undefined
+        paper?.release()
+        stop()
+      }, { once: true })
       tearNext()
     },
     tear() {
@@ -434,6 +519,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       tearNext()
     },
     destroy() {
+      cancelAnimationFrame(physicsFrame)
       window.removeEventListener('pointerdown', press, true)
       window.removeEventListener('pointermove', hover, true)
       window.removeEventListener('pointerover', hover, true)
@@ -442,12 +528,12 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       window.removeEventListener('touchstart', preventPan, true)
       window.removeEventListener('blur', finish)
       if (import.meta.env.DEV) window.removeEventListener('livmo:physics-change', tune)
+      if (import.meta.env.DEV) window.removeEventListener('livmo:debug-print', debugPrint)
       finish()
       pileup.destroy()
       cancelAnimationFrame(animation)
       sound.destroy()
       cancelAnimationFrame(frame)
-      cancelAnimationFrame(settling)
       Object.values(rolls).flat().forEach(map => map.dispose())
     },
   }
@@ -458,7 +544,8 @@ type Align = (factor: number) => { left: number, width: number }
 // Leave room above and below the stage for hanging coils. Only the
 // drawing area grows; the printer and paper keep the same projection.
 function canvasRows(feeds: Feed[]) {
-  return feeds.some(f => f.maps.length >= 5) ? 3 : feeds.some(f => f.paper) ? 2 : 1
+  return feeds.some(f => f.maps.length >= 5) ? 3
+    : feeds.some(f => f.moving || (f.paper && f.maps.length > 1)) ? 2 : 1
 }
 
 function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, align: Align, shape: () => Shape) {
@@ -548,11 +635,11 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
     ink.clearRect(0, 0, foreground.width, foreground.height)
     ink.translate(view.left * 1000, (factor - 1) * 400)
     strips.clear()
-    for (const { roll, maps, travel, paper, flex } of feeds) {
+    for (const { roll, maps, travel, paper } of feeds) {
       const length = maps.length - 1 + travel
       if (roll === 'left' && opening < .85) continue
       const origin = 500 + (roll === 'left' ? -205 : 205) * opening - 185 + 370 * guideInset
-      const point = curl(length, flex)
+      const point = curl(length)
       const tilt = .45 * T.MathUtils.smoothstep(length, 2, 5)
       const rows = projectStrip(length, paper?.sample ?? ((s, side) => {
         const { y, z } = point(s)
@@ -804,12 +891,21 @@ function build(scene: T.Scene) {
     reverse.castShadow = true
     reverse.visible = false
     sheet.visible = false
-    return { ...strip, sheet, reverse, mat, rows }
+    return { ...strip, sheet, reverse, mat, rows, inkLength: -1, inkEnd: -1 }
   }
   const panels: Record<Roll, ReturnType<typeof panel>[]> = { left: [], right: [] }
-  function feed({ roll, maps, travel, paper: ribbon, flex }: Feed) {
+  const uploaded: Partial<Record<Roll, { strip: Ribbon, revision: number }>> = {}
+  const vertex = new T.Vector3()
+  function feed({ roll, maps, travel, paper: ribbon }: Feed) {
+    // Turning the camera or updating the other roll doesn't change this
+    // mesh. A new feed or grab owns a new ribbon even at the same length.
+    const last = uploaded[roll]
+    if (ribbon && last?.strip === ribbon && last.revision === ribbon.revision) return
+    if (ribbon) uploaded[roll] = { strip: ribbon, revision: ribbon.revision }
+    else delete uploaded[roll]
     const paper = panels[roll]
-    const point = curl(maps.length - 1 + travel, flex)
+    const length = maps.length - 1 + travel
+    let profile: ReturnType<typeof curl> | undefined
     while (paper.length > maps.length) {
       const { sheet, reverse, mat, geo } = paper.pop()!
       stock[roll].remove(sheet, reverse)
@@ -817,7 +913,8 @@ function build(scene: T.Scene) {
       geo.dispose()
     }
     maps.forEach((map, index) => {
-      const { sheet, reverse, mat, geo, update, rows } = paper[index] ??= panel(index, roll)
+      const panelMesh = paper[index] ??= panel(index, roll)
+      const { sheet, reverse, mat, geo, update, rows } = panelMesh
       const end = index + travel
       const lo = Math.max(0, end - 1)
       const hi = end
@@ -826,23 +923,36 @@ function build(scene: T.Scene) {
       mat.map = mat.emissiveMap = map
       // Adjacent labels share endpoints. Arc length controls both the
       // bend and the UV crop at the slot, so ink never stretches.
-      const uv = geo.getAttribute('uv')
-      const colors = geo.getAttribute('color')
+      // Ink coordinates and shading depend only on the exposed length.
+      // Pulls, recoil and rotation update positions and normals alone.
+      if (panelMesh.inkLength !== length || panelMesh.inkEnd !== end) {
+        profile ??= curl(length)
+        const uv = geo.getAttribute('uv')
+        const colors = geo.getAttribute('color')
+        for (let j = 0; j <= rows; j++) {
+          const s = T.MathUtils.lerp(hi, lo, j / rows)
+          const { angle } = profile(s)
+          const shade = 1 - .45 * T.MathUtils.smoothstep(angle, 4.5, 6.5)
+            - .22 * T.MathUtils.smoothstep(angle, 10, 13)
+          for (let i = 0; i < 2; i++) {
+            uv.setXY(j * 2 + i, i, 1 + s - end)
+            colors.setXYZ(j * 2 + i, shade, shade, shade)
+          }
+        }
+        uv.needsUpdate = true
+        colors.needsUpdate = true
+        panelMesh.inkLength = length
+        panelMesh.inkEnd = end
+      }
       update((i, j) => {
         const s = T.MathUtils.lerp(hi, lo, j / rows)
-        uv.setXY(j * 2 + i, i, 1 + s - end)
-        const { y, z, angle } = point(s)
-        const shade = 1 - .45 * T.MathUtils.smoothstep(angle, 4.5, 6.5)
-          - .22 * T.MathUtils.smoothstep(angle, 10, 13)
-        colors.setXYZ(j * 2 + i, shade, shade, shade)
         if (ribbon) {
-          const p = ribbon.sample(s, i)
+          const p = ribbon.sample(s, i, vertex)
           return [paperLeft + p.x / 10, outlet.y + p.y / 10, outlet.z + p.z / 10]
         }
+        const { y, z } = (profile ??= curl(length))(s)
         return [paperLeft + i * stockWidth / 10, outlet.y + y / 10, outlet.z + z / 10]
       })
-      uv.needsUpdate = true
-      colors.needsUpdate = true
     })
   }
 
@@ -898,10 +1008,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   canvas.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain'
   canvas.setAttribute('role', 'img')
   const demo = container.closest('.demo') ?? container
-  function modelOf(value?: string): Model {
-    return value === 'twin' || value === 'turbo' ? value : '450'
-  }
-  let model = modelOf(demo.querySelector<HTMLSelectElement>('#printer-model')?.value)
+  let model: Model = '450'
   function describe(feeds: Feed[]) {
     const name = `DYMO LabelWriter ${shapes[model].name}`
     const labels = feeds.map(({roll, maps}) =>
@@ -917,16 +1024,14 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   })
   let beforeSwitch: () => void
   let refreshStock: () => void
-  function change(event: Event) {
-    if (!(event.target instanceof HTMLSelectElement) || event.target.id !== 'printer-model') return
+  function selectModel(value: string) {
     beforeSwitch()
-    model = modelOf(event.target.value)
+    model = value === 'twin' || value === 'turbo' ? value : '450'
     refreshStock()
     motion.start(model)
     const status = demo.querySelector(':scope > #status')
     if (status) status.textContent = `Selected DYMO LabelWriter ${shapes[model].name}.`
   }
-  demo.addEventListener('change', change)
   container.append(canvas)
   // Keep the interactive printer at its layout size. The foreground can
   // extend past all four edges during a pull without widening the page.
@@ -952,7 +1057,6 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   }
   function remove() {
     motion.destroy()
-    demo.removeEventListener('change', change)
     foreground.remove()
     canvas.remove()
   }
@@ -975,6 +1079,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     observer.observe(container)
     return {
       ...strip,
+      selectModel,
       tear() { motion.finish(); strip.tear() },
       destroy() {
         observer.disconnect()
@@ -1050,6 +1155,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     // Zero is straight-on; Home is the angled opening view.
     const next = T.MathUtils.clamp(angle, -Math.PI / 2, Math.PI / 2)
     if (next === yaw) return
+    strip.turn(next - yaw, roll => (stock[roll].position.x + outlet.x) * 10)
     yaw = next
     redraw()
   }
@@ -1142,6 +1248,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   }
   return {
     ...strip,
+    selectModel,
     tear() { motion.finish(); strip.tear() },
     destroy() {
       observer.disconnect()

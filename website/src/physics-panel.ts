@@ -4,16 +4,20 @@ const storageKey = 'livmo:physics:v1';
 const panel = document.createElement('details');
 panel.id = 'physics-panel';
 panel.innerHTML = `
-  <summary>Physics</summary>
+  <summary>Debug</summary>
   <div class="body">
-    <div class="sliders"></div>
-    <div class="actions">
-      <button type="button" class="reset" title="Reset to defaults">Reset</button>
-      <button type="button" class="copy">Copy JSON</button>
-      <button type="button" class="download">Download JSON</button>
-    </div>
-    <div role="status"></div>
-    <textarea hidden readonly aria-label="Physics JSON"></textarea>
+    <div class="actions"><button type="button" class="batch">Print 6 labels</button></div>
+    <details open>
+      <summary>Physics</summary>
+      <div class="sliders"></div>
+      <div class="actions">
+        <button type="button" class="reset" title="Reset to defaults">Reset</button>
+        <button type="button" class="copy">Copy JSON</button>
+        <button type="button" class="download">Download JSON</button>
+      </div>
+      <div role="status"></div>
+      <textarea hidden readonly aria-label="Physics JSON"></textarea>
+    </details>
   </div>
   <style>
     #physics-panel {
@@ -28,12 +32,12 @@ panel.innerHTML = `
       box-shadow: 0 4px 24px #18171433;
       accent-color: #ff795d;
     }
-    body #clear-pile { left: auto; right: max(.75rem, env(safe-area-inset-right)); }
     body:has(#clear-pile:not([hidden])) #physics-panel[open] {
       bottom: calc(max(.75rem, env(safe-area-inset-bottom)) + 52px);
     }
     #physics-panel summary { padding: 0 1rem; line-height: 44px; font-weight: 750; cursor: pointer; }
     #physics-panel summary::marker { color: #ff795d; }
+    #physics-panel details summary { padding: 0; }
     #physics-panel .body {
       width: min(21rem, 100vw - 1.5rem);
       max-height: 62dvh;
@@ -69,6 +73,9 @@ panel.innerHTML = `
     }
   </style>`;
 document.body.append(panel);
+panel.querySelector('.batch')!.addEventListener('click', () => {
+  window.dispatchEvent(new Event('livmo:debug-print'));
+});
 
 panel.addEventListener('toggle', () => {
   if (!panel.open) return;

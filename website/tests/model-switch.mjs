@@ -25,18 +25,15 @@ try {
     const stage = page.locator('#printer canvas')
     await stage.waitFor()
     await page.evaluate(() => document.fonts.ready)
-    const select = page.locator('#printer-model')
-    assert.equal(await select.inputValue(), '450')
     assert.equal(await page.locator('#tab-450').getAttribute('aria-selected'), 'true')
     assert.equal(await stage.getAttribute('aria-label'), 'DYMO LabelWriter 450 showing “Hello, world!”')
     await page.click('#mute')
     const canvas = await stage.elementHandle()
     async function choose(value, name, label) {
-      if (mobile) await select.selectOption(value)
-      else {
-        await page.click(`#tab-${value}`)
-        assert.equal(await page.locator('[role=tab][aria-selected=true]').getAttribute('value'), value)
-      }
+      if (mobile) await page.tap(`#tab-${value}`)
+      else await page.click(`#tab-${value}`)
+      assert.equal(await page.locator('[role=tab][aria-selected=true]').getAttribute('value'), value)
+      assert.equal(await page.getAttribute('#printer', 'aria-labelledby'), `tab-${value}`)
       assert.equal(await canvas.getAttribute('aria-label'), `DYMO LabelWriter ${name}${label ? ` showing “${label}”` : ', empty'}`)
       await page.waitForSelector('#printer:not([data-morphing])')
       assert.equal(await page.getAttribute('#mute', 'aria-pressed'), 'true')

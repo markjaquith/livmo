@@ -42,9 +42,11 @@ Deny clipboard access and verify both lines are selected for manual copying
 with ⌘C. Check that wrapped commands stay clear of the button on narrow screens.
 
 Run `bun tests/bending.mjs` without a server to check tight pulls, off-axis
-grips, local stretch, and resting curl. In the dev Physics panel, **Minimum
-bend radius** sets the target for resisting folds (default 16 mm). The solver
-allows some give under load. **Curl strength** controls recovery separately.
+grips, local stretch, and resting curl. In development, **Debug → Print 6 labels**
+adds six copies of the phone text to the selected virtual roll immediately.
+**Debug → Physics** adjusts paper weight, lengthwise curl memory and
+crosswise stiffness. The feed advances the clamped edge of the same strip
+that responds to pulling and printer rotation.
 
 Run `bun tests/strip-world.mjs` to check depth separation, contact at equal
 depth, nesting inside an open curl, and picking across overlapping surfaces.
@@ -56,7 +58,7 @@ move and rotate freely inside those walls. A shared software depth buffer
 resolves visible ink and re-grabs, including in browsers without WebGL.
 
 With the dev or preview server running, exercise the simulated paper, both tear
-paths, the viewport pile, and the touch/software fallback in headless Chromium:
+paths, the pile at the bottom of the page, and the touch/software fallback in headless Chromium:
 
 ```sh
 bun x playwright-core install chromium --only-shell
@@ -75,10 +77,10 @@ bun tests/shake.mjs http://localhost:4321
 bun tests/long-strip.mjs http://localhost:4321
 ```
 
-Set `CHROMIUM_PATH` to use an existing Chromium executable instead. The load
-response is an estimate: the first two pitches retain the measured curl, the
-upper span bends under increasing weight, and support limits further sag.
-Each print adds one connected pitch. Older turns use lower-resolution ink
+Set `CHROMIUM_PATH` to use an existing Chromium executable instead.
+Run `bun tests/recovery.mjs` without a browser to measure free-end curl and
+recoil after 200 ms and check that starting another feed preserves the old
+strip's shape. Each print adds one connected pitch. Older turns use lower-resolution ink
 and fewer mesh rows. The visible pile retains the last twelve torn strips.
 The long-strip test prints 31 jobs sequentially and checks the rendered
 length, order, and joins at 7, 15, and 32 pitches, including the initial greeting.

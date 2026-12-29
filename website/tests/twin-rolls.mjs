@@ -24,7 +24,7 @@ try {
     await prepare450(page)
     const canvas = page.locator('#printer canvas')
     await canvas.waitFor()
-    const choose = value => mobile ? page.selectOption('#printer-model', value) : page.click(`#tab-${value}`)
+    const choose = value => page.click(`#tab-${value}`)
     const picker = page.locator('.rolls')
     const torn = page.locator('.torn-label')
     const print = page.locator('[data-livmo-phone] button')

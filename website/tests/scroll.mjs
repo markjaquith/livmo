@@ -1,4 +1,4 @@
-import { prepare450 } from './demo.mjs'
+import { prepare450, findPile } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -34,13 +34,25 @@ try {
     await page.click('#tear')
     const loose = page.locator('.torn-label')
     await loose.waitFor()
-    await page.waitForTimeout(3200)
+    const height = await page.evaluate(() => document.documentElement.scrollHeight)
+    const clear = page.locator('#clear-pile')
+    assert.ok((await clear.boundingBox()).y > page.viewportSize().height)
+    await findPile(page)
+    await page.waitForTimeout(1500)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), height)
     const drift = await loose.evaluate(el => {
-      const top = el.getBoundingClientRect().top
-      scrollBy(0, 220)
-      return Math.abs(el.getBoundingClientRect().top - top)
+      const targets = [el, document.querySelector('#clear-pile')]
+      const tops = targets.map(t => t.getBoundingClientRect().top)
+      scrollBy(0, -220)
+      return Math.max(...targets.map((t,i) => Math.abs(t.getBoundingClientRect().top - tops[i] - 220)))
     })
     assert.equal(drift, 0)
+    const button = await clear.boundingBox()
+    assert.ok(Math.abs(button.x + button.width / 2 - page.viewportSize().width / 2) < 1)
+    await clear.click()
+    assert.equal(await loose.count(), 0)
+    assert.ok(await clear.isHidden())
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), height)
     console.log(mobile ? 'mobile' : 'desktop', { error, drift })
     await page.close()
   }

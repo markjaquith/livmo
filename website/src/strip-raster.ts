@@ -8,35 +8,38 @@ type Ink = { x: number, y: number, width: number, height: number }
 // same winning triangle selects the material under the pointer.
 export function depthBuffer() {
   let width = 0, height = 0
-  let depths = new Float32Array(), hits = new Int32Array()
-  let start = 0, end = 0
+  // Labels can be thousands of pixels apart on the page. Reuse scanlines
+  // only for rows touched by paper instead of allocating a page-sized map.
+  type Line = { depths: Float32Array, hits: Int32Array }
+  const lines = new Map<number, Line>()
+  const spare: Line[] = []
   const owners: HTMLCanvasElement[] = []
   function begin(w: number, h: number) {
-    if (width !== w || height !== h) {
-      width = w
-      height = h
-      depths = new Float32Array(w * h)
-      hits = new Int32Array(w * h)
-      start = 0
-      end = depths.length
-    }
-    // Usually only a narrow row of the viewport contains loose paper.
-    depths.fill(-Infinity, start, end)
-    hits.fill(0, start, end)
-    start = depths.length
-    end = 0
+    if (width !== w) spare.length = 0
+    else for (const line of lines.values()) spare.push(line)
+    lines.clear()
+    width = w
+    height = h
     owners.length = 0
   }
+  function scanline(y: number) {
+    let line = lines.get(y)
+    if (!line) {
+      line = spare.pop() ?? { depths: new Float32Array(width), hits: new Int32Array(width) }
+      line.depths.fill(-Infinity)
+      line.hits.fill(0)
+      lines.set(y, line)
+    }
+    return line
+  }
   function pick(x: number, y: number) {
-    const hit = hits[Math.floor(y) * width + Math.floor(x)] || 0
+    const hit = lines.get(Math.floor(y))?.hits[Math.floor(x)] || 0
     return { canvas: owners[(hit & 15) - 1], band: hit >>> 4 }
   }
   function draw(ctx: CanvasRenderingContext2D, left: number, top: number, z: number,
     rows: Rails, bands: number, ink: Ink[], atlas: ImageData, image: ImageData) {
     const owner = owners.push(ctx.canvas)
     const cx = left + image.width / 2, cy = top + image.height / 2
-    start = Math.min(start, Math.max(0, top) * width)
-    end = Math.max(end, Math.min(height, top + image.height) * width)
     const pixels = image.data, source = atlas.data
     pixels.fill(0)
     // The two triangles share the diagonal b-c. Reverse both material
@@ -53,14 +56,15 @@ export function depthBuffer() {
       const shade = 1 - .19 * (1 - Math.min(1, Math.abs(det) / (a.distanceTo(b)*a.distanceTo(c))))
       const du = vy/det, dv = -uy/det
       for (let y = y0; y <= y1; y++) {
+        const { depths, hits } = scanline(y)
         const dx = x0+.5-cx-a.x, dy = y+.5-cy-a.y
         let u = (dx*vy-dy*vx)/det, v = (dy*ux-dx*uy)/det
         for (let x = x0; x <= x1; x++, u += du, v += dv) {
           if (u < -1e-6 || v < -1e-6 || u+v > 1.000001) continue
-          const at = y*width+x, depth = z+a.z+u*(b.z-a.z)+v*(c.z-a.z)
-          if (depth < depths[at]!) continue
-          depths[at] = depth
-          hits[at] = (i << 4) | owner
+          const depth = z+a.z+u*(b.z-a.z)+v*(c.z-a.z)
+          if (depth < depths[x]!) continue
+          depths[x] = depth
+          hits[x] = (i << 4) | owner
           const out = ((y-top)*image.width+x-left)*4
           let r = 218, g = 214, blue = 203
           if (det < 0) {
