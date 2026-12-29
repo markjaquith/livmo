@@ -1,8 +1,17 @@
 import * as T from 'three'
+import { build450 } from './model-450'
+import { build450Turbo } from './model-450-turbo'
 import { cycle, printerSound, startup } from './sound'
 import { curl, fasciaAngle, fasciaOrigin, feedFlex, guideInset, outlet, paperLeft, ribbon,
   stockWidth, type Grab, type Ribbon } from './paper'
 import { detail, paint, pile, projectStrip, type Project } from './pile'
+
+const models = {
+  twin: { name: '450 Twin Turbo', build: buildTwin },
+  '450': { name: '450', build: build450 },
+  turbo: { name: '450 Turbo', build: build450Turbo },
+}
+type Model = keyof typeof models
 
 const greeting = 'Hello, world!'
 type Ink = CanvasRenderingContext2D
@@ -381,20 +390,20 @@ function canvasRows(length: number, paper?: Ribbon) {
   return length >= 5 ? 3 : paper ? 2 : 1
 }
 
-function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, align: Align) {
+function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, align: Align, selected: () => Model) {
   const c = canvas.getContext('2d')!
   const ink = foreground.getContext('2d')!
   canvas.width = 1000
   canvas.height = 800
-  const left = 705 - 185 + 370 * guideInset
+  let left = 0
   const scale = 4.8
   let oblique = 0
-  const project = (p: T.Vector3, tilt: number) =>
-    new T.Vector3(left + scale * (p.x + p.z * tilt), 442 - scale * p.y, p.z * scale)
+  const project = (p: T.Vector3, tilt: number, origin: number) =>
+    new T.Vector3(origin + scale * (p.x + p.z * tilt), 442 - scale * p.y, p.z * scale)
   const projection = () => {
     const box = canvas.getBoundingClientRect()
-    const tilt = oblique
-    return (p: T.Vector3) => project(p, tilt).multiplyScalar(box.width / 1000).add(new T.Vector3(box.left, box.top, 0))
+    const tilt = oblique, origin = left
+    return (p: T.Vector3) => project(p, tilt, origin).multiplyScalar(box.width / 1000).add(new T.Vector3(box.left, box.top, 0))
   }
   let rows: ReturnType<typeof projectStrip> = []
   let bands = detail(1)
@@ -427,21 +436,24 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
       c.roundRect(x, y, w, h, r)
       c.fill()
     }
+    const model = selected()
+    const inset = model === 'twin' ? 0 : 205
+    left = 705 - inset - 185 + 370 * guideInset
     c.shadowBlur = 42
     c.shadowColor = '#28190966'
-    panel(110, 639, 780, 34, 17, '#30291f', '#30291f')
+    panel(110 + inset, 639, 780 - 2 * inset, 34, 17, '#30291f', '#30291f')
     c.shadowBlur = 0
-    panel(58, 116, 884, 550, 100, '#0e1013', '#55565a', '#141519')
-    panel(81, 132, 838, 322, 80, '#33353c', '#aaadb2', '#444750', '#17181b')
-    panel(42, 409, 916, 261, 65, '#111214', '#36383b', '#0c0d10')
-    panel(85, 404, 830, 65, 32, '#999ca0', '#fff', '#aeaeb2')
-    for (const x of [295, 705]) {
+    panel(58 + inset, 116, 884 - 2 * inset, 550, 100, '#0e1013', '#55565a', '#141519')
+    panel(81 + inset, 132, 838 - 2 * inset, 322, 80, '#33353c', '#aaadb2', '#444750', '#17181b')
+    panel(42 + inset, 409, 916 - 2 * inset, 261, 65, '#111214', '#36383b', '#0c0d10')
+    panel(85 + inset, 404, 830 - 2 * inset, 65, 32, '#999ca0', '#fff', '#aeaeb2')
+    for (const x of model === 'twin' ? [295, 705] : [500]) {
       panel(x - 185, 416, 370, 38, 19, '#08090a', '#414245', '#020305')
       panel(x - 44, 450, 88, 90, 44, '#ccc', '#787980')
       panel(x - 34, 461, 68, 68, 34, '#1144b3', '#70deff', '#122555', '#ddd')
     }
     lettering(c, 'DYMO', 379, 27, 94, '#69b8fa')
-    lettering(c, 'LabelWriter® 450 Twin Turbo', 579, 37, 490, '#ddd')
+    lettering(c, `LabelWriter® ${models[model].name}`, 579, 37, inset ? 398 : 490, '#ddd')
     const length = maps.length - 1 + travel
     const factor = canvasRows(maps.length, paper)
     const view = align(factor)
@@ -459,7 +471,7 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
     rows = projectStrip(length, paper?.sample ?? ((s, side) => {
       const { y, z } = point(s)
       return new T.Vector3(side * stockWidth, y, z)
-    }), p => project(p, oblique))
+    }), p => project(p, oblique, left))
     order = paint(ink, maps, rows, travel).reverse()
   }
   return { draw, projection, hit }
@@ -483,9 +495,7 @@ function surface(cols: number, rows: number) {
   return { geo, update }
 }
 
-function build(scene: T.Scene) {
-  const body = new T.Group()
-  scene.add(body)
+function buildTwin(body: T.Group) {
   function mesh(geo: T.BufferGeometry, mat: T.Material, x = 0, y = 0, z = 0, parent = body) {
     const m = new T.Mesh(geo, mat)
     m.position.set(x, y, z)
@@ -611,17 +621,52 @@ function build(scene: T.Scene) {
   }
   brand('DYMO', 3.15, 1.09, '#5ca5e1', 7.82, 5.08, -.6)
   brand('LabelWriter 450 Twin Turbo', 10.3, .94, '#dadbdd', 3.6, 7.18, -.305)
+}
 
+function build(scene: T.Scene) {
   const stock = new T.Group()
-  body.add(stock)
+  scene.add(stock)
+  const housings = new Map<Model, T.Group>()
+  let active: T.Group
+  const shadow = artwork(512, 512, c => {
+    c.fillStyle = '#261908'
+    for (const [blur, opacity, inset] of [[30, .27, 91], [13, .52, 98], [5, .7, 104]] as const) {
+      c.filter = `blur(${blur}px)`
+      c.globalAlpha = opacity
+      c.beginPath()
+      c.roundRect(inset, inset, 512 - inset * 2, 512 - inset * 2, 58)
+      c.fill()
+    }
+  })
+  const base = new T.Mesh(new T.PlaneGeometry(33, 20),
+    new T.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false }))
+  base.rotation.x = -Math.PI / 2
+  scene.add(base)
+  function select(model: Model) {
+    if (active) active.visible = false
+    let housing = housings.get(model)
+    if (!housing) {
+      housing = new T.Group()
+      models[model].build(housing)
+      housings.set(model, housing)
+      scene.add(housing)
+    }
+    active = housing
+    active.visible = true
+    // Keep the stock in Twin coordinates, including its tear projection.
+    stock.position.x = model === 'twin' ? 0 : -4.86
+    base.scale.set(model === 'twin' ? 1 : .56, model === '450' ? 1.3 : 1, 1)
+    base.position.z = model === '450' ? -1.85 : 0
+  }
   const backing = new T.MeshStandardMaterial({ side: T.BackSide, color: 0xdad6cd, vertexColors: true })
   function panel(index: number) {
     const rows = index < 8 ? 72 : index < 24 ? 32 : 16
     const strip = surface(1, rows)
     const mat = new T.MeshStandardMaterial({ roughness: .96, emissive: 0x282828, vertexColors: true })
     strip.geo.setAttribute('color', new T.BufferAttribute(new Float32Array((rows + 1) * 6), 3))
-    const sheet = mesh(strip.geo, mat, 0, 0, 0, stock)
-    const reverse = mesh(strip.geo, backing, 0, 0, 0, stock)
+    const sheet = new T.Mesh(strip.geo, mat)
+    const reverse = new T.Mesh(strip.geo, backing)
+    stock.add(sheet, reverse)
     sheet.layers.set(1)
     // Also cast shadows in the printer pass without painting the backing.
     reverse.layers.enable(1)
@@ -669,26 +714,14 @@ function build(scene: T.Scene) {
     })
   }
 
-  const shadow = artwork(512, 512, c => {
-    c.fillStyle = '#261908'
-    for (const [blur, opacity, inset] of [[30, .27, 91], [13, .52, 98], [5, .7, 104]] as const) {
-      c.filter = `blur(${blur}px)`
-      c.globalAlpha = opacity
-      c.beginPath()
-      c.roundRect(inset, inset, 512 - inset * 2, 512 - inset * 2, 58)
-      c.fill()
-    }
-  })
-  mesh(new T.PlaneGeometry(33, 20), new T.MeshBasicMaterial({ map: shadow, transparent: true,
-    depthWrite: false }), 0, 0, 0).rotation.x = -Math.PI / 2
   function pick(ray: T.Raycaster) {
-    const hit = ray.intersectObject(body).find(({ object }) =>
+    const hit = ray.intersectObjects([active, stock]).find(({ object }) =>
       object.visible && object instanceof T.Mesh && !object.material.transparent)
     if (!hit?.uv) return
     const index = paper.findIndex(p => p.sheet === hit.object || p.reverse === hit.object)
     if (index >= 0) return { point: hit.point, u: hit.uv.x, s: index + hit.uv.y }
   }
-  return { feed, pick, backing, stock }
+  return { feed, pick, backing, stock, select }
 }
 
 function studio(scene: T.Scene) {
@@ -731,9 +764,28 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   const canvas = document.createElement('canvas')
   canvas.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain'
   canvas.setAttribute('role', 'img')
-  function describe(text: string) {
-    canvas.setAttribute('aria-label', `DYMO LabelWriter 450 Twin Turbo${text ? ` showing “${text}”` : ', empty'}`)
+  const demo = container.closest('.demo') ?? container
+  function modelOf(value?: string): Model {
+    return value === '450' || value === 'turbo' ? value : 'twin'
   }
+  let model = modelOf(demo.querySelector<HTMLSelectElement>('#printer-model')?.value)
+  let current = ''
+  function describe(text: string) {
+    current = text
+    const name = `DYMO LabelWriter ${models[model].name}`
+    canvas.setAttribute('aria-label', `${name}${text ? ` showing “${text}”` : ', empty'}`)
+    if (demo !== container) demo.setAttribute('aria-label', `Virtual ${name}`)
+  }
+  let switchHousing: () => void
+  function change(event: Event) {
+    if (!(event.target instanceof HTMLSelectElement) || event.target.id !== 'printer-model') return
+    model = modelOf(event.target.value)
+    switchHousing()
+    describe(current)
+    const status = demo.querySelector(':scope > #status')
+    if (status) status.textContent = `Selected DYMO LabelWriter ${models[model].name}.`
+  }
+  demo.addEventListener('change', change)
   container.append(canvas)
   // Keep the interactive printer at its layout size. The foreground can
   // extend past all four edges during a pull without widening the page.
@@ -758,17 +810,22 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     return { left, width }
   }
   function remove() {
+    demo.removeEventListener('change', change)
     foreground.remove()
     canvas.remove()
   }
   const gl = foreground.getContext('webgl2', { alpha: true, antialias: true })
   if (!gl) {
-    const { draw, hit, projection } = fallback(canvas, foreground, align)
+    const { draw, hit, projection } = fallback(canvas, foreground, align, () => model)
     let refresh: (() => void) | undefined
     const strip = spool(canvas, foreground, (...args) => {
       refresh = () => draw(...args)
       refresh()
     }, describe, tear, clear, hit, projection)
+    switchHousing = () => {
+      refresh?.()
+      strip.refreshCursor()
+    }
     const observer = new ResizeObserver(() => refresh?.())
     observer.observe(document.documentElement)
     observer.observe(container)
@@ -790,7 +847,13 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   const scene = new T.Scene()
   studio(scene)
   scene.traverse(object => { if (object instanceof T.Light) object.layers.enable(1) })
-  const { feed, pick, backing, stock } = build(scene)
+  const { feed, pick, backing, stock, select } = build(scene)
+  select(model)
+  switchHousing = () => {
+    select(model)
+    cancelAnimationFrame(frame)
+    render()
+  }
   const camera = new T.PerspectiveCamera(20, 1, 1, 160)
   const home = -.48
   let yaw = home
