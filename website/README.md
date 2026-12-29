@@ -27,6 +27,15 @@ grips, local stretch, and resting curl. In the dev Physics panel, **Minimum
 bend radius** sets the target for resisting folds (default 16 mm). The solver
 allows some give under load. **Curl strength** controls recovery separately.
 
+Run `bun tests/strip-world.mjs` to check depth separation, contact at equal
+depth, nesting inside an open curl, and picking across overlapping surfaces.
+Loose paper uses a Cannon rigid body with thin, oriented panels along the
+two rails. Recoil and hand flex reshape the panels; after recovery the curl
+is rigid. The front and back walls are normally 5.6 projected stock widths
+apart, expanding for large rolls. Drops start at staggered depths and can
+move and rotate freely inside those walls. A shared software depth buffer
+resolves visible ink and re-grabs, including in browsers without WebGL.
+
 With the dev or preview server running, exercise the simulated paper, both tear
 paths, the viewport pile, and the touch/software fallback in headless Chromium:
 
