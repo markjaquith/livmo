@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { Ray, Vector3 } from 'three'
-import { curl, ribbon } from '../src/paper.ts'
+import { Quaternion, Ray, Vector3 } from 'three'
+import { curl, ribbon, stockWidth } from '../src/paper.ts'
+import { detail, flexStrip, projectStrip } from '../src/pile.ts'
 
 // Match the reversed rows and triangle diagonal of printer.ts's PlaneGeometry.
 const ray = new Ray(), hit = new Vector3()
@@ -20,10 +21,14 @@ function crossing(strip, length) {
     for (let j = 0; j < n; j++) rows.push([strip.sample(i + j/n, 0), strip.sample(i + j/n, 1)])
   }
   rows.push([strip.sample(length, 0), strip.sample(length, 1)])
+  return crossingRows(rows)
+}
+
+function crossingRows(rows, detached = false) {
   const bands = rows.slice(1).map(([c, d], i) => {
     const [a, b] = rows[i]
     return {
-      i, triangles: [[c, a, d], [a, b, d]],
+      i, triangles: detached ? [[a,b,c], [d,c,b]] : [[c, a, d], [a, b, d]],
       min: a.clone().min(b).min(c).min(d), max: a.clone().max(b).max(c).max(d),
     }
   }).sort((a, b) => a.min.y - b.min.y)
@@ -37,6 +42,24 @@ function crossing(strip, length) {
       for (const p of a.triangles) for (const q of b.triangles) {
         if (intersects(p, q) || intersects(q, p)) return [a.i, b.i]
       }
+    }
+  }
+}
+
+// A 10 mm tug at the leading edge previously drove band 15 through
+// band 103 of a three-label curl. Test the actual detached mesh diagonal.
+for (const length of [2, 3, 4, 7]) {
+  const profile = curl(length, 0, false)
+  const base = projectStrip(length, (s, side) => {
+    const { y, z } = profile(s)
+    return new Vector3(side * stockWidth, y, z)
+  }, p => p)
+  const pivot = base.flat().reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(2 * base.length)
+  for (const grip of [0, .73 * detail(length), base.length - 1]) {
+    for (const [x,y,angle] of [[0,-10,0], [0,15,0], [35,-30,1.3], [-42,5,-.65]]) {
+      const rotation = new Quaternion().setFromAxisAngle(new Vector3(1,0,0), angle)
+      const rows = flexStrip(base, pivot, rotation, grip, new Vector3(x,y,0))
+      assert.equal(crossingRows(rows, true), undefined, `held ${length} labels at ${grip}, lag ${x},${y}`)
     }
   }
 }

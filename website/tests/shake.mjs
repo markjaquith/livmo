@@ -44,6 +44,9 @@ try {
 
     for (const path of ['torn', 're-grab']) {
       if (path === 're-grab') {
+        // The phone sits above the pile. Move it away from the landing
+        // area before picking the fixed-position strip up again.
+        if (mobile) await page.evaluate(() => window.scrollBy({ top: 400, behavior: 'instant' }))
         const pick = await label.evaluate(c => {
           const r = c.getBoundingClientRect()
           for (let y = r.top; y < r.bottom; y += 4) for (let x = r.left; x < r.right; x += 4) {

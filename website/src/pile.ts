@@ -16,6 +16,25 @@ export function projectStrip(length: number, sample: Ribbon['sample'], project: 
 }
 type Rows = ReturnType<typeof projectStrip>
 
+// Use a single affine deformation for the whole curl. Weighting by distance
+// along the paper can drive adjacent turns in opposite directions. Bounding
+// the displacement gradient below one keeps every triangle on its own side.
+export function flexStrip(base: Rows, pivot: Vector3, orientation: Quaternion, grip: number, lag: Vector3) {
+  const i = Math.min(Math.floor(grip), base.length - 2)
+  const middle = (j: number) => base[j]![0].clone().lerp(base[j]![1], .5)
+  const arm = middle(i).lerp(middle(i + 1), grip - i).sub(pivot)
+  const bend = new Vector3(lag.x, lag.y, 0)
+  const reach = arm.length()
+  bend.clampLength(0, .28 * reach)
+  arm.multiplyScalar(-1 / Math.max(1, reach * reach))
+  function shift(p: Vector3) {
+    const q = p.clone().sub(pivot)
+    const weight = q.dot(arm)
+    return q.applyQuaternion(orientation).addScaledVector(bend, weight)
+  }
+  return base.map(([a,b]) => [shift(a), shift(b)] as const)
+}
+
 // Keep one bounded sheet of ink for re-grabs, never the print-resolution
 // textures. Pack the labels in a grid so even long rolls fit in 768² pixels.
 function compact(maps: CanvasTexture[]) {
@@ -127,6 +146,9 @@ const origin = new Vector2()
 export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
   const sim = stripWorld()
   const raster = depthBuffer()
+  // Held paper rotates with its canvas and sits above the pile. Resolve
+  // its own depth in canvas pixels without changing the pile's pick map.
+  const heldRaster = depthBuffer()
   const pieces: ReturnType<typeof piece>[] = []
   let depth = 0
   let serial = 0
@@ -346,15 +368,7 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
         if (now === begun) body.position.set(pivot.x, pivot.y, 0)
         const q = body.quaternion
         orientation.set(q.x, q.y, q.z, q.w)
-        rows = base.map(([a, b], i) => {
-          // A clamped slope at the grip, with compliance growing toward
-          // either end and saturating for distant turns of a long roll.
-          const t = (i - grip.s) / bands
-          const weight = t * t / (.28 + t * t)
-          const shift = (p: Vector3) => p.clone().sub(pivot).applyQuaternion(orientation)
-            .add(new Vector3(weight * lag.x, weight * lag.y, 0))
-          return [shift(a), shift(b)] as const
-        })
+        rows = flexStrip(base, pivot, orientation, grip.s, lag)
         const points = rows.flat()
         if (changed && held === undefined) refit()
         if (held !== undefined) {
@@ -374,15 +388,16 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
         canvas.style.width = (2*w) + 'px'
         canvas.style.height = (2*h) + 'px'
         canvas.style.clipPath = paperClip(rows, w, h)
+        if (!buffer || buffer.width !== pixels || buffer.height !== lines) buffer = ctx.createImageData(pixels, lines)
         if (loose) {
-          if (!buffer || buffer.width !== pixels || buffer.height !== lines) buffer = ctx.createImageData(pixels, lines)
           const { x,y,z } = body.position
           raster.draw(ctx, Math.round(x)-w, Math.round(y)-h, z, rows, bands, ink, atlas, buffer)
         } else {
-          ctx.resetTransform()
-          ctx.clearRect(0, 0, pixels, lines)
-          ctx.setTransform(ratio, 0, 0, ratio, w*ratio, h*ratio)
-          paint(ctx, ink, rows)
+          heldRaster.begin(pixels, lines)
+          const scale = new Vector3(pixels / (2*w), lines / (2*h), 1)
+          const scaled = ratio === 1 ? rows : rows.map(([a,b]) =>
+            [a.clone().multiply(scale), b.clone().multiply(scale)] as const)
+          heldRaster.draw(ctx, 0, 0, 0, scaled, bands, ink, atlas, buffer)
         }
       }
       const { x, y } = body.position
@@ -433,6 +448,7 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
     frame = 0
     depth = serial = 0
     raster.begin(0, 0)
+    heldRaster.begin(0, 0)
   }
   clear.onclick = empty
   window.addEventListener('resize', resize)
