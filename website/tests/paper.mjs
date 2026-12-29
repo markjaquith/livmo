@@ -175,6 +175,20 @@ try {
   await page.setViewportSize({ width: 980, height: 720 })
   await page.waitForTimeout(1650)
   for (const label of await pile.all()) assert.ok((await label.boundingBox()).y < 720)
+  // Resizing can leave one or more strips over the button. Move each
+  // obstruction as a user would, without bypassing the paper hit mask.
+  const clear = page.locator('#clear-pile')
+  const button = await clear.boundingBox()
+  const x = button.x + button.width / 2, y = button.y + button.height / 2
+  for (let i = 0; i < await pile.count(); i++) {
+    if (!await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.matches('.torn-label'), [x, y])) break
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.locator('.torn-label.held').waitFor()
+    await page.mouse.move(180 + i * 150, 400, { steps: 12 })
+    await page.mouse.up()
+    await page.locator('.torn-label.held').waitFor({ state: 'detached' })
+  }
   await page.click('#clear-pile')
   assert.equal(await pile.count(), 0)
   await page.close()

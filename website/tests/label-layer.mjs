@@ -107,9 +107,9 @@ try {
     }
     await move({ x: viewport.width / 2, y: viewport.height * .42 })
     await page.waitForTimeout(400)
-    // Cover the drop zone with a real control at its original z-index.
+    // Put the marker above the handset (3), still below all paper layers.
     await page.locator('#mute').evaluate(el => Object.assign(el.style, {
-      position: 'fixed', inset: '0', width: '100vw', height: '100vh',
+      position: 'fixed', zIndex: '4', inset: '0', width: '100vw', height: '100vh',
     }))
     await up()
     const exposed = () => page.evaluate(() => {

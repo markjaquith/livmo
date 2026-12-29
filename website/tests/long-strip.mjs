@@ -10,6 +10,11 @@ const errors = []
 page.on('pageerror', error => errors.push(error.message))
 try {
   await page.addInitScript(() => {
+    // Read the settled paper pass after the final frame has been presented.
+    const get = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (type, options) {
+      return get.call(this, type, type === 'webgl2' ? { ...options, preserveDrawingBuffer: true } : options)
+    }
     // Recognize the three panel resolutions and left guide, then measure
     // the actual strip uploaded to WebGL, including hidden inner turns.
     window.panels = new Map()
@@ -73,7 +78,33 @@ try {
     count = target
   }
   const box = await stage.boundingBox()
-  await page.mouse.move(box.x + .57 * box.width, box.y + .5 * box.height)
+  // Choose the widest visible span below the outlet, avoiding thin slivers
+  // where a winding passes behind the housing.
+  const grip = await page.locator('.attached-label').evaluate(canvas => {
+    const gl = canvas.getContext('webgl2')
+    const { width, height } = canvas
+    const pixels = new Uint8Array(width * height * 4)
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+    const visible = (x, y) => pixels[(y * width + x) * 4 + 3] > 128
+    for (let x = 0; x < width; x++) {
+      if (visible(x, 0) || visible(x, height - 1)) throw Error('Paper reaches vertical crop boundary')
+    }
+    for (let y = 0; y < height; y++) {
+      if (visible(0, y) || visible(width - 1, y)) throw Error('Paper reaches horizontal crop boundary')
+    }
+    const y = Math.floor(height / 2)
+    let start = 0, widest = 0, center = 0
+    for (let x = 0; x < width; x++) {
+      if (!visible(x, y)) start = x + 1
+      else if (x + 1 - start > widest) {
+        widest = x + 1 - start
+        center = start + widest / 2
+      }
+    }
+    if (widest < 6) throw Error('No grabbable paper below the slot')
+    return center / width
+  })
+  await page.mouse.move(box.x + grip * box.width, box.y + .5 * box.height)
   await page.mouse.down()
   assert.ok(await page.isDisabled('#tear'), 'grab the visible backing below the slot')
   await page.mouse.move(box.x + .53 * box.width, box.y + 1.03 * box.height, { steps: 12 })
