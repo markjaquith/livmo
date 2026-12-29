@@ -766,7 +766,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   canvas.setAttribute('role', 'img')
   const demo = container.closest('.demo') ?? container
   function modelOf(value?: string): Model {
-    return value === '450' || value === 'turbo' ? value : 'twin'
+    return value === 'twin' || value === 'turbo' ? value : '450'
   }
   let model = modelOf(demo.querySelector<HTMLSelectElement>('#printer-model')?.value)
   let current = ''

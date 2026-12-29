@@ -50,17 +50,17 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
           <p>Use your LabelWriter 450, 450 Turbo or 450 Twin Turbo <a href="#phone">from your phone</a> (or anywhere), without any Dymo bloatware.</p>
           <a class="action" href="#install">Install on macOS <span aria-hidden="true">↓</span></a>
         </div>
-        <div class="demo" role="group" aria-label="Virtual DYMO LabelWriter 450 Twin Turbo" aria-describedby="instructions">
+        <div class="demo" role="group" aria-label="Virtual DYMO LabelWriter 450" aria-describedby="instructions">
           <div class="devices">
             <div class="machine">
               <div class="printer-stage">
                 <select id="printer-model" aria-label="LabelWriter model" aria-controls="printer">
-                  {models.map(([value, label]) => <option value={value} selected={value === 'twin'}>{label}</option>)}
+                  {models.map(([value, label]) => <option value={value} selected={value === '450'}>{label}</option>)}
                 </select>
                 <div class="model-tabs" role="tablist" aria-label="LabelWriter model">
                   {models.map(([value, label]) => (
                     <button type="button" role="tab" id={`tab-${value}`} value={value}
-                      aria-selected={value === 'twin'} tabindex={value === 'twin' ? 0 : -1}
+                      aria-selected={value === '450'} tabindex={value === '450' ? 0 : -1}
                       aria-controls="printer">{label}</button>
                   ))}
                 </div>

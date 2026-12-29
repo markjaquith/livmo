@@ -33,7 +33,7 @@ try {
       if (type === 'touchStart') await page.mouse.down()
       if (type === 'touchEnd') await page.mouse.up()
     }
-    const x = box.x + .71 * box.width
+    const x = box.x + .56 * box.width
     await input('touchStart', x, box.y + .32 * box.height)
     await input('touchMove', x, box.y + .88 * box.height)
     await label.waitFor({ timeout: 4000 })

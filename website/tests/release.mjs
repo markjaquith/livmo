@@ -14,7 +14,7 @@ try {
   const box = await stage.boundingBox()
   const cursor = () => stage.evaluate(canvas => getComputedStyle(canvas).cursor)
   const housing = [box.x + box.width * .3, box.y + box.height * .5]
-  const stock = [box.x + box.width * .71, box.y + box.height * .32]
+  const stock = [box.x + box.width * .56, box.y + box.height * .32]
   await page.mouse.move(...housing)
   assert.equal(await cursor(), 'ew-resize')
   await page.mouse.down()

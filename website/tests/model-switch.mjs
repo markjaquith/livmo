@@ -24,7 +24,9 @@ try {
     await stage.waitFor()
     await page.evaluate(() => document.fonts.ready)
     const select = page.locator('#printer-model')
-    assert.equal(await select.inputValue(), 'twin')
+    assert.equal(await select.inputValue(), '450')
+    assert.equal(await page.locator('#tab-450').getAttribute('aria-selected'), 'true')
+    assert.equal(await stage.getAttribute('aria-label'), 'DYMO LabelWriter 450 showing “Hello, world!”')
     await page.click('#mute')
     const canvas = await stage.elementHandle()
     async function choose(value, name, label) {

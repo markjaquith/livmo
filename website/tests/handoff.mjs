@@ -63,7 +63,7 @@ try {
       const r = await stage.boundingBox()
       const cdp = await page.context().newCDPSession(page)
       for (let i = 0; i <= 14; i++) {
-        const x = r.x + r.width * .71, y = r.y + r.height * (.32 + i * .04)
+        const x = r.x + r.width * .56, y = r.y + r.height * (.32 + i * .04)
         if (mobile) await cdp.send('Input.dispatchTouchEvent', {
           type: i ? 'touchMove' : 'touchStart', touchPoints: [{ x, y }],
         })

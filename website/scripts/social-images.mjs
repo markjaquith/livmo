@@ -9,6 +9,7 @@ try {
   await page.clock.setFixedTime(new Date(2026, 0, 1, 9, 41))
   await page.goto('http://127.0.0.1:4321/')
   await page.locator('#printer canvas[tabindex]').waitFor()
+  await page.click('#tab-twin')
   await page.addStyleTag({ content: `
     html body { margin: 0; width: 100%; }
     nav, .intro p, .action, .controls, #printer-model, .model-tabs, #instructions,
