@@ -4,7 +4,7 @@ import { build450Turbo } from './model-450-turbo'
 import { cycle, printerSound, startup } from './sound'
 import { curl, fasciaAngle, fasciaOrigin, feedFlex, guideInset, outlet, paperLeft, ribbon,
   stockWidth, type Grab, type Ribbon } from './paper'
-import { detail, paint, pile, projectStrip, type Project } from './pile'
+import { detail, paint, pile, projectStrip, tearView, type TearView } from './pile'
 
 const models = {
   twin: { name: '450 Twin Turbo', build: buildTwin },
@@ -78,7 +78,7 @@ type Strip = (feeds: Feed[]) => void
 
 function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render: Strip, describe: (feeds: Feed[]) => void,
   tear: HTMLButtonElement, clear: HTMLButtonElement, hit: (e: PointerEvent) => Pick | undefined,
-  projection: (roll: Roll) => Project, selected: () => Model, rotate?: (dx: number) => void) {
+  projection: (roll: Roll) => TearView, selected: () => Model, rotate?: (dx: number) => void) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const pileup = pile(clear, motion)
   // Single-feed housings share the original right-hand strip. Park the
@@ -196,7 +196,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     if (automatic && grab) {
       // Launch the button-torn label along the visible pull, in Matter's
       // pixels per 60 Hz step, even with a rotated or zoomed-out camera.
-      const point = projection(active)(paper.sample(grab.s, 0).lerp(paper.sample(grab.s, 1), grab.u))
+      const point = projection(active).screen(paper.sample(grab.s, 0).lerp(paper.sample(grab.s, 1), grab.u))
       if (previousGrip && elapsed > 0) {
         velocity.lerp(new T.Vector2(point.x - previousGrip.x, point.y - previousGrip.y)
           .multiplyScalar(16.67 / elapsed), .55).clampLength(0, 14)
@@ -444,7 +444,8 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
   const projection = (roll: Roll) => {
     const box = canvas.getBoundingClientRect()
     const { tilt, origin } = strips.get(roll)!
-    return (p: T.Vector3) => project(p, tilt, origin).multiplyScalar(box.width / 1000).add(new T.Vector3(box.left, box.top, 0))
+    return tearView(box.width, p => project(p, tilt, origin).multiplyScalar(box.width / 1000)
+      .add(new T.Vector3(box.left, box.top, 0)))
   }
   function hit(e: PointerEvent): Pick | undefined {
     for (const roll of ['right', 'left'] as const) {
@@ -1005,11 +1006,11 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     const box = canvas.getBoundingClientRect()
     const view = camera.clone()
     const transform = stock[roll].matrixWorld.clone()
-    return (p: T.Vector3) => {
+    return tearView(box.width, p => {
       const q = new T.Vector3(paperLeft + p.x / 10, outlet.y + p.y / 10, outlet.z + p.z / 10)
         .applyMatrix4(transform).project(view)
       return new T.Vector3(box.left + (1 + q.x) * box.width / 2, box.top + (1 - q.y) * box.height / 2, -q.z)
-    }
+    }, view.quaternion.clone().invert())
   }
   const strip = spool(canvas, foreground, feeds => {
     // A fast pointer can tear before even one expanded render. Hide the

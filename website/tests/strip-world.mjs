@@ -1,8 +1,22 @@
 import assert from 'node:assert/strict'
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { fit, sleeping, stripWorld } from '../src/strip-world.ts'
 import { depthBuffer } from '../src/strip-raster.ts'
-import { curl, stockWidth } from '../src/paper.ts'
+import { curl, pitch, stockWidth } from '../src/paper.ts'
+import { tearView } from '../src/pile.ts'
+
+// Perspective and the choice of outlet must only affect the handoff.
+for (const yaw of [-Math.PI/2, -.48, 0, .48, Math.PI/2]) {
+  for (const outlet of [-48.6, 0, 48.6]) {
+    const rotation = new Quaternion().setFromAxisAngle(new Vector3(0,1,0), yaw)
+    const view = tearView(500, p => p.clone().addScalar(outlet).multiplyScalar(2 + p.z/100), rotation)
+    const start = view.physical(new Vector3())
+    for (const point of [new Vector3(stockWidth,0,0), new Vector3(0,pitch,0), new Vector3(0,0,pitch)]) {
+      const mm = start.distanceTo(view.physical(point)) / tearView(500, p => p).scale
+      assert.ok(Math.abs(mm - point.length()) < 1e-9)
+    }
+  }
+}
 
 // Same projected rectangle. The upper one must fall all the way down
 // behind its neighbour, but land on top if they share depth.
