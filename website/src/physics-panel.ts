@@ -19,7 +19,7 @@ panel.innerHTML = `
     #physics-panel {
       position: fixed;
       z-index: 100;
-      right: max(.75rem, env(safe-area-inset-right));
+      left: max(.75rem, env(safe-area-inset-left));
       bottom: max(.75rem, env(safe-area-inset-bottom));
       background: var(--ink);
       color: var(--paper);
@@ -27,6 +27,10 @@ panel.innerHTML = `
       border-radius: .85rem;
       box-shadow: 0 4px 24px #18171433;
       accent-color: #ff795d;
+    }
+    body #clear-pile { left: auto; right: max(.75rem, env(safe-area-inset-right)); }
+    body:has(#clear-pile:not([hidden])) #physics-panel[open] {
+      bottom: calc(max(.75rem, env(safe-area-inset-bottom)) + 52px);
     }
     #physics-panel summary { padding: 0 1rem; line-height: 44px; font-weight: 750; cursor: pointer; }
     #physics-panel summary::marker { color: #ff795d; }

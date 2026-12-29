@@ -192,21 +192,33 @@ footer { padding-block: 2em; }
 }
 
 @media (max-width: 500px) {
-  .devices {
-    grid-template-columns: 100%;
-    margin-inline: 0;
+  .demo {
+    position: relative;
+    --phone-width: min(200px, 49vw, max(146px, 25svh));
   }
-  .machine { width: 98vw; justify-self: center; margin-bottom: .75rem; }
-  .handset { width: 200px; justify-self: end; }
-  #instructions { margin-top: 1.2rem; }
+  .devices {
+    grid-template-columns: minmax(0, 1fr) var(--phone-width);
+    column-gap: 18px;
+    margin-inline: 0;
+    padding-bottom: 24px;
+  }
+  .machine { display: contents; }
+  .printer-stage {
+    grid-column: 1 / -1;
+    justify-self: center;
+    /* Leave room for the 392 × 752 phone and its tilted bottom edge. */
+    width: min(98vw, (100svh - var(--phone-width) * 752 / 392 - 28px) * 1.25);
+  }
+  .controls { align-self: start; margin-top: 1.5rem; justify-content: start; }
+  .controls button { padding-inline: .5rem; }
+  #instructions { margin-top: 0; }
 }
 
-@media (min-width: 360px) and (max-width: 500px) {
-  .demo { position: relative; }
+@media (min-width: 360px) and (max-width: 500px) and (min-height: 600px) {
   #instructions {
     position: absolute;
-    bottom: 6rem;
-    width: calc(100% - 218px);
+    bottom: 2.5rem;
+    width: calc(100% - var(--phone-width) - 18px);
     text-align: left;
     text-wrap: pretty;
   }

@@ -70,7 +70,11 @@ try {
       }, { point, image: png.toString('base64') })
       assert.ok(expected ? coverage > 45 : coverage < 5, `${label}: ${coverage}/81 non-marker pixels`)
     }
-    const control = { x: at(.56, 0).x, y: (await center('#tear')).y }
+    const control = { x: at(.56, 0).x, y: mobile ? box.y + box.height + 22 : (await center('#tear')).y }
+    // On phones the controls now sit beside the handset, outside the pull path.
+    if (mobile) await page.locator('#tear').evaluate((el, point) => {
+      Object.assign(el.style, { position: 'fixed', left: `${point.x - 40}px`, top: `${point.y - 22}px`, zIndex: 4 })
+    }, control)
     await visible(control, false, 'uncovered button')
     const grip = at(.644, .31)
     // The dev panel is above the rest of the site. Put it over the coil
@@ -91,6 +95,7 @@ try {
     assert.equal(await loose.count(), 0)
     assert.ok(control.y > box.y + box.height)
     await visible(control, true, 'attached beyond stage')
+    if (mobile) await page.locator('#tear').evaluate(el => el.removeAttribute('style'))
     await move(at(.45, 1.64))
     await loose.waitFor({ timeout: 3000 })
     await page.waitForTimeout(1550)
