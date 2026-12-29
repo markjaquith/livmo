@@ -1,4 +1,5 @@
 // Real-time sequential feeds and geometry check. No mocked timers or shortened feeds.
+import { prepare450 } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -46,7 +47,7 @@ try {
     }
   })
   await page.goto(process.argv[2] ?? 'http://localhost:4321')
-  await page.waitForSelector('#tear:enabled')
+  await prepare450(page)
   const stage = page.locator('#printer canvas[tabindex]')
   await stage.waitFor()
   await page.click('#mute')

@@ -8,6 +8,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
   await page.goto(process.argv[2] ?? 'http://localhost:4321')
   await page.locator('livmo-clock').waitFor()
+  await page.waitForSelector('.demo:not([inert])')
   const phone = page.locator('.phone')
   const frame = phone.locator('.frame')
   const box = await phone.boundingBox()

@@ -50,7 +50,7 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
           <p>Use your LabelWriter 450, 450 Turbo or 450 Twin Turbo <a href="#phone">from your phone</a> (or anywhere), without any Dymo bloatware.</p>
           <a class="action" href="#install">Install on macOS <span aria-hidden="true">↓</span></a>
         </div>
-        <div class="demo" role="group" aria-label="Virtual DYMO LabelWriter 450" aria-describedby="instructions">
+        <div class="demo" inert role="group" aria-label="Virtual DYMO LabelWriter 450">
           <div class="devices">
             <div class="machine">
               <div class="printer-stage">
@@ -83,7 +83,6 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
             </div>
             <div class="handset"><Phone /></div>
           </div>
-          <div id="instructions">Tap <strong>Print</strong>, then pull the label taut to tear it off.</div>
           <span id="status" role="status" aria-atomic="true"></span>
         </div>
       </section>
@@ -219,7 +218,7 @@ brew services start livmo</code></pre>
       <a href={`${repo}#cli-and-configuration`}>CLI &amp; configuration</a>
     </footer>
     <script>
-      import { mountPrinter } from '../printer';
+      import { mountPrinter, type IntroPull } from '../printer';
 
       if (import.meta.env.DEV) void import('../physics-panel');
 
@@ -292,6 +291,7 @@ brew services start livmo</code></pre>
       const tear = document.querySelector<HTMLButtonElement>('#tear')!;
       const mute = document.querySelector<HTMLButtonElement>('#mute')!;
       const printer = mountPrinter(stage, tear, document.querySelector<HTMLButtonElement>('#clear-pile')!);
+      stage.addEventListener('livmo:intro-pull', event => printer.introPull((event as CustomEvent<IntroPull>).detail));
       const status = document.querySelector('.demo > #status')!;
       mute.onclick = () => {
         const muted = printer.toggle();

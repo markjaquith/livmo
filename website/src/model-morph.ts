@@ -54,6 +54,7 @@ export function modelMotion(initial: Model, stage: HTMLElement,
     current = target
     paint(current, true)
     delete stage.dataset.morphing
+    stage.dispatchEvent(new Event('livmo:model-ready'))
   }
   function start(model: Model) {
     cancelAnimationFrame(frame)

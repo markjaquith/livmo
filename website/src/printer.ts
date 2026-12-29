@@ -87,6 +87,11 @@ type Pick = Grab & { roll: Roll }
 type Feed = { roll: Roll, maps: T.CanvasTexture[], travel: number, paper?: Ribbon, flex?: number }
 type Strip = (feeds: Feed[]) => void
 
+export type IntroPull = {
+  follow: (x: number, y: number, approach: number) => void
+  release: () => void
+}
+
 function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render: Strip, describe: (feeds: Feed[]) => void,
   tear: HTMLButtonElement, clear: HTMLButtonElement, hit: (e: PointerEvent) => Pick | undefined,
   projection: (roll: Roll) => TearView, selected: () => Model, rotate?: (dx: number) => void) {
@@ -165,6 +170,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   let released = 0
   let loose: ReturnType<typeof pileup.add> | undefined
   let automatic = false
+  let intro: IntroPull | undefined
   let pullTime = 0
   let lastPull = 0
   let previousGrip: T.Vector3 | undefined
@@ -193,7 +199,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       // Don't skip the pull on a slow GPU or after a suspended tab.
       pullTime += T.MathUtils.clamp(elapsed, 0, 34)
       lastPull = now
-      const t = T.MathUtils.smoothstep(pullTime, 0, 470)
+      const t = T.MathUtils.smoothstep(pullTime, 0, intro ? 720 : 470)
       if (paper.move(new T.Vector3(-70, -106, 54).multiplyScalar(t))) {
         rip()
         return
@@ -213,12 +219,13 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
           .multiplyScalar(16.67 / elapsed), .55).clampLength(0, 14)
       }
       previousGrip = point
+      intro?.follow(point.x, point.y, T.MathUtils.smoothstep(pullTime, -520, 0))
     }
     animation = requestAnimationFrame(animate)
   }
   function rip(event?: PointerEvent) {
     if (!grab || !paper) return
-    sound.tear()
+    if (!intro) sound.tear()
     const all = automatic
     const maps = rolls[active]
     const part = pileup.add(maps, paper, projection(active), grab, velocity.clone(), event)
@@ -226,12 +233,18 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     maps.splice(0).forEach(map => map.dispose())
     describeStock()
     stop()
+    intro?.release()
+    intro = undefined
     canvas.dispatchEvent(new Event('livmo:tear', { bubbles: true }))
     if (all && loaded().length) tearNext()
   }
   function tearNext() {
     const roll = loaded()[0]
-    if (!roll) return
+    if (!roll) {
+      intro?.release()
+      intro = undefined
+      return
+    }
     automatic = true
     refreshCursor()
     begin({ roll, s: .66, u: .2, move: () => new T.Vector3() })
@@ -239,13 +252,14 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   }
   function begin(pick: Pick) {
     cancelAnimationFrame(settling)
-    sound.unlock()
+    if (!intro) sound.unlock()
     grab = pick
     tear.disabled = true
     active = pick.roll
     const length = rolls[active].length
     paper = ribbon(length, curl(length), pick)
-    pullTime = 0
+    // Hold the resting ribbon until the fingertip reaches its grip.
+    pullTime = intro ? -520 : 0
     previousGrip = undefined
     velocity.set(0, 0)
     lastPull = clock = performance.now()
@@ -270,7 +284,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   const idleCursor = rotate ? 'ew-resize' : 'auto'
   canvas.style.cursor = idleCursor
   function stockAt(e: PointerEvent, target: Element) {
-    if (frame || automatic || !loaded().length) return
+    if (frame || automatic || !loaded().length || canvas.closest('[inert]')) return
     if (target !== canvas) {
       if (target.closest('.torn-label, .handset')) return
       const box = foreground.getBoundingClientRect()
@@ -312,6 +326,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     if (pointer === undefined) resetCursor()
   }
   function press(e: PointerEvent) {
+    if (canvas.closest('[inert]')) return
     if (!e.isPrimary || e.button !== 0 || pointer !== undefined || automatic || !(e.target instanceof Element)) return
     const onStage = e.target === canvas
     const pick = stockAt(e, e.target)
@@ -409,6 +424,10 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       return true
     },
     toggle: sound.toggle,
+    introPull(cursor: IntroPull) {
+      intro = cursor
+      tearNext()
+    },
     tear() {
       if (tear.disabled || frame || !loaded().length) return
       finish()

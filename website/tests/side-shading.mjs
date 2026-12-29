@@ -1,3 +1,4 @@
+import { prepare450 } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -7,7 +8,7 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 940 } })
   await page.goto(process.argv[2] ?? 'http://127.0.0.1:4321')
-  await page.waitForSelector('#printer canvas[tabindex]')
+  await prepare450(page, false)
   const result = await page.evaluate(async () => {
     const stage = document.querySelector('#printer')
     const canvas = stage.querySelector('canvas')

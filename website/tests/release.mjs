@@ -1,3 +1,4 @@
+import { prepare450 } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -7,7 +8,7 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 940 } })
   await page.goto(process.argv[2])
-  await page.waitForSelector('#tear:enabled')
+  await prepare450(page)
   const stage = page.locator('#printer canvas[tabindex]')
   await stage.waitFor()
   await page.evaluate(() => document.fonts.ready)

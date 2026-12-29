@@ -1,4 +1,5 @@
 // bun tests/paper.mjs http://localhost:4321
+import { prepare450 } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { Vector3 } from 'three'
@@ -82,7 +83,7 @@ async function open(mobile = false) {
   }, mobile)
   await page.goto(url)
   // The grip coordinates below follow the Twin's right outlet.
-  await page.waitForSelector('#tear:enabled')
+  await prepare450(page)
   await page.selectOption('#printer-model', 'twin', { force: true })
   await page.waitForSelector('#printer:not([data-morphing])')
   await page.locator('#printer canvas').waitFor()

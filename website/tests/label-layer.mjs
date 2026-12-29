@@ -1,5 +1,6 @@
 // Check composited pixels as well as hit targets: captured paper deliberately
 // ignores pointer events, so elementFromPoint alone cannot prove it's visible.
+import { prepare450 } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -14,7 +15,7 @@ try {
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(process.argv[2] ?? 'http://localhost:4321')
     // Exercise overlap with the controls from the Twin's right outlet.
-    await page.waitForSelector('#tear:enabled')
+    await prepare450(page)
     await page.selectOption('#printer-model', 'twin', { force: true })
     await page.waitForSelector('#printer:not([data-morphing])')
     const stage = page.locator('#printer canvas[tabindex]')

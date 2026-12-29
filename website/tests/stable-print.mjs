@@ -1,3 +1,4 @@
+import { prepare450 } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -9,7 +10,7 @@ try {
     const mobile = width < 500
     const page = await browser.newPage({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile })
     await page.goto(process.argv[2])
-    await page.waitForSelector('#printer canvas[tabindex]')
+    await prepare450(page, false)
     await page.evaluate(() => document.fonts.ready)
     const result = await page.evaluate(async offset => {
       const canvas = document.querySelector('#printer canvas')

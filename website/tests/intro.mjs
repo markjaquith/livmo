@@ -5,13 +5,19 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'],
 })
 try {
-  await Promise.all(['desktop', 'mobile', 'reduced', 'interrupt', 'during-print'].map(async mode => {
+  await Promise.all(['desktop', 'mobile', 'reduced', 'fallback'].map(async mode => {
     const page = await browser.newPage({
       viewport: mode === 'mobile' ? { width: 390, height: 844 } : { width: 1440, height: 940 },
       reducedMotion: mode === 'reduced' ? 'reduce' : 'no-preference',
     })
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
+    if (mode === 'fallback') await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : get.call(this, type, ...args)
+      }
+    })
     await page.addInitScript(() => {
       window.trace = []
       window.addEventListener('load', () => {
@@ -24,6 +30,21 @@ try {
         window.addEventListener('livmo:print', () => record('press'))
         window.addEventListener('livmo:printed', () => record('done'))
         document.querySelector('#printer-model').addEventListener('change', () => record('switch'))
+        window.addEventListener('livmo:tear', () => record('drop'))
+        window.grips = []
+        function watch() {
+          if (!cursor.isConnected) return
+          if (getComputedStyle(cursor.querySelector('.grabbing')).opacity === '1') {
+            record('grab')
+            window.grips.push({
+              y: cursor.getBoundingClientRect().top,
+              locked: document.querySelector('.demo').inert,
+              hand: getComputedStyle(cursor.querySelector('.hand')).opacity,
+            })
+          }
+          requestAnimationFrame(watch)
+        }
+        watch()
         function sample() {
           if (!input.value) record('empty')
           else if (input.value !== 'Hello, world!') record('typing')
@@ -40,33 +61,36 @@ try {
     const input = page.locator('[data-livmo-phone] input[type=text]')
     assert.equal(await input.inputValue(), '')
     assert.ok(await page.isDisabled('#tear'))
-    if (mode === 'interrupt') {
-      await input.fill('My label')
-      await page.waitForTimeout(3000)
-      assert.equal(await input.inputValue(), 'My label')
-      assert.ok(await page.isDisabled('#tear'))
-    } else if (mode === 'during-print') {
-      await page.waitForSelector('[data-livmo-phone] button:disabled')
-      await input.fill('My next label')
-      await page.waitForSelector('#tear:enabled')
-      await page.waitForTimeout(1300)
-      assert.equal(await input.inputValue(), 'My next label')
-      assert.equal(await page.inputValue('#printer-model'), '450')
-    } else {
+    await page.waitForSelector('.demo[inert]')
+    await input.evaluate(el => el.focus())
+    await page.keyboard.type('Rejected')
+    if (mode === 'desktop') {
       await page.waitForSelector('#tear:enabled', { timeout: 8000 })
-      await page.waitForFunction(() => document.querySelector('#printer-model').value === 'twin'
-        && !document.querySelector('.demo-pointer, #printer[data-morphing]'), null, { timeout: 5000 })
-      assert.equal(await page.getAttribute('#printer canvas', 'aria-label'),
-        'DYMO LabelWriter 450 Twin Turbo showing “Hello, world!”')
-      assert.equal(await input.inputValue(), 'Hello, world!')
-      const trace = await page.evaluate(() => window.trace)
-      const steps = [...new Set(trace.map(t => t.name))]
-      assert.deepEqual(steps, mode === 'reduced' ? ['empty', 'press', 'feed', 'done', 'switch']
-        : ['empty', 'typing', 'arrow', 'hand', 'press', 'feed', 'done', 'switch'])
-      assert.ok(trace[1].ms >= 390 && trace[1].ms < 900, `intro started at ${trace[1].ms}ms`)
-      assert.equal(trace.filter(t => t.name === 'press').length, 1)
-      assert.ok(await page.evaluate(() => document.activeElement === document.body))
+      for (const selector of ['#tab-turbo', '#tear', '#printer canvas']) {
+        const box = await page.locator(selector).boundingBox()
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      }
+      assert.equal(await page.inputValue('#printer-model'), '450')
     }
+    await page.waitForSelector('.demo:not([inert])', { timeout: 15000 })
+    assert.equal(await page.locator('.demo-pointer, #printer[data-morphing]').count(), 0)
+    assert.equal(await page.locator('.torn-label').count(), 1)
+    assert.equal(await page.getAttribute('#printer canvas', 'aria-label'),
+      'DYMO LabelWriter 450 Twin Turbo, empty')
+    assert.equal(await input.inputValue(), 'Hello, world!')
+    const { trace, grips } = await page.evaluate(() => ({ trace: window.trace, grips: window.grips }))
+    const steps = [...new Set(trace.map(t => t.name))]
+    assert.deepEqual(steps, mode === 'reduced' ? ['empty', 'press', 'feed', 'done', 'switch', 'drop']
+      : ['empty', 'typing', 'arrow', 'hand', 'press', 'feed', 'done', 'switch', 'grab', 'drop'])
+    if (mode !== 'reduced') {
+      assert.ok(grips.every(g => g.locked && g.hand === '0'))
+      assert.ok(grips.at(-1).y > grips[0].y + 20)
+    }
+    assert.ok(trace[1].ms >= 390 && trace[1].ms < 900, `intro started at ${trace[1].ms}ms`)
+    assert.equal(trace.filter(t => t.name === 'press').length, 1)
+    assert.ok(await page.evaluate(() => document.activeElement === document.body))
+    await input.fill('My label')
+    assert.equal(await input.inputValue(), 'My label')
     assert.deepEqual(errors, [])
     console.log(mode, 'passed')
     await page.close()

@@ -1,3 +1,4 @@
+import { prepare450 } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -11,7 +12,7 @@ try {
       isMobile: mobile, hasTouch: mobile,
     })
     await page.goto(process.argv[2])
-    await page.waitForSelector('#tear:enabled')
+    await prepare450(page)
     await page.waitForSelector('.attached-label')
     await page.evaluate(() => document.fonts.ready)
     const error = await page.evaluate(() => {

@@ -34,6 +34,11 @@
               <path d="M0 14V4a2 2 0 0 1 4 0v6a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v5c0 4-2 5-2 9H2c0-3-2-4-4-7l-4-6c-1.2-2 1-3.6 3-2Z"/>
               <path d="M4 10v4m4-3v3m4-2v3"/>
             </g>
+            <g class="grabbing" opacity="0" transform="translate(-10 -11)" fill="white"
+              stroke="#111827" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round">
+              <path d="M5 13V8a2.2 2.2 0 0 1 4.4 0V6a2.2 2.2 0 0 1 4.4 0v1a2.2 2.2 0 0 1 4.4 0v2a2.1 2.1 0 0 1 4.2 0v5c0 4-3 5-3 9H8c0-3-2-4-4-6l-2-3c-1.6-2.6.8-4.2 3-1Z"/>
+              <path d="M9.4 8v3m4.4-4v4m4.4-2v3M5 13l2 2"/>
+            </g>
           </svg>
         </form>
       </div>
@@ -121,32 +126,47 @@
       window.dispatchEvent(new CustomEvent('livmo:print', { detail: { text, intro } }));
     });
 
-    // Use the demo's normal submit path, without moving focus or opening
-    // the mobile keyboard. Hand control to the visitor on first interaction.
-    const demo = form.closest('.demo')!;
+    // Programmatic clicks use the normal controls while the demo is inert.
+    const demo = form.closest<HTMLElement>('.demo')!;
     const cursor = form.querySelector<SVGSVGElement>('.demo-pointer')!;
+    const arrow = cursor.querySelector<SVGElement>('.arrow')!;
+    const hand = cursor.querySelector<SVGElement>('.hand')!;
+    const grabbing = cursor.querySelector<SVGElement>('.grabbing')!;
     const greeting = 'Hello, world!';
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number;
     let frame = 0;
-    function cancel() {
+    function release() {
       controller.abort();
       clearTimeout(timer);
       cancelAnimationFrame(frame);
       cursor.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
       cursor.remove();
+      demo.inert = false;
     }
-    for (const type of ['pointerdown', 'focusin', 'keydown', 'input', 'change']) {
-      demo.addEventListener(type, cancel, { signal, capture: true });
-    }
-    window.addEventListener('livmo:print', () => { if (!intro) cancel(); }, { signal });
-    window.addEventListener('pagehide', cancel, { signal });
+    window.addEventListener('pagehide', event => { if (!event.persisted) release(); }, { signal });
     function chooseTwin() {
       const tab = demo.querySelector<HTMLButtonElement>('#tab-twin')!;
       const select = demo.querySelector<HTMLSelectElement>('#printer-model')!;
       function click() {
-        controller.abort();
+        const stage = demo.querySelector('#printer')!;
+        stage.addEventListener('livmo:model-ready', () => {
+          const origin = cursor.isConnected
+            ? new DOMPoint(2, 2).matrixTransform(cursor.getScreenCTM()!)
+            : new DOMPoint();
+          const left = origin.x + scrollX, top = origin.y + scrollY;
+          const offset = cursor.clientWidth / 12;
+          function follow(x: number, y: number, t: number) {
+            hand.style.opacity = t < .08 ? '1' : '0';
+            arrow.style.opacity = t >= .08 && t < 1 ? '1' : '0';
+            grabbing.style.opacity = t === 1 ? '1' : '0';
+            const dx = left + (x + scrollX - left) * t - offset;
+            const dy = top + (y + scrollY - top) * t - offset;
+            cursor.style.transform = `translate(${dx}px, ${dy}px)`;
+          }
+          stage.dispatchEvent(new CustomEvent('livmo:intro-pull', { detail: { follow, release } }));
+        }, { once: true, signal });
         // Both layouts use the tab's change handler. Don't open the
         // native mobile picker or take focus away from the visitor.
         tab.click();
@@ -165,8 +185,6 @@
       Object.assign(cursor.style, {
         left: '0', top: '0', width: `${size}px`, opacity: '1', zIndex: '110',
       });
-      const arrow = cursor.querySelector<SVGElement>('.arrow')!;
-      const hand = cursor.querySelector<SVGElement>('.hand')!;
       const origin = { x: start.x + scrollX, y: start.y + scrollY };
       const begun = performance.now();
       function move(now: number) {
@@ -188,11 +206,10 @@
           frame = requestAnimationFrame(move);
         } else {
           const transform = cursor.style.transform;
-          const tap = cursor.animate([
+          cursor.animate([
             { transform }, { transform: `${transform} scale(.75)`, offset: .25 },
-            { transform, offset: .55 }, { transform, opacity: 0 },
-          ], { duration: 360, fill: 'forwards' });
-          tap.onfinish = () => cursor.remove();
+            { transform, offset: .55 }, { transform },
+          ], { duration: 360 });
           timer = window.setTimeout(click, 90);
         }
       }

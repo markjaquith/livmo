@@ -205,15 +205,6 @@ p { max-width: 43ch; line-height: 1.48; font-size: clamp(17px, 1.38vw, 21px); ma
   z-index: calc(var(--paper-layer) + 3);
   pointer-events: none;
 }
-#instructions {
-  margin-top: 1.6rem;
-  color: var(--muted);
-  text-align: center;
-  text-wrap: balance;
-  font-size: .95rem;
-  line-height: 1.45;
-}
-#instructions strong { color: var(--ink); }
 #status, .commands:has(.copied) #copy-status {
   position: absolute;
   width: 1px;
@@ -348,17 +339,6 @@ footer { padding-block: 2em; }
   }
   .controls { align-self: start; margin-top: 1.5rem; justify-content: start; }
   .controls button { padding-inline: .5rem; }
-  #instructions { margin-top: 0; }
-}
-
-@media (min-width: 360px) and (max-width: 500px) and (min-height: 600px) {
-  #instructions {
-    position: absolute;
-    bottom: 2.5rem;
-    width: calc(100% - var(--phone-width) - 18px);
-    text-align: left;
-    text-wrap: pretty;
-  }
 }
 
 @media (scripting: none) {

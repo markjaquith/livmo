@@ -1,5 +1,6 @@
 // Measure the actual transformed clip path: it follows the ink, including
 // the free edges, unlike the padded rectangular bounds of the canvas.
+import { prepare450 } from './demo.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -17,7 +18,7 @@ try {
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(process.argv[2])
-    await page.waitForSelector('#tear:enabled')
+    await prepare450(page)
     await page.addStyleTag({ content: 'astro-dev-toolbar {display:none!important}' })
     const stage = page.locator('#printer canvas')
     const label = page.locator('.torn-label')
