@@ -37,6 +37,7 @@ try {
         assert.equal(await page.locator('[role=tab][aria-selected=true]').getAttribute('value'), value)
       }
       assert.equal(await canvas.getAttribute('aria-label'), `DYMO LabelWriter ${name}${label ? ` showing “${label}”` : ', empty'}`)
+      await page.waitForSelector('#printer:not([data-morphing])')
       assert.equal(await page.getAttribute('#mute', 'aria-pressed'), 'true')
       await stage.evaluate(c => c.scrollIntoView({ block: 'center' }))
     }

@@ -84,6 +84,7 @@ async function open(mobile = false) {
   // The grip coordinates below follow the Twin's right outlet.
   await page.waitForSelector('#tear:enabled')
   await page.selectOption('#printer-model', 'twin', { force: true })
+  await page.waitForSelector('#printer:not([data-morphing])')
   await page.locator('#printer canvas').waitFor()
   await page.evaluate(() => document.fonts.ready)
   return page

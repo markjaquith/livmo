@@ -1,17 +1,13 @@
 import * as T from 'three'
 import { build450 } from './model-450'
 import { build450Turbo } from './model-450-turbo'
+import { modelMotion, shapes, shellMorph, type Model, type Shape } from './model-morph'
 import { cycle, printerSound, startup } from './sound'
 import { curl, fasciaAngle, fasciaOrigin, feedFlex, guideInset, outlet, paperLeft, ribbon,
   stockWidth, type Grab, type Ribbon } from './paper'
 import { detail, paint, pile, projectStrip, tearView, type TearView } from './pile'
 
-const models = {
-  twin: { name: '450 Twin Turbo', build: buildTwin },
-  '450': { name: '450', build: build450 },
-  turbo: { name: '450 Turbo', build: build450Turbo },
-}
-type Model = keyof typeof models
+const builders = { twin: buildTwin, '450': build450, turbo: build450Turbo }
 
 type Ink = CanvasRenderingContext2D
 
@@ -31,6 +27,22 @@ function lettering(c: Ink, text: string, y: number, size: number, width: number,
   c.textAlign = 'center'
   c.textBaseline = 'middle'
   c.fillText(text, c.canvas.width / 2, y, width)
+}
+
+// Original 450 Turbo wordmark, in its 578 × 192 artwork coordinates.
+function wordmark(c: Ink) {
+  c.save()
+  c.transform(1, 0, -.17, 1, 16, 0)
+  c.fillStyle = c.strokeStyle = '#5ca5e1'
+  c.font = 'italic bold 151px Arial, sans-serif'
+  c.textBaseline = 'middle'
+  c.textAlign = 'left'
+  c.translate(24, 96)
+  c.scale((578 - 48) / c.measureText('DYMO').width, 1)
+  c.fillText('DYMO', 0, 0)
+  c.lineWidth = 9
+  c.strokeText('DYMO', 0, 0)
+  c.restore()
 }
 
 function label(c: Ink, text: string) {
@@ -430,7 +442,7 @@ function canvasRows(feeds: Feed[]) {
   return feeds.some(f => f.maps.length >= 5) ? 3 : feeds.some(f => f.paper) ? 2 : 1
 }
 
-function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, align: Align, selected: () => Model) {
+function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, align: Align, shape: () => Shape) {
   const c = canvas.getContext('2d')!
   const ink = foreground.getContext('2d')!
   canvas.width = 1000
@@ -483,23 +495,29 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
       c.roundRect(x, y, w, h, r)
       c.fill()
     }
-    const model = selected()
-    const inset = model === 'twin' ? 0 : 205
+    const { wide, tall, split, name } = shape()
+    const opening = Math.max(0, split)
+    const inset = 205 * (1 - wide)
     c.shadowBlur = 42
     c.shadowColor = '#28190966'
     panel(110 + inset, 639, 780 - 2 * inset, 34, 17, '#30291f', '#30291f')
     c.shadowBlur = 0
-    panel(58 + inset, 116, 884 - 2 * inset, 550, 100, '#0e1013', '#55565a', '#141519')
-    panel(81 + inset, 132, 838 - 2 * inset, 322, 80, '#33353c', '#aaadb2', '#444750', '#17181b')
+    panel(58 + inset, 116 - 48*tall, 884 - 2 * inset, 550 + 48*tall, 100, '#0e1013', '#55565a', '#141519')
+    panel(81 + inset, 132 - 48*tall, 838 - 2 * inset, 322 + 48*tall, 80, '#33353c', '#aaadb2', '#444750', '#17181b')
     panel(42 + inset, 409, 916 - 2 * inset, 261, 65, '#111214', '#36383b', '#0c0d10')
     panel(85 + inset, 404, 830 - 2 * inset, 65, 32, '#999ca0', '#fff', '#aeaeb2')
-    for (const x of model === 'twin' ? [295, 705] : [500]) {
-      panel(x - 185, 416, 370, 38, 19, '#08090a', '#414245', '#020305')
+    const span = 185 * (1 + Math.min(0, split))
+    for (const x of [500 - 205 * opening, 500 + 205 * opening]) {
+      panel(x - span, 416, 2*span, 38, 19, '#08090a', '#414245', '#020305')
       panel(x - 44, 450, 88, 90, 44, '#ccc', '#787980')
       panel(x - 34, 461, 68, 68, 34, '#1144b3', '#70deff', '#122555', '#ddd')
     }
-    lettering(c, 'DYMO', 379, 27, 94, '#69b8fa')
-    lettering(c, `LabelWriter® ${models[model].name}`, 579, 37, inset ? 398 : 490, '#ddd')
+    c.save()
+    c.translate(453, 363)
+    c.scale(94 / 578, 32 / 192)
+    wordmark(c)
+    c.restore()
+    lettering(c, `LabelWriter ${name}`, 579, 37, 490, '#ddd')
     const factor = canvasRows(feeds)
     const view = align(factor)
     const width = Math.ceil(1000 * view.width)
@@ -513,7 +531,8 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
     strips.clear()
     for (const { roll, maps, travel, paper, flex } of feeds) {
       const length = maps.length - 1 + travel
-      const origin = (roll === 'left' ? 295 : 705 - inset) - 185 + 370 * guideInset
+      if (roll === 'left' && opening < .85) continue
+      const origin = 500 + (roll === 'left' ? -205 : 205) * opening - 185 + 370 * guideInset
       const point = curl(length, flex)
       const tilt = .45 * T.MathUtils.smoothstep(length, 2, 5)
       const rows = projectStrip(length, paper?.sample ?? ((s, side) => {
@@ -598,7 +617,9 @@ function buildTwin(body: T.Group) {
         }
         strip.geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
       }
-      mesh(strip.geo, mat).receiveShadow = mat === gloss
+      const shell = mesh(strip.geo, mat)
+      shell.name = 'shell'
+      shell.receiveShadow = mat === gloss
     }
     band(1, material, [-9.52, 1], [9.52, 1])
     band(1, recess, [-9.56, .993, 0], [9.56, .993, 0])
@@ -612,12 +633,14 @@ function buildTwin(body: T.Group) {
   }
 
   const fascia = new T.Group()
+  fascia.name = 'fascia'
   fascia.position.copy(fasciaOrigin)
   fascia.rotation.x = fasciaAngle
   body.add(fascia)
   function trim(shape: T.Shape, mat: T.Material, x: number, y: number, z: number, bevel: number) {
-    mesh(new T.ExtrudeGeometry(shape, { depth: .045, bevelSegments: 4,
+    const part = mesh(new T.ExtrudeGeometry(shape, { depth: .045, bevelSegments: 4,
       bevelSize: bevel, bevelThickness: bevel }), mat, x, y, z, fascia)
+    part.name = x === 0 ? 'plate' : 'slot'
   }
   const plate = new T.Shape()
   plate.moveTo(-9.42, 0)
@@ -661,19 +684,43 @@ function buildTwin(body: T.Group) {
       chrome, x, -1.91, .363, fascia).scale.z = .46
     trim(slot(1.012, .034), led, x, -1.906, .568, .012)
   }
-  function brand(text: string, w: number, h: number, color: string, y: number, z: number, angle: number) {
-    const map = artwork(Math.round(w / h * 200), 192, c => {
-      c.transform(1, 0, -.17, 1, 16, 0)
-      lettering(c, text, 96, 151, c.canvas.width - 20, color)
+}
+
+// One pair of decals follows the front profile of the current moulding.
+// Keep a fixed type size and only repaint the canvas when a letter changes.
+function decal(scene: T.Scene, width: number, height: number, y: number, draw: (c: Ink, text: string) => void) {
+  const map = artwork(Math.round(width / height * 200), 192, () => {})
+  map.anisotropy = 4
+  const c = map.image.getContext('2d')!
+  const band = surface(1, 12)
+  scene.add(new T.Mesh(band.geo, new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })))
+  let previous = ''
+  return (front: T.Mesh, text: string) => {
+    if (previous !== text) {
+      c.clearRect(0, 0, c.canvas.width, c.canvas.height)
+      draw(c, text)
+      map.needsUpdate = true
+      previous = text
+    }
+    const points: T.Vector3[] = []
+    for (let i = 0; i < front.geometry.getAttribute('position').count; i += 2) {
+      const p = front.getVertexPosition(i, new T.Vector3())
+      if (p.z > 4) points.push(p)
+    }
+    points.sort((a,b) => a.y - b.y)
+    band.update((i,j) => {
+      const h = y + (.5 - j/12) * height
+      const k = points.findIndex(p => p.y >= h)
+      const a = points[k-1]!, b = points[k]!
+      return [(i-.5)*width, h, T.MathUtils.mapLinear(h, a.y, b.y, a.z, b.z) + .016]
     })
-    mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
-      0, y, z).rotation.x = angle
   }
-  brand('DYMO', 3.15, 1.09, '#5ca5e1', 7.82, 5.08, -.6)
-  brand('LabelWriter 450 Twin Turbo', 10.3, .94, '#dadbdd', 3.6, 7.18, -.305)
 }
 
 function build(scene: T.Scene) {
+  const logo = decal(scene, 3.15, 1.09, 7.95, wordmark)
+  const badge = decal(scene, 10.3, .94, 3.6, (c, text) =>
+    lettering(c, text, 96, 145, c.canvas.width - 24, '#dadbdd'))
   const stock = { left: new T.Group(), right: new T.Group() }
   stock.left.position.x = -9.72
   scene.add(stock.left, stock.right)
@@ -693,21 +740,35 @@ function build(scene: T.Scene) {
     new T.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false }))
   base.rotation.x = -Math.PI / 2
   scene.add(base)
-  function select(model: Model) {
-    if (active) active.visible = false
+  function housingFor(model: Model) {
     let housing = housings.get(model)
     if (!housing) {
       housing = new T.Group()
-      models[model].build(housing)
+      builders[model](housing)
+      housing.visible = false
       housings.set(model, housing)
       scene.add(housing)
     }
-    active = housing
+    return housing
+  }
+  let morph: ReturnType<typeof shellMorph> | undefined
+  function select(model: Model, shape: Shape, settled: boolean) {
+    if (active) active.visible = false
+    active = housingFor(settled ? model : 'twin')
+    if (!settled) morph ??= shellMorph(active, housingFor('450'), housingFor('turbo'))
+    if (!settled || model === 'twin') morph?.(shape)
     active.visible = true
     // Keep the stock in Twin coordinates, including its tear projection.
-    stock.right.position.x = model === 'twin' ? 0 : -4.86
-    base.scale.set(model === 'twin' ? 1 : .56, model === '450' ? 1.3 : 1, 1)
-    base.position.z = model === '450' ? -1.85 : 0
+    const faces = active.children.filter((m): m is T.Mesh =>
+      m instanceof T.Mesh && m.name === 'shell' && m.geometry.parameters.widthSegments === 1)
+    logo(faces[0]!, 'DYMO')
+    badge(faces[2]!, `LabelWriter ${shape.name}`)
+    const opening = Math.max(0, shape.split)
+    stock.right.position.x = 4.86 * (opening - 1)
+    stock.left.position.x = -4.86 * (opening + 1)
+    stock.left.visible = opening >= .85
+    base.scale.set(.56 + .44 * shape.wide, 1 + .3 * shape.tall, 1)
+    base.position.z = -1.85 * shape.tall
   }
   const backing = new T.MeshStandardMaterial({ side: T.BackSide, color: 0xdad6cd, vertexColors: true })
   function panel(index: number, roll: Roll) {
@@ -767,7 +828,7 @@ function build(scene: T.Scene) {
   }
 
   function pick(ray: T.Raycaster) {
-    const hit = ray.intersectObjects([active, stock.left, stock.right]).find(({ object }) =>
+    const hit = ray.intersectObjects(stock.left.visible ? [active, stock.left, stock.right] : [active, stock.right]).find(({ object }) =>
       object.visible && object instanceof T.Mesh && !object.material.transparent)
     if (!hit?.uv) return
     const roll: Roll = hit.object.parent === stock.left ? 'left' : 'right'
@@ -823,21 +884,28 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   }
   let model = modelOf(demo.querySelector<HTMLSelectElement>('#printer-model')?.value)
   function describe(feeds: Feed[]) {
-    const name = `DYMO LabelWriter ${models[model].name}`
+    const name = `DYMO LabelWriter ${shapes[model].name}`
     const labels = feeds.map(({roll, maps}) =>
       `${feeds.length > 1 ? roll + ': ' : ''}“${maps[0]!.userData.text}”`)
     canvas.setAttribute('aria-label', `${name}${labels.length ? ` showing ${labels.join(', ')}` : ', empty'}`)
     if (demo !== container) demo.setAttribute('aria-label', `Virtual ${name}`)
   }
-  let switchHousing: () => void
+  let shape: Shape = shapes[model]
+  let switchHousing: (settled: boolean) => void
+  const motion = modelMotion(model, container, (pose, settled) => {
+    shape = pose
+    switchHousing(settled)
+  })
   let beforeSwitch: () => void
+  let refreshStock: () => void
   function change(event: Event) {
     if (!(event.target instanceof HTMLSelectElement) || event.target.id !== 'printer-model') return
     beforeSwitch()
     model = modelOf(event.target.value)
-    switchHousing()
+    refreshStock()
+    motion.start(model)
     const status = demo.querySelector(':scope > #status')
-    if (status) status.textContent = `Selected DYMO LabelWriter ${models[model].name}.`
+    if (status) status.textContent = `Selected DYMO LabelWriter ${shapes[model].name}.`
   }
   demo.addEventListener('change', change)
   container.append(canvas)
@@ -864,21 +932,23 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     return { left, width }
   }
   function remove() {
+    motion.destroy()
     demo.removeEventListener('change', change)
     foreground.remove()
     canvas.remove()
   }
   const gl = foreground.getContext('webgl2', { alpha: true, antialias: true })
   if (!gl) {
-    const { draw, hit, projection } = fallback(canvas, foreground, align, () => model)
+    const { draw, hit, projection } = fallback(canvas, foreground, align, () => shape)
     let refresh: (() => void) | undefined
     const strip = spool(canvas, foreground, (...args) => {
       refresh = () => draw(...args)
       refresh()
     }, describe, tear, clear, hit, projection, () => model)
     beforeSwitch = strip.beforeSwitch
+    refreshStock = strip.refreshModel
     switchHousing = () => {
-      strip.refreshModel()
+      refresh?.()
       strip.refreshCursor()
     }
     const observer = new ResizeObserver(() => refresh?.())
@@ -886,6 +956,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     observer.observe(container)
     return {
       ...strip,
+      tear() { motion.finish(); strip.tear() },
       destroy() {
         observer.disconnect()
         strip.destroy()
@@ -903,10 +974,9 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   studio(scene)
   scene.traverse(object => { if (object instanceof T.Light) object.layers.enable(1) })
   const { feed, pick, backing, stock, select } = build(scene)
-  select(model)
-  switchHousing = () => {
-    select(model)
-    strip.refreshModel()
+  select(model, shape, true)
+  switchHousing = settled => {
+    select(model, shape, settled)
     cancelAnimationFrame(frame)
     render()
   }
@@ -1040,6 +1110,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   })
   refreshCursor = strip.refreshCursor
   beforeSwitch = strip.beforeSwitch
+  refreshStock = strip.refreshModel
   canvas.tabIndex = 0
   canvas.setAttribute('aria-description', 'Drag or use the left and right arrows to rotate. Home resets the view.')
   canvas.onkeydown = e => {
@@ -1052,6 +1123,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   }
   return {
     ...strip,
+    tear() { motion.finish(); strip.tear() },
     destroy() {
       observer.disconnect()
       window.removeEventListener('resize', resize)

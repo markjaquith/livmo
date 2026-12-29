@@ -55,7 +55,9 @@ export function build450Turbo(body: T.Group): void {
       }
       if (mat === insert) geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
       geo.computeVertexNormals()
-      mesh(geo, mat).receiveShadow = mat === gloss
+      const shell = mesh(geo, mat)
+      shell.name = 'shell'
+      shell.receiveShadow = mat === gloss
     }
     band(1, material, [-4.86, 1], [4.86, 1])
     band(1, recess, [-4.9, .993, 0], [4.9, .993, 0])
@@ -127,35 +129,4 @@ export function build450Turbo(body: T.Group): void {
   mesh(new T.SphereGeometry(.626, 48, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
     chrome, 0, -1.91, .363, fascia).scale.z = .46
   trim(slot(1.012, .034), new T.MeshBasicMaterial({ color: 0xa8f5ff }), -1.906, .568, .012)
-
-  function badge(text: string, w: number, h: number, color: string, y: number, z: number, angle: number) {
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(w / h * 200)
-    canvas.height = 192
-    const c = canvas.getContext('2d')!
-    c.transform(1, 0, -.17, 1, 16, 0)
-    c.fillStyle = c.strokeStyle = color
-    c.font = 'italic bold 151px Arial, sans-serif'
-    c.textBaseline = 'middle'
-    const [name = '', model] = text.split('®')
-    const nameWidth = c.measureText(name).width
-    const width = nameWidth + (model ? 63 + c.measureText(model).width : 0)
-    c.translate(24, 96)
-    c.scale((canvas.width - 48) / width, 1)
-    c.fillText(name, 0, 0)
-    if (model) {
-      c.fillText(model, nameWidth + 63, 0)
-      c.font = 'bold 78px Arial, sans-serif'
-      c.fillText('®', nameWidth, -42)
-    } else {
-      c.lineWidth = 9
-      c.strokeText(name, 0, 0)
-    }
-    const map = new T.CanvasTexture(canvas)
-    map.colorSpace = T.SRGBColorSpace
-    const ink = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })
-    mesh(new T.PlaneGeometry(w, h), ink, 0, y, z).rotation.x = angle
-  }
-  badge('DYMO', 3.15, 1.09, '#5ca5e1', 7.82, 5.08, -.6)
-  badge('LabelWriter® 450 Turbo', 8.5, .94, '#dadbdd', 3.6, 7.18, -.305)
 }

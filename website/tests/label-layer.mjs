@@ -16,6 +16,7 @@ try {
     // Exercise overlap with the controls from the Twin's right outlet.
     await page.waitForSelector('#tear:enabled')
     await page.selectOption('#printer-model', 'twin', { force: true })
+    await page.waitForSelector('#printer:not([data-morphing])')
     const stage = page.locator('#printer canvas[tabindex]')
     const loose = page.locator('.torn-label')
     await stage.waitFor()

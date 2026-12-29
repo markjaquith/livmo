@@ -10,6 +10,7 @@ try {
   await page.goto('http://127.0.0.1:4321/')
   await page.locator('#tear:enabled').waitFor()
   await page.click('#tab-twin')
+  await page.waitForSelector('#printer:not([data-morphing])')
   await page.addStyleTag({ content: `
     html body { margin: 0; width: 100%; }
     nav, .intro p, .action, .controls, #printer-model, .model-tabs, #instructions,

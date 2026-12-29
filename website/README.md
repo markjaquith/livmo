@@ -64,6 +64,8 @@ bun tests/paper.mjs http://localhost:4321
 bun tests/intro.mjs http://localhost:4321
 bun tests/rotation.mjs http://localhost:4321
 bun tests/model-switch.mjs http://localhost:4321
+bun tests/model-morph.mjs
+bun tests/side-shading.mjs http://localhost:4321
 bun tests/twin-rolls.mjs http://localhost:4321
 bun tests/print-lock.mjs http://localhost:4321
 bun tests/label-layer.mjs http://localhost:4321

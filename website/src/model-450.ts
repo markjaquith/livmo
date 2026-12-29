@@ -36,7 +36,7 @@ export function build450(body: T.Group): void {
 
   type Ring = [x: number, scale: number, gap?: number]
   for (const [path, sign, material] of [[lid, 1, gloss], [base, -1, satin]] as const) {
-    const outline = path.getSpacedPoints(112).reverse()
+    const outline = path.getSpacedPoints(96).reverse()
     function band(side: number, mat: T.Material, ...rings: Ring[]) {
       if (side < 0) rings.reverse()
       const geo = new T.PlaneGeometry(1, 1, rings.length - 1, outline.length - 1)
@@ -58,7 +58,9 @@ export function build450(body: T.Group): void {
       }
       if (colors.length) geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
       geo.computeVertexNormals()
-      mesh(geo, mat).receiveShadow = mat === gloss
+      const shell = mesh(geo, mat)
+      shell.name = 'shell'
+      shell.receiveShadow = mat === gloss
     }
     band(1, material, [-4.91, 1], [4.91, 1])
     band(1, recess, [-4.96, .993, 0], [4.96, .993, 0])
@@ -117,47 +119,6 @@ export function build450(body: T.Group): void {
   mesh(new T.SphereGeometry(.626, 48, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
     satin, 0, -1.91, .363, fascia).scale.z = .46
   trim(slot(1.012, .034), new T.MeshBasicMaterial({ color: 0xa8f5ff }), -1.906, .568, .012)
-
-  // Conform the pad printing to the shell so the letters stay flush in profile.
-  function badge(path: T.Path, text: string, w: number, h: number, y: number, color: string) {
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(w / h * 192)
-    canvas.height = 192
-    const c = canvas.getContext('2d')!
-    c.fillStyle = color
-    c.font = 'italic 900 151px Arial Black, Arial, sans-serif'
-    c.textAlign = 'center'
-    c.textBaseline = 'middle'
-    c.transform(1, 0, -.17, 1, 16, 0)
-    const width = canvas.width - 50
-    c.save()
-    c.translate(canvas.width / 2 - 8, 96)
-    c.scale(width / c.measureText(text).width, 1)
-    c.strokeStyle = color
-    c.lineWidth = path === lid ? 9 : 4
-    c.strokeText(text, 0, 0)
-    c.fillText(text, 0, 0)
-    c.restore()
-    c.font = 'bold 48px Arial, sans-serif'
-    c.fillText('®', path === lid ? canvas.width - 18 : canvas.width * .739, 51)
-    const map = new T.CanvasTexture(canvas)
-    map.colorSpace = T.SRGBColorSpace
-    map.anisotropy = 4
-    const geo = new T.PlaneGeometry(w, h, 1, 12)
-    const pos = geo.getAttribute('position')
-    const front = path.getSpacedPoints(112).filter(p => p.x > 4).sort((a, b) => a.y - b.y)
-    for (let i = 0; i < pos.count; i++) {
-      const height = y + pos.getY(i)
-      const j = front.findIndex(p => p.y >= height)
-      const a = front[j - 1]!
-      const b = front[j]!
-      const depth = T.MathUtils.mapLinear(height, a.y, b.y, a.x, b.x)
-      pos.setXYZ(i, pos.getX(i), height + (path === lid ? .045 : -.045), depth + .012)
-    }
-    mesh(geo, new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false }))
-  }
-  badge(lid, 'DYMO', 3.3, 1.06, 7.96, '#42a3df')
-  badge(base, 'LabelWriter 450', 6.45, .94, 3.52, '#dadbdd')
 
   // The 450 routes its cables under the rear edge. The sockets face down.
   for (const side of [-1, 1]) {
