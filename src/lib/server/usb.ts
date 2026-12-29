@@ -27,6 +27,12 @@ function capabilities(productId: unknown) {
   slots:rollCount === 2 ? ['Left', 'Right'] : ['Left']} as const;
 }
 
+export class UnsupportedRollError extends Error {
+ constructor() {
+  super('This printer has no Right roll. Use Left or omit the roll selection.');
+ }
+}
+
 type Run = (args: string[]) => Promise<{stdout:string; stderr:string}>;
 export function createUsb(run: Run, env: Record<string, string | undefined>) {
  const offline = env.LIVMO_USB_OFFLINE === '1' || env.LABEL_DB_PATH === ':memory:';
@@ -57,6 +63,10 @@ export function createUsb(run: Run, env: Record<string, string | undefined>) {
     if (pid !== undefined) encode.push(String(offlineId()));
     return run(encode);
    });
+  } catch (error) {
+   // livmo-usb exits with UNSUPPORTED_ROLL before transferring any bytes.
+   if ((error as {code?:number})?.code === 3) throw new UnsupportedRollError();
+   throw error;
   } finally { jobs--; }
  }
 

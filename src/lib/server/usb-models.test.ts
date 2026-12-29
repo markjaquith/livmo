@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createUsb } from './usb';
+import { createUsb, UnsupportedRollError } from './usb';
 
 function mockUsb(env: Record<string, string> = {}) {
  const calls: string[][] = [];
@@ -46,6 +46,18 @@ test('disconnects, failed probes and invalid native fields clear capabilities', 
   expect(await usb.printerStatus()).toMatchObject({status:reply === disconnected ? 'Disconnected' : 'Unavailable',
    connected:false, ok:false, model:null, printer:null, slots:[], rollCount:null});
  }
+});
+
+test('only unsupported roll errors are translated, without a status probe', async () => {
+ const usb = mockUsb();
+ const args = ['print','Right','test.pdf'];
+ for (const code of [1, 2, 3]) {
+  const failure = Object.assign(new Error('private command path'), {code});
+  usb.respond(failure);
+  if (code === 3) await expect(usb.sendJob(args)).rejects.toBeInstanceOf(UnsupportedRollError);
+  else await expect(usb.sendJob(args)).rejects.toBe(failure);
+ }
+ expect(usb.calls).toEqual([args, args, args]);
 });
 
 test('offline encode appends a decimal PID only for an explicit override', async () => {

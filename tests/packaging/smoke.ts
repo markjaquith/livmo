@@ -62,13 +62,14 @@ function run(command: string) {
   }));
 }
 
-async function serve<T>(check: (url: string) => Promise<T>) {
+async function serve<T>(check: (url: string) => Promise<T>, productId?: string) {
   const socket = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } });
   const port = socket.port;
   socket.stop();
   const url = `http://127.0.0.1:${port}`;
   writeFileSync(config, `[server]\nhost="127.0.0.1"\nport=${port}\n[tailscale]\nenabled=false\n`);
-  const proc = Bun.spawn([...cli, 'serve'], { ...options, stdout: 'pipe', stderr: 'inherit' });
+  const env = { ...options.env, LIVMO_USB_OFFLINE_PRODUCT_ID: productId };
+  const proc = Bun.spawn([...cli, 'serve'], { ...options, env, stdout: 'pipe', stderr: 'inherit' });
   const timeout = setTimeout(() => proc.kill('SIGKILL'), 45_000);
   try {
     // Require our own child's successful bind before contacting the port.
@@ -94,13 +95,14 @@ async function serve<T>(check: (url: string) => Promise<T>) {
   }
 }
 
-async function api(url: string, path: string, body?: object) {
+async function api(url: string, path: string, body?: object, expectedStatus?: number) {
   const response = await fetch(`${url}/api${path}`, {
     keepalive: false, redirect: 'error', signal: AbortSignal.timeout(10_000),
     ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   });
   const result = await response.json();
-  assert(response.ok, `${path}: ${JSON.stringify(result)}`);
+  if (expectedStatus !== undefined) assert.equal(response.status, expectedStatus, path);
+  else assert(response.ok, `${path}: ${JSON.stringify(result)}`);
   return result;
 }
 
@@ -144,6 +146,29 @@ try {
     assert.equal((await api(url, `/history/${repeat}`)).entry.reprintOfId, id);
     console.log('Restart preserved the original and linked reprint');
   });
+  for (const pid of ['32', '33']) {
+    await serve(async url => {
+      assert.deepEqual(run('status').printer.slots, ['Left']);
+      const original = await print(url, '/print', { text });
+      const name = `Single roll ${pid}`;
+      const template = await api(url, '/labels', { kind: 'template', name, text });
+      const paths = ['/print', `/history/${original}/print`, '/templates/print', `/templates/${template.id}/print`];
+      const error = 'This printer has no Right roll. Use Left or omit the roll selection.';
+      const before = (await api(url, '/history')).entries;
+      for (const path of paths) {
+        assert.deepEqual(await api(url, path, { text, name, slot: 'Right' }, 400), { error });
+      }
+      for (const args of [[text], ['template', name]]) {
+        const result = Bun.spawnSync([...cli, 'print', ...args, '--roll', 'right'], { ...options, timeout: 15_000 });
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.stderr.toString().trim(), `livmo: ${error}`);
+      }
+      assert.deepEqual((await api(url, '/history')).entries, before);
+      await print(url, `/history/${original}/print`, { slot: 'Left' });
+      await print(url, '/templates/print', { name, slot: 'Left' });
+      console.log(`PID ${pid}: default and Left succeeded; Right rejected by API and CLI`);
+    }, pid);
+  }
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

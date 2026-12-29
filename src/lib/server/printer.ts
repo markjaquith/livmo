@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { plainTextFromLines, printQuantity, richLinesFromInput, tiptapDocFromLines, type LabelInput } from '$lib/label';
-import { sendJob, usbHelper } from './usb';
+import { sendJob, UnsupportedRollError, usbHelper } from './usb';
 import type { PrintMetadata } from '$lib/print-history';
 import { productionPrintHistory, type ArchiveInput, type PrintHistoryRepository } from './print-history';
 import { renderLabelSvg } from './label-render';
@@ -23,6 +23,11 @@ export type PrintResult = {
  historyWarning?: string;
 };
 export type PrintSlot = 'Left' | 'Right';
+export function printRequestError(error: unknown) {
+ if (error instanceof UnsupportedRollError) return {error:error.message};
+ throw error;
+}
+
 export function printSlot(value: unknown): PrintSlot {
  return value === 'Right' || value === 'right' ? 'Right' : 'Left';
 }
