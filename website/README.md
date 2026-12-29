@@ -20,8 +20,18 @@ bun run preview
 
 In a browser, drag the printer, type a label on the demo phone and tap Print.
 Check that the printed label stays visible on mobile when the keyboard closes.
-Verify that **Copy install command** copies only `brew install --HEAD markjaquith/tap/livmo`.
-Under **Start now and at login**, **Copy** should copy only `brew services start livmo`.
+Activate **Copy install commands** by click or keyboard. Paste into a text
+editor and verify these two lines with one newline between them and no prompts:
+
+```sh
+brew install --HEAD markjaquith/tap/livmo
+brew services start livmo
+```
+
+The copy icon should animate to a checkmark and return two seconds after the
+last successful copy. With reduced motion the icons should switch instantly.
+Deny clipboard access and verify both lines are selected for manual copying
+with ⌘C. Check that wrapped commands stay clear of the button on narrow screens.
 
 Run `bun tests/bending.mjs` without a server to check tight pulls, off-axis
 grips, local stretch, and resting curl. In the dev Physics panel, **Minimum

@@ -164,12 +164,20 @@ const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
           <p><a class="reach-out" href={`${repo}/issues/new`}>Reach out</a> if you’d like it to support more printers and you can help test that!</p>
         </div>
         <div class="commands">
-          <pre tabindex="0"><code id="install-command">brew install --HEAD markjaquith/tap/livmo</code></pre>
-          <button id="copy" hidden aria-live="polite" aria-controls="install-command">Copy install command</button>
-          <p><strong>Start now and at login:</strong><br />
-            <code id="start-command">brew services start livmo</code>
-            <button id="copy-start" hidden aria-live="polite" aria-controls="start-command">Copy</button>
-          </p>
+          <div class="install-box">
+            <pre tabindex="0"><code id="install-command">brew install --HEAD markjaquith/tap/livmo
+brew services start livmo</code></pre>
+            <button id="copy" type="button" hidden aria-controls="install-command" aria-label="Copy install commands" title="Copy install commands">
+              <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <g>
+                  <rect x="8" y="8" width="13" height="13" rx="2" />
+                  <path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" />
+                </g>
+                <path class="check" d="m4 12 5 5L20 6" />
+              </svg>
+            </button>
+          </div>
+          <span id="copy-status" role="status"></span>
           <p>Then open <a href="http://127.0.0.1:9595/">127.0.0.1:9595</a> to make your first label.</p>
         </div>
       </section>
@@ -178,41 +186,37 @@ const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
       <span>Made by <a href="https://markjaquith.com/">Mark Jaquith</a></span>
       <a href={`${repo}#cli-and-configuration`}>CLI &amp; configuration</a>
     </footer>
-    <style>
-      #start-command { user-select: all; }
-      #copy-start {
-        background: none;
-        border: none;
-        color: inherit;
-        font: inherit;
-        font-weight: 650;
-        text-decoration: underline;
-        text-underline-offset: .18em;
-        cursor: pointer;
-        padding: .35em;
-      }
-      #copy-start:hover { text-decoration-color: var(--red); }
-    </style>
     <script>
       import { mountPrinter } from '../printer';
 
       if (import.meta.env.DEV) void import('../physics-panel');
 
-      for (const copy of document.querySelectorAll<HTMLButtonElement>('.commands button')) {
-        const command = document.getElementById(copy.getAttribute('aria-controls')!)!;
-        const label = copy.textContent;
-        copy.hidden = !navigator.clipboard;
-        copy.onclick = async () => {
-          try {
-            await navigator.clipboard.writeText(command.textContent!);
-            copy.textContent = 'Copied!';
-          } catch {
-            window.getSelection()?.selectAllChildren(command);
-            copy.textContent = 'Press ⌘C to copy';
-          }
-          setTimeout(() => copy.textContent = label, 2500);
-        };
-      }
+      const copy = document.querySelector<HTMLButtonElement>('#copy')!;
+      const command = document.getElementById('install-command')!;
+      const copyStatus = document.getElementById('copy-status')!;
+      let copying = false;
+      let reset: number | undefined;
+      copy.hidden = !navigator.clipboard?.writeText;
+      copy.onclick = async () => {
+        if (copying) return;
+        copying = true;
+        window.clearTimeout(reset);
+        try {
+          await navigator.clipboard.writeText(command.textContent!);
+          copy.classList.add('copied');
+          copyStatus.textContent = 'Install commands copied.';
+          reset = window.setTimeout(() => {
+            copy.classList.remove('copied');
+            copyStatus.textContent = '';
+          }, 2000);
+        } catch {
+          copy.classList.remove('copied');
+          window.getSelection()?.selectAllChildren(command);
+          copyStatus.textContent = 'Press ⌘C to copy the selected commands.';
+        } finally {
+          copying = false;
+        }
+      };
 
       const stage = document.querySelector<HTMLElement>('#printer')!;
       const tear = document.querySelector<HTMLButtonElement>('#tear')!;
