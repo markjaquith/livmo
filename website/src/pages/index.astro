@@ -123,32 +123,37 @@ const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
           <p>With an always-on Mac, you can connect Livmo directly to your Tailscale tailnet, so you can print right from your phone. Save the mobile-optimized web interface to your home screen and use it like an app.</p>
           <p><a href={tailscale}>Docs: Set up Tailscale</a></p>
         </div>
-        <svg viewBox="0 0 520 180" role="img" aria-label="Your phone connects over Tailscale to your Mac, which sends the label to the printer over USB.">
+        <svg viewBox="0 0 520 230" role="img" aria-label="Your phone and Mac share a Tailscale tailnet. The Mac connects by USB to a DYMO LabelWriter 450 Twin Turbo outside the tailnet.">
           <g fill="var(--paper)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-            <path d="M66 83Q88 30 125 45M199 45Q226 42 243 79" fill="none" stroke="var(--red)" stroke-dasharray="5 10" />
-            <g transform="rotate(-9 48 88)">
+            <rect x="4" y="25" width="294" height="200" rx="22" stroke="var(--red)" stroke-width="3" stroke-dasharray="7 9" />
+            <rect x="65" y="3" width="172" height="44" stroke="none" />
+            <!-- Tailscale_icon_blk_rgb.svg from https://tailscale.com/press -->
+            <image href="/tailscale.svg" x="76" y="5" width="40" height="40" />
+            <g transform="translate(22 37) rotate(-9 48 88)">
               <rect x="14" y="22" width="68" height="132" rx="13" />
               <path d="M41 31h14m-18 114h22"/>
               <rect x="24" y="64" width="48" height="29" rx="4"/>
               <path d="M32 74h26m-26 9h17" stroke-width="3"/>
               <rect x="24" y="101" width="48" height="17" rx="8" fill="var(--red)" stroke="none"/>
             </g>
-            <!-- Tailscale_icon_blk_rgb.svg from https://tailscale.com/press -->
-            <image href="/tailscale.svg" x="132" y="14" width="60" height="60" />
-            <path d="M308 115v30h78q16 0 16-16V98q0-12 14-12h15" fill="none" />
-            <rect x="239" y="36" width="126" height="88" rx="7" />
-            <path d="M239 106h126m-73 19-4 17m24-17 4 17m-39 3h50"/>
-            <rect x="270" y="53" width="64" height="37" rx="4" />
-            <path d="M281 66h34m-34 11h22" stroke="var(--red)"/>
-            <path d="M420 116V79q0-31 29-31h35q29 0 29 31v37z" />
-            <path d="M466 49v48m-37-1h75" />
-            <path d="M435 96h26l-5 46h-33q11-13 12-46Z" fill="var(--red)" stroke="none"/>
-            <path d="M441 107h12m-13 9h9" stroke="var(--paper)" stroke-width="3"/>
-            <path d="M436 83h7m36 0h7" stroke="var(--red)"/>
+            <path d="M245 114C275 114 273 71 309 71C357 71 294 177 343 177C375 177 347 117 391 117" fill="none" />
+            <rect x="139" y="71" width="126" height="88" rx="7" />
+            <path d="M139 141h126m-73 19-4 17m24-17 4 17m-39 3h50"/>
+            <rect x="170" y="88" width="64" height="37" rx="4" />
+            <path d="M181 101h34m-34 11h22" stroke="var(--red)"/>
+            <!-- Twin Turbo: curved lid, two feed buttons and separate label exits. -->
+            <path d="M375 143V99Q375 57 414 57h63q39 0 39 42v44q0 20-15 20H390q-15 0-15-20Z" fill="currentColor"/>
+            <path d="M375 124V99Q375 57 414 57h63q39 0 39 42v25q-70-10-141 0Z"/>
+            <path d="M377 98q69-11 137 0" stroke-width="3"/>
+            <path d="M398 108h17m61 0h17" stroke="var(--red)" stroke-width="6"/>
+            <path d="M385 136h51m19 0h51" stroke="var(--paper)" stroke-width="5"/>
+            <path d="M390 136h41q0 39-14 55h-41q14-16 14-55Z" fill="var(--red)" stroke="none"/>
+            <path d="M398 149h24m-25 9h16" stroke="var(--paper)" stroke-width="3"/>
           </g>
-          <g fill="currentColor" text-anchor="middle" font-weight="750" font-size="20">
-            <text x="162" y="97">Tailscale</text>
-            <text x="364" y="171">USB</text>
+          <g fill="currentColor" text-anchor="middle" font-weight="750" font-size="23">
+            <text x="174" y="33">Tailscale</text>
+            <text x="343" y="207" font-size="20">USB</text>
+            <text x="446" y="85" font-size="19" font-weight="900">DYMO</text>
           </g>
         </svg>
       </section>
