@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { cycle, printerSound, startup } from './sound'
-import { curl, feedFlex, pitch, ribbon, stockWidth, type Grab, type Ribbon } from './paper'
+import { curl, fasciaAngle, fasciaOrigin, feedFlex, guideInset, outlet, paperLeft, pitch, ribbon,
+  stockWidth, type Grab, type Ribbon } from './paper'
 import { detail, paint, pile, projectStrip, type Project } from './pile'
 
 const greeting = 'Hello, world!'
@@ -62,13 +63,6 @@ function label(c: Ink, text: string) {
 }
 
 type Strip = (maps: T.CanvasTexture[], travel: number, paper?: Ribbon, flex?: number) => void
-
-// 30252: 329 × 1050 dots at 300 dpi. Work in millimetres along the
-// strip, then convert to the model's centimetres at the outlet.
-// Register the backing against the left guide of the right-hand outlet,
-// just beyond the rounded end of the slot. Same fraction in both renderers.
-const guideInset = .025
-const paperLeft = 4.86 - 7.84 / 2 + 7.84 * guideInset
 
 function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: Strip, describe: (text: string) => void,
   tear: HTMLButtonElement, clear: HTMLButtonElement, hit: (e: PointerEvent) => Grab | undefined,
@@ -507,8 +501,8 @@ function build(scene: T.Scene) {
   }
 
   const fascia = new T.Group()
-  fascia.position.set(0, 7, 5.59)
-  fascia.rotation.x = -.545
+  fascia.position.copy(fasciaOrigin)
+  fascia.rotation.x = fasciaAngle
   body.add(fascia)
   function trim(shape: T.Shape, mat: T.Material, x: number, y: number, z: number, bevel: number) {
     mesh(new T.ExtrudeGeometry(shape, { depth: .045, bevelSegments: 4,
@@ -617,9 +611,9 @@ function build(scene: T.Scene) {
         colors.setXYZ(j * 2 + i, shade, shade, shade)
         if (ribbon) {
           const p = ribbon.sample(s, i)
-          return [paperLeft + p.x / 10, 6.51 + p.y / 10, 6.09 + p.z / 10]
+          return [paperLeft + p.x / 10, outlet.y + p.y / 10, outlet.z + p.z / 10]
         }
-        return [paperLeft + i * stockWidth / 10, 6.51 + y / 10, 6.09 + z / 10]
+        return [paperLeft + i * stockWidth / 10, outlet.y + y / 10, outlet.z + z / 10]
       })
       geo.computeBoundingBox()
       bounds.union(geo.boundingBox!)
@@ -736,9 +730,9 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   let yaw = home
   let frame = 0
   const focus = new T.Vector3(0, 5.6, 0)
-  const outlet = new T.Vector3(paperLeft + stockWidth / 20, 6.51, 6.09)
   const frustum = new T.Frustum()
   let restingScale = 1
+  let heldStock: { paper: Ribbon, maps: T.CanvasTexture[] } | undefined
   // Keep the housing fixed. Fit only oversized stock, anchored at the outlet.
   // Plane distance varies linearly from the outlet to the most distant corner.
   function fitStock() {
@@ -758,6 +752,9 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     if (factor === 1) restingScale = scale
     stock.scale.setScalar(scale)
     stock.position.copy(outlet).multiplyScalar(1 - scale)
+    // Resample immediately when fitting changes the shell's depth in
+    // paper coordinates, including the first frame of a scaled drag.
+    if (heldStock?.paper.setScale(scale)) feed(heldStock.maps, 1, heldStock.paper)
   }
   function render() {
     frame = 0
@@ -831,7 +828,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     const view = camera.clone()
     const transform = stock.matrixWorld.clone()
     return (p: T.Vector3) => {
-      const q = new T.Vector3(paperLeft + p.x / 10, 6.51 + p.y / 10, 6.09 + p.z / 10)
+      const q = new T.Vector3(paperLeft + p.x / 10, outlet.y + p.y / 10, outlet.z + p.z / 10)
         .applyMatrix4(transform).project(view)
       return new T.Vector3(box.left + (1 + q.x) * box.width / 2, box.top + (1 - q.y) * box.height / 2, -q.z)
     }
@@ -845,6 +842,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
       align(scale)
       renderer.setSize(canvas.clientWidth * scale, canvas.clientHeight * scale, false)
     }
+    heldStock = paper ? { maps, paper } : undefined
     feed(maps, travel, paper, flex)
     // Pull updates already run on rAF. Deferring them one more frame put
     // the displayed mesh and camera a step behind the tear simulation.

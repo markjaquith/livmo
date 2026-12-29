@@ -3,6 +3,14 @@ import { settings } from './physics-settings'
 
 export const pitch = 88.9
 export const stockWidth = 329 / 300 * 25.4
+export const guideInset = .025
+export const paperLeft = 4.86 - 7.84 / 2 + 7.84 * guideInset
+// Model centimetres. Register the paper in the recessed slot, just in
+// front of the cutter teeth (fascia depth .448), before scaling the stock.
+export const fasciaAngle = -.545
+export const fasciaOrigin = new Vector3(0, 7, 5.59)
+export const outlet = new Vector3(paperLeft + stockWidth / 20, -.46, .505)
+  .applyAxisAngle(new Vector3(1, 0, 0), fasciaAngle).add(fasciaOrigin)
 export type Grab = { s: number, u: number, move: (event: PointerEvent) => Vector3 }
 
 // Estimated static response to distributed weight. The bending moment
@@ -196,6 +204,9 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
     for (let j = 0; j < 4; j++) {
       if (weights[j]) p.addScaledVector(points[i + 2 * (j - 1)]!, weights[j]!)
     }
+    // Cubic interpolation has negative weights: even two supported
+    // crossbars can dip behind the lip between solver nodes.
+    if (attached) support(p)
     return p
   }
   const index = row(grab.s)
@@ -206,6 +217,8 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
   }).filter(p => p.weight !== 0)
   const freeNorm = grip.reduce((sum, p) => sum + p.weight ** 2, 0)
   const norm = grip.reduce((sum, p) => sum + (p.i < 2 ? 0 : p.weight ** 2), 0)
+  let attached = true
+  let scale = 1
   const start = sample(grab.s, 0).lerp(sample(grab.s, 1), u)
   const target = start.clone()
   const destination = start.clone()
@@ -213,7 +226,6 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
   // Maximum reach measured along the material, including diagonal pulls.
   const reach = points.map((_, i) =>
     Math.hypot((Math.floor(i / 2) / segments - grab.s) * pitch, (i % 2 - u) * stockWidth))
-  let attached = true
   let held = true
 
   const incoming = new Vector3(), outgoing = new Vector3()
@@ -258,11 +270,18 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
     if (!fixed) points[a]!.add(delta)
     points[b]!.sub(delta)
   }
-  // Approximate the sloping fascia and rounded lower shell. Project the
-  // target too: a grip behind the shell would crush the adjacent spans.
-  function support(p: Vector3) {
-    if (p.x > -115 && p.x < 94)
-      p.z = Math.max(p.z, Math.min(19, -.56 * p.y, 2 * (p.y + 55)))
+  // A plane through the slot clears the lip. Steepen it over the two
+  // raised buttons (centres ±48.6 mm, outer radius 8.3 mm). Measure x
+  // and the rounded shell's depth in the fixed housing's coordinates.
+  function support(p: Vector3, margin = 0) {
+    const x = outlet.x * 10 + (p.x - stockWidth / 2) * scale
+    const slope = .47 + (p.y < 0 ? .31 * MathUtils.smoothstep(Math.abs(x), 39, 44) : 0)
+    p.z = Math.max(p.z, Math.min(19 / scale, -slope * p.y) + margin)
+  }
+  function supportRails() {
+    // Reserve a millimetre for the spline between crossbars. Run after
+    // bending and self-contact too: either can undo an earlier projection.
+    if (attached) for (let i = 2; i < points.length; i++) support(points[i]!, 1)
   }
   function projectLengths() {
     for (let i = points.length - 2; i >= 2; i -= 2) {
@@ -272,8 +291,8 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
       constrain(i - 1, i + 1, step)
       constrain(i, i + 1, stockWidth)
       if (attached) {
-        support(points[i]!)
-        support(points[i + 1]!)
+        support(points[i]!, 1)
+        support(points[i + 1]!, 1)
       }
     }
     if (!attached) constrain(0, 1, stockWidth)
@@ -308,6 +327,11 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
   }
   return {
     sample,
+    setScale(value: number) {
+      if (scale === value) return false
+      scale = value
+      return true
+    },
     move(offset: Vector3) {
       destination.copy(start).add(offset)
       support(destination)
@@ -414,12 +438,15 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
         // Let the pull propagate before finding the swept contacts.
         if (pass === 3) contact.prepare()
         if (pass >= 3) correction = contact.project(first)
+        supportRails()
         if (pass >= passes + 3 && worst < limit * 1.35) break
       }
       // Solving one contact can push a neighbouring turn into another.
       contact.prepare()
       for (let pass = 0; pass < 8; pass++) {
-        if (contact.project(first) < .1) break
+        const overlap = contact.project(first)
+        supportRails()
+        if (overlap < .1) break
       }
       for (let i = first; i < points.length; i++) {
         velocity[i]!.subVectors(points[i]!, before[i]!).multiplyScalar(120 / dt).clampLength(0, 1250)

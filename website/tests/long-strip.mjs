@@ -66,7 +66,7 @@ try {
     assert.equal(panels.length, target)
     labels.forEach((text, i) => assert.ok(text.includes(`“Batch ${i + 1}”`)))
     const remaining = panels.slice()
-    let end = [6.51, 6.09]
+    let end = [6.86844, 6.26031]
     while (remaining.length) {
       const i = remaining.findIndex(p => Math.hypot(p.base[0] - end[0], p.base[1] - end[1]) < .0001)
       assert.ok(i >= 0, 'panel endpoints must join')
