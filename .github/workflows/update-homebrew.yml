@@ -1,0 +1,100 @@
+name: Update Homebrew formula
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      HOMEBREW_TAP_DEPLOY_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published Livmo release tag (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  update-homebrew:
+    if: github.repository == 'markjaquith/livmo'
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Verify published stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]] || exit 1
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" |
+            jq -e --arg tag "$TAG" '.tag_name == $tag and .draft == false and .prerelease == false and .published_at != null'
+
+      - name: Hash source archive without extracting it
+        run: |
+          url="https://github.com/markjaquith/livmo/archive/refs/tags/$TAG.tar.gz"
+          curl --fail --location --retry 3 --output livmo.tar.gz "$url"
+          echo "URL=$url" >> "$GITHUB_ENV"
+          echo "SHA256=$(sha256sum livmo.tar.gz | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
+
+      - name: Check out Homebrew tap
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: markjaquith/homebrew-tap
+          ref: main
+          path: homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+
+      - name: Update formula
+        working-directory: homebrew-tap
+        run: |
+          python3 -I - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          path = Path("Formula/livmo.rb")
+          if path.resolve() != Path.cwd() / path or not path.is_file():
+              raise SystemExit("Expected a regular formula file")
+          text = path.read_text()
+          sha = os.environ["SHA256"]
+          if not re.fullmatch(r"[0-9a-f]{64}", sha):
+              raise SystemExit("Invalid archive checksum")
+          stable = f'  url "{os.environ["URL"]}"\n  sha256 "{sha}"\n'
+          fields = re.findall(r"^  (url|sha256|head)\b", text, re.M)
+          if fields == ["head"]:
+              text = re.sub(r"^  head ", stable + "\n  head ", text, count=1, flags=re.M)
+              if stable not in text:
+                  raise SystemExit("Unexpected head declaration")
+          elif fields == ["url", "sha256", "head"]:
+              current = re.search(
+                  r'^  url "https://github\.com/markjaquith/livmo/archive/refs/tags/v'
+                  r'([0-9]+\.[0-9]+\.[0-9]+)\.tar\.gz"\n  sha256 "[0-9a-f]{64}"\n', text, re.M)
+              if not current:
+                  raise SystemExit("Unexpected stable formula fields")
+              def version(value):
+                  return tuple(map(int, value.split(".")))
+              if version(current[1]) > version(os.environ["TAG"][1:]):
+                  raise SystemExit("Refusing to downgrade Livmo")
+              text = text[:current.start()] + stable + text[current.end():]
+          else:
+              raise SystemExit("Unexpected formula layout")
+          path.write_text(text)
+          PY
+
+      - name: Commit formula update
+        working-directory: homebrew-tap
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- Formula/livmo.rb
+          if git diff --cached --quiet -- Formula/livmo.rb; then
+            echo "Formula is already current"
+            exit 0
+          fi
+          git commit -m "Update livmo to $TAG" -- Formula/livmo.rb
+          git push origin HEAD:main
