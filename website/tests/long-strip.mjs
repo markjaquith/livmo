@@ -89,9 +89,7 @@ try {
     for (let x = 0; x < width; x++) {
       if (visible(x, 0) || visible(x, height - 1)) throw Error('Paper reaches vertical crop boundary')
     }
-    for (let y = 0; y < height; y++) {
-      if (visible(0, y) || visible(width - 1, y)) throw Error('Paper reaches horizontal crop boundary')
-    }
+    // Wound stock may extend beyond either side of the screen.
     const y = Math.floor(height / 2)
     let start = 0, widest = 0, center = 0
     for (let x = 0; x < width; x++) {
@@ -102,9 +100,10 @@ try {
       }
     }
     if (widest < 6) throw Error('No grabbable paper below the slot')
-    return center / width
+    const rect = canvas.getBoundingClientRect()
+    return rect.left + center / width * rect.width
   })
-  await page.mouse.move(box.x + grip * box.width, box.y + .5 * box.height)
+  await page.mouse.move(grip, box.y + .5 * box.height)
   await page.mouse.down()
   assert.ok(await page.isDisabled('#tear'), 'grab the visible backing below the slot')
   await page.mouse.move(box.x + .53 * box.width, box.y + 1.03 * box.height, { steps: 12 })

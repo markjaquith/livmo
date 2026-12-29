@@ -326,7 +326,9 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
   }
 }
 
-function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, align: (factor: number) => void) {
+type Align = (factor: number) => { left: number, width: number }
+
+function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, align: Align) {
   const c = canvas.getContext('2d')!
   const ink = foreground.getContext('2d')!
   canvas.width = 1000
@@ -389,14 +391,15 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
     lettering(c, 'LabelWriter® 450 Twin Turbo', 579, 37, 490, '#ddd')
     const length = maps.length - 1 + travel
     const factor = paper ? 2 : 1
-    align(factor)
-    if (foreground.width !== 1000 * factor) {
-      foreground.width = 1000 * factor
+    const view = align(factor)
+    const width = Math.ceil(1000 * view.width)
+    if (foreground.width !== width || foreground.height !== 800 * factor) {
+      foreground.width = width
       foreground.height = 800 * factor
     }
     ink.resetTransform()
     ink.clearRect(0, 0, foreground.width, foreground.height)
-    ink.translate((factor - 1) * 500, (factor - 1) * 400)
+    ink.translate(view.left * 1000, (factor - 1) * 400)
     bands = detail(length)
     const point = curl(length, flex)
     oblique = .45 * T.MathUtils.smoothstep(length, 2, 5)
@@ -405,7 +408,7 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
       const { y, z } = point(s)
       return new T.Vector3(side * stockWidth, y, z)
     }), p => {
-      scale = Math.min(scale, 348 * factor / Math.abs(p.y), 460 * factor / Math.abs(p.x + p.z * oblique))
+      scale = Math.min(scale, 348 * factor / Math.abs(p.y))
       return p
     })
     rows = rows.map(([a, b]) => [project(a), project(b)] as const)
@@ -695,9 +698,19 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   foreground.setAttribute('aria-hidden', 'true')
   container.after(foreground)
   let factor = 1
+  // The paper layer spans the screen, but the printer and all pointer
+  // coordinates stay relative to the stage. Express the extra width in
+  // stage units so both renderers use the same projection and crop.
   function align(scale: number) {
-    factor = scale
     foreground.classList.toggle('expanded', scale === 2)
+    const box = canvas.getBoundingClientRect()
+    if (!box.width) return { left: 0, width: 1 }
+    const left = Math.max(0, box.left) / box.width
+    const right = Math.max(0, document.documentElement.clientWidth - box.right) / box.width
+    const width = 1 + left + right
+    foreground.style.left = `${-left * 100}%`
+    foreground.style.width = `${width * 100}%`
+    return { left, width }
   }
   function remove() {
     foreground.remove()
@@ -706,10 +719,18 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   const gl = foreground.getContext('webgl2', { alpha: true, antialias: true })
   if (!gl) {
     const { draw, hit, projection } = fallback(canvas, foreground, align)
-    const strip = spool(canvas, foreground, draw, describe, tear, clear, hit, projection)
+    let refresh: (() => void) | undefined
+    const strip = spool(canvas, foreground, (...args) => {
+      refresh = () => draw(...args)
+      refresh()
+    }, describe, tear, clear, hit, projection)
+    const observer = new ResizeObserver(() => refresh?.())
+    observer.observe(document.documentElement)
+    observer.observe(container)
     return {
       ...strip,
       destroy() {
+        observer.disconnect()
         strip.destroy()
         remove()
       },
@@ -739,7 +760,9 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     let scale = factor === 1 ? 1 : restingScale
     const corner = new T.Vector3()
-    for (const plane of frustum.planes) {
+    // Ignore the left and right planes. Lateral travel should carry stock
+    // off screen at full size; retain vertical and near/far limits.
+    for (const plane of frustum.planes.slice(2)) {
       const { x, y, z } = plane.normal
       corner.set(x < 0 ? bounds.max.x : bounds.min.x,
         y < 0 ? bounds.max.y : bounds.min.y, z < 0 ? bounds.max.z : bounds.min.z)
@@ -756,6 +779,15 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     // paper coordinates, including the first frame of a scaled drag.
     if (heldStock?.paper.setScale(scale)) feed(heldStock.maps, 1, heldStock.paper)
   }
+  let view = { left: 0, width: 1 }
+  function sizeForeground() {
+    view = align(factor)
+    const width = Math.ceil(canvas.clientWidth * view.width), height = canvas.clientHeight * factor
+    const ratio = renderer.getPixelRatio()
+    if (foreground.width !== Math.floor(width * ratio) || foreground.height !== Math.floor(height * ratio)) {
+      renderer.setSize(width, height, false)
+    }
+  }
   function render() {
     frame = 0
     camera.position.setFromSphericalCoords(65, Math.PI / 2 - .245, yaw).add(focus)
@@ -765,13 +797,16 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     if (!bounds.isEmpty()) fitStock()
+    const width = canvas.clientWidth, height = canvas.clientHeight
+    camera.setViewOffset(width * factor, height * factor,
+      width * ((factor - 1) / 2 - view.left), 0, Math.ceil(width * view.width), height * factor)
     // Copy the printer into its own canvas, then keep its depth buffer
     // for the paper pass so the housing still hides stock at rear angles.
     renderer.clear()
     backing.colorWrite = backing.depthWrite = false
     renderer.shadowMap.autoUpdate = true
     renderer.render(scene, camera)
-    const x = (foreground.width - canvas.width) / 2
+    const x = Math.round(view.left * width * renderer.getPixelRatio())
     const y = (foreground.height - canvas.height) / 2
     printer.clearRect(0, 0, canvas.width, canvas.height)
     printer.drawImage(foreground, -x, -y)
@@ -784,7 +819,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
       camera.layers.set(0)
     }
     camera.zoom = zoom
-    camera.updateProjectionMatrix()
+    camera.clearViewOffset()
   }
   function redraw() {
     if (!frame) frame = requestAnimationFrame(render)
@@ -792,10 +827,12 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   function resize() {
     const { clientWidth: width, clientHeight: height } = canvas
     if (!width || !height) return
-    renderer.setPixelRatio(Math.min(2, Math.max(1.5, devicePixelRatio)))
-    renderer.setSize(width * factor, height * factor, false)
-    canvas.width = Math.floor(width * renderer.getPixelRatio())
-    canvas.height = Math.floor(height * renderer.getPixelRatio())
+    const ratio = Math.min(2, Math.max(1.5, devicePixelRatio))
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
+    sizeForeground()
+    // Even assigning the same dimensions clears the housing for a frame.
+    if (canvas.width !== Math.floor(width * ratio)) canvas.width = Math.floor(width * ratio)
+    if (canvas.height !== Math.floor(height * ratio)) canvas.height = Math.floor(height * ratio)
     camera.aspect = width / height
     camera.zoom = Math.min(1, camera.aspect / 1.25)
     camera.updateProjectionMatrix()
@@ -803,6 +840,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   }
   const observer = new ResizeObserver(resize)
   observer.observe(container)
+  window.addEventListener('resize', resize)
   resize()
   const ray = new T.Raycaster()
   ray.layers.enable(1)
@@ -839,8 +877,8 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     foreground.hidden = !maps.length
     const scale = paper ? 2 : 1
     if (factor !== scale) {
-      align(scale)
-      renderer.setSize(canvas.clientWidth * scale, canvas.clientHeight * scale, false)
+      factor = scale
+      sizeForeground()
     }
     heldStock = paper ? { maps, paper } : undefined
     feed(maps, travel, paper, flex)
@@ -869,6 +907,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     ...strip,
     destroy() {
       observer.disconnect()
+      window.removeEventListener('resize', resize)
       strip.destroy()
       cancelAnimationFrame(frame)
       scene.traverse(obj => {
