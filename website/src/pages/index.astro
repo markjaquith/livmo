@@ -121,7 +121,7 @@ const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
         <div>
           <h2>Print from your phone.</h2>
           <p>With an always-on Mac, you can connect Livmo directly to your Tailscale tailnet, so you can print right from your phone. Save the mobile-optimized web interface to your home screen and use it like an app.</p>
-          <p><a href={tailscale}>Set up Tailscale <span aria-hidden="true">↗</span></a></p>
+          <p><a href={tailscale}>Docs: Set up Tailscale</a></p>
         </div>
         <svg viewBox="0 0 520 180" role="img" aria-label="Your phone connects over Tailscale to your Mac, which sends the label to the printer over USB.">
           <g fill="var(--paper)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
@@ -156,7 +156,7 @@ const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
         <div>
           <h2>Install on macOS.</h2>
           <p>Livmo currently supports one printer and label size: the <strong>DYMO LabelWriter 450 Twin Turbo</strong> with <strong>30252 Address</strong> labels.</p>
-          <p><a href={`${repo}/issues/new`}>Reach out</a> if you’d like it to support more printers and you can help test that!</p>
+          <p><a class="reach-out" href={`${repo}/issues/new`}>Reach out</a> if you’d like it to support more printers and you can help test that!</p>
         </div>
         <div class="commands">
           <pre tabindex="0"><code id="install-command">brew install --HEAD markjaquith/tap/livmo</code></pre>
