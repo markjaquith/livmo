@@ -51,7 +51,7 @@ section > * { min-width: 0; }
 }
 h1, h2 { margin: 0 0 .35em; line-height: .96; letter-spacing: -.029em; font-weight: 880; }
 h1 {
-  font-size: min(5.76vw, 88px);
+  font-size: min(5.3vw, 81px);
   font-stretch: 76%;
   margin-left: -.035em;
 }
@@ -239,7 +239,7 @@ footer { padding-block: 2em; }
   nav { gap: 1.15em; font-size: .94rem; }
   section, .hero { grid-template-columns: 100%; gap: 2rem; padding-block: 44px; }
   .hero { gap: 2rem; }
-  h1 { font-size: min(13vw, 83px); }
+  h1 { font-size: min(12vw, 77px); }
   .intro p { font-size: 1.08rem; line-height: 1.4; }
   .intro .action { display: none; }
   nav a:first-child { text-decoration: underline 2px var(--red); }
