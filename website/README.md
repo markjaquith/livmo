@@ -24,7 +24,7 @@ Activate **Copy install commands** by click or keyboard. Paste into a text
 editor and verify these two lines with one newline between them and no prompts:
 
 ```sh
-brew install --HEAD markjaquith/tap/livmo
+brew install markjaquith/tap/livmo
 brew services start livmo
 ```
 

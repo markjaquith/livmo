@@ -104,12 +104,12 @@ Keep `dataDir/tailscale/` private (service owner, mode `0700`). It contains node
 
 ## Homebrew
 
-The macOS formula builds the latest `main` with both helpers. Homebrew installs Bun from core, `librsvg` and `libusb`, plus Go and `pkgconf` at build time.
+The macOS formula builds the latest stable release (starting with v0.1.0) with both helpers. Homebrew installs Bun from core, `librsvg` and `libusb`, plus Go and `pkgconf` at build time.
 
 Run as the Homebrew owner in a shell without the source `livmo` function:
 
 ```sh
-brew install --HEAD markjaquith/tap/livmo
+brew install markjaquith/tap/livmo
 ```
 
 Check paths with `livmo config show` and finish any [migration](#move-from-an-old-checkout) before starting. To start Livmo now and at login:
@@ -148,6 +148,26 @@ For a manual session, run `livmo serve` until Ctrl-C. Once started, run `livmo o
 
 ### Upgrade or uninstall
 
-For updates, run `livmo backup`, verify the snapshot and stop the service in its original mode. Run `brew update` and `brew upgrade --fetch-HEAD livmo` as the Homebrew owner. Start in the same mode and verify the app and `livmo doctor`. Config and data persist across upgrades. Rolling back the formula does not restore the database.
+Before upgrading or switching from `--HEAD`, let jobs finish, pause writes, run `livmo backup` and verify the snapshot outside the Homebrew prefix. Stop the service in its [original mode](#choose-one-service-mode). Run `brew update` as the Homebrew owner.
+
+**Stable updates:** Run `brew upgrade livmo`.
+
+**Switch from `--HEAD` to stable:** Homebrew preserves installation options on reinstall. After the backup and shutdown above, explicitly remove the development build and install stable. Keep the config and data directories in place.
+
+```sh
+brew uninstall livmo
+brew install markjaquith/tap/livmo
+brew list --versions livmo
+```
+
+Confirm the installed version is a release number such as `0.1.0`. Check `livmo config show`, start the service in its original mode and verify the app and `livmo doctor` after either procedure. Rolling back the formula does not restore the database.
+
+**Development only:** To track `main` on a fresh install, use `brew install --HEAD markjaquith/tap/livmo`. For subsequent development updates, follow the same backup, stop and start steps with `brew upgrade --fetch-HEAD livmo`.
 
 To uninstall, save and verify backups outside the prefix, stop the service in its original mode, revoke any retired tailnet node and run `brew uninstall livmo`. Check the config, data and log locations for retained files. Keep them for reinstall or remove them only after confirming the backups and deciding to discard the credentials. Do not delete shared Homebrew directories.
+
+## Publish a stable release
+
+1. Bump `version` in the root `package.json` to `X.Y.Z` and commit the change. For example, `0.1.0` corresponds to `v0.1.0`.
+2. Tag that commit with the matching stable tag (`git tag vX.Y.Z`) and push the tag (`git push origin vX.Y.Z`). GitHub Actions runs `release.yml` to publish the GitHub release.
+3. Verify that `update-homebrew.yml` updated the Livmo formula in `markjaquith/homebrew-tap`. The workflow needs the `HOMEBREW_TAP_DEPLOY_KEY` Actions secret with write access to the tap. To retry, manually dispatch `update-homebrew.yml` from Actions with the published tag.

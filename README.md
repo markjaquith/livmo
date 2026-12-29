@@ -7,16 +7,13 @@ Design, save and print labels from a browser or CLI. The server runs on a Mac wi
 ## Install with Homebrew
 
 ```bash
-brew install --HEAD markjaquith/tap/livmo
-```
-
-Start Livmo now and at login:
-
-```bash
+brew install markjaquith/tap/livmo
 brew services start livmo
 ```
 
 Open <http://127.0.0.1:9595/> to make your first label. See the [Homebrew guide](docs/operations.md#homebrew) for config and data paths, service options and upgrades.
+
+Homebrew installs the latest stable release (starting with v0.1.0). For stable updates, back up, stop the service, run `brew upgrade livmo` and start it again. If you installed with `--HEAD`, [switch to stable explicitly](docs/operations.md#upgrade-or-uninstall).
 
 ## Run from source
 
