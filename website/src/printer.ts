@@ -838,6 +838,13 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   function redraw() {
     if (!frame) frame = requestAnimationFrame(render)
   }
+  function setYaw(angle: number) {
+    // Zero is straight-on; Home is the angled opening view.
+    const next = T.MathUtils.clamp(angle, -Math.PI / 2, Math.PI / 2)
+    if (next === yaw) return
+    yaw = next
+    redraw()
+  }
   function resize() {
     const { clientWidth: width, clientHeight: height } = canvas
     if (!width || !height) return
@@ -906,20 +913,18 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
       render()
     } else redraw()
   }, describe, tear, clear, hit, projection, dx => {
-    yaw -= dx * 4 / canvas.clientWidth
-    redraw()
+    setYaw(yaw - dx * 4 / canvas.clientWidth)
   })
   refreshCursor = strip.refreshCursor
   canvas.tabIndex = 0
   canvas.setAttribute('aria-description', 'Drag or use the left and right arrows to rotate. Home resets the view.')
   canvas.onkeydown = e => {
     if (strip.pulling) return
-    if (e.key === 'Home') yaw = home
-    else if (e.key === 'ArrowLeft') yaw += .13
-    else if (e.key === 'ArrowRight') yaw -= .13
+    if (e.key === 'Home') setYaw(home)
+    else if (e.key === 'ArrowLeft') setYaw(yaw + .13)
+    else if (e.key === 'ArrowRight') setYaw(yaw - .13)
     else return
     e.preventDefault()
-    redraw()
   }
   return {
     ...strip,
