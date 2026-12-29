@@ -3,7 +3,7 @@
 This standalone Astro site builds to `website/dist/`. The printer is a browser
 demo. It never contacts the Livmo server or sends a physical print job.
 
-From `website/`, use a current Bun and Node.js 24 (for Astro and Wrangler):
+From `website/`, use Bun 1.4.2 and Node.js 24 to match GitHub Actions:
 
 ```sh
 bun install --frozen-lockfile
@@ -76,8 +76,26 @@ motion of the paper edges, settling and release after a pull and a re-grab.
 
 `wrangler.jsonc` serves only the generated static files on the custom domain
 `livmo.markjaquith.com`. No Worker script, server, or bindings are needed.
-After building, validate the configuration without deploying:
+GitHub Actions is the sole deployer. Leave Cloudflare Git integration
+disconnected. If Workers Builds is already connected to `livmo-website`,
+disconnect it under **Settings → Builds** before enabling this workflow.
+
+1. In Cloudflare, create a dedicated API token with **Account → Workers
+   Scripts → Edit** for the target account and **Zone → Workers Routes →
+   Edit** and **Zone → Zone → Read** for `markjaquith.com` only. The zone
+   permissions let Wrangler resolve the zone and manage the custom domain.
+2. In GitHub **Settings → Secrets and variables → Actions**, add the token
+   as a repository secret named `CLOUDFLARE_API_TOKEN` and the Cloudflare
+   account ID as a repository variable named `CLOUDFLARE_ACCOUNT_ID`.
+   Only the deploy step receives these values.
+3. Push changes to `website/**` or `.github/workflows/website.yml` on `main`,
+   or select **Actions → Deploy website → Run workflow** on `main`. Pull
+   requests and manual runs on other refs do not deploy.
+
+The workflow installs from `website/bun.lock`, checks and builds Astro, then
+deploys `dist/` using the locked Wrangler binary. To validate locally after
+building without publishing, run from `website/`:
 
 ```sh
-bun x wrangler deploy --dry-run
+./node_modules/.bin/wrangler deploy --dry-run
 ```
