@@ -262,7 +262,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
       velocity.lerp(new T.Vector2(e.clientX - lastX, e.clientY - lastY)
         .multiplyScalar(16.67 / Math.max(8, e.timeStamp - lastTime)), .55)
       const offset = grab.move(e)
-      // When the camera retreats to fit a long pull, extend the reach of
+      // When the strip scales down to fit a long pull, extend the reach of
       // the hand too. Keep one-to-one tracking for small movements.
       if (grab.s > 2) {
         const fraction = offset.length() / (2 * pitch)
@@ -567,14 +567,16 @@ function build(scene: T.Scene) {
   brand('DYMO', 3.15, 1.09, '#5ca5e1', 7.82, 5.08, -.6)
   brand('LabelWriter 450 Twin Turbo', 10.3, .94, '#dadbdd', 3.6, 7.18, -.305)
 
+  const stock = new T.Group()
+  body.add(stock)
   const backing = new T.MeshStandardMaterial({ side: T.BackSide, color: 0xdad6cd, vertexColors: true })
   function panel(index: number) {
     const rows = index < 8 ? 72 : index < 24 ? 32 : 16
     const strip = surface(1, rows)
     const mat = new T.MeshStandardMaterial({ roughness: .96, emissive: 0x282828, vertexColors: true })
     strip.geo.setAttribute('color', new T.BufferAttribute(new Float32Array((rows + 1) * 6), 3))
-    const sheet = mesh(strip.geo, mat)
-    const reverse = mesh(strip.geo, backing)
+    const sheet = mesh(strip.geo, mat, 0, 0, 0, stock)
+    const reverse = mesh(strip.geo, backing, 0, 0, 0, stock)
     sheet.layers.set(1)
     // Also cast shadows in the printer pass without painting the backing.
     reverse.layers.enable(1)
@@ -590,7 +592,7 @@ function build(scene: T.Scene) {
     bounds.makeEmpty()
     while (paper.length > maps.length) {
       const { sheet, reverse, mat, geo } = paper.pop()!
-      body.remove(sheet, reverse)
+      stock.remove(sheet, reverse)
       mat.dispose()
       geo.dispose()
     }
@@ -645,7 +647,7 @@ function build(scene: T.Scene) {
     const index = paper.findIndex(p => p.sheet === hit.object || p.reverse === hit.object)
     if (index >= 0) return { point: hit.point, u: hit.uv.x, s: index + hit.uv.y }
   }
-  return { feed, pick, bounds, backing }
+  return { feed, pick, bounds, backing, stock }
 }
 
 function studio(scene: T.Scene) {
@@ -728,47 +730,44 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   const scene = new T.Scene()
   studio(scene)
   scene.traverse(object => { if (object instanceof T.Light) object.layers.enable(1) })
-  const { feed, pick, bounds, backing } = build(scene)
+  const { feed, pick, bounds, backing, stock } = build(scene)
   const camera = new T.PerspectiveCamera(20, 1, 1, 160)
   const home = -.48
   let yaw = home
   let frame = 0
-  let extension = 0
-  let hanging = 0
-  function render() {
-    frame = 0
-    const center = 5.46 + .56 * extension - .62 * hanging
-    // A hanging coil reaches furthest across the view near side-on.
-    const room = hanging * (4 + 17 * T.MathUtils.smoothstep(Math.abs(Math.sin(yaw)), .38, .96))
-    const focus = new T.Vector3(0, center, 0)
-    if (!bounds.isEmpty()) {
-      focus.z = Math.max(0, bounds.max.z - 16) / 2
-      focus.y += Math.max(0, bounds.max.y - 14) / 2
-    }
-    const outward = new T.Vector3().setFromSphericalCoords(1, Math.PI / 2 - .245, yaw)
-    const right = new T.Vector3().crossVectors(camera.up, outward).normalize()
-    const up = new T.Vector3().crossVectors(outward, right)
-    let distance = 63 + 2 * extension + room
-    // Fit the whole strip, including the oldest end and a pulled-out
-    // span, to the actual camera frustum at every rotation.
-    function include(box: T.Box3, margin = 1) {
-      const slope = Math.tan(camera.fov * Math.PI / 360) / camera.zoom * .96 * margin
-      for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) {
-        for (const z of [box.min.z, box.max.z]) {
-          const p = new T.Vector3(x, y, z).sub(focus)
-          const size = Math.max(Math.abs(p.dot(right)) / camera.aspect, Math.abs(p.dot(up)))
-          distance = Math.max(distance, p.dot(outward) + size / slope)
-        }
+  const focus = new T.Vector3(0, 5.6, 0)
+  const outlet = new T.Vector3(paperLeft + stockWidth / 20, 6.51, 6.09)
+  const frustum = new T.Frustum()
+  let restingScale = 1
+  // Keep the housing fixed. Fit only oversized stock, anchored at the outlet.
+  // Plane distance varies linearly from the outlet to the most distant corner.
+  function fitStock() {
+    frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    let scale = factor === 1 ? 1 : restingScale
+    const corner = new T.Vector3()
+    for (const plane of frustum.planes) {
+      const { x, y, z } = plane.normal
+      corner.set(x < 0 ? bounds.max.x : bounds.min.x,
+        y < 0 ? bounds.max.y : bounds.min.y, z < 0 ? bounds.max.z : bounds.min.z)
+      const edge = plane.distanceToPoint(corner)
+      if (edge < .1) {
+        const start = plane.distanceToPoint(outlet)
+        scale = Math.min(scale, (start - .1) / (start - edge))
       }
     }
-    if (!bounds.isEmpty()) include(bounds, factor)
-    if (focus.z || focus.y !== center) include(new T.Box3(new T.Vector3(-10.7, 0, -7.2), new T.Vector3(10.7, 13, 7.8)))
-    camera.far = Math.max(160, distance * 3)
-    camera.position.copy(focus).addScaledVector(outward, distance)
+    if (factor === 1) restingScale = scale
+    stock.scale.setScalar(scale)
+    stock.position.copy(outlet).multiplyScalar(1 - scale)
+  }
+  function render() {
+    frame = 0
+    camera.position.setFromSphericalCoords(65, Math.PI / 2 - .245, yaw).add(focus)
     camera.lookAt(focus)
     const zoom = camera.zoom
     camera.zoom /= factor
     camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    if (!bounds.isEmpty()) fitStock()
     // Copy the printer into its own canvas, then keep its depth buffer
     // for the paper pass so the housing still hides stock at rear angles.
     renderer.clear()
@@ -820,17 +819,20 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     aim(e)
     const found = pick(ray)
     if (!found) return
+    const mm = 10 / stock.scale.x
     const plane = new T.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new T.Vector3()), found.point)
     return { ...found, move(ev) {
       aim(ev)
-      return ray.ray.intersectPlane(plane, new T.Vector3())!.sub(found.point).multiplyScalar(10)
+      return ray.ray.intersectPlane(plane, new T.Vector3())!.sub(found.point).multiplyScalar(mm)
     } }
   }
   function projection() {
     const box = canvas.getBoundingClientRect()
     const view = camera.clone()
+    const transform = stock.matrixWorld.clone()
     return (p: T.Vector3) => {
-      const q = new T.Vector3(paperLeft + p.x / 10, 6.51 + p.y / 10, 6.09 + p.z / 10).project(view)
+      const q = new T.Vector3(paperLeft + p.x / 10, 6.51 + p.y / 10, 6.09 + p.z / 10)
+        .applyMatrix4(transform).project(view)
       return new T.Vector3(box.left + (1 + q.x) * box.width / 2, box.top + (1 - q.y) * box.height / 2, -q.z)
     }
   }
@@ -843,8 +845,6 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
       align(scale)
       renderer.setSize(canvas.clientWidth * scale, canvas.clientHeight * scale, false)
     }
-    extension = T.MathUtils.clamp(maps.length - 2 + travel, 0, 1)
-    hanging = T.MathUtils.smoothstep(maps.length - 1 + travel, 2.75, 4)
     feed(maps, travel, paper, flex)
     // Pull updates already run on rAF. Deferring them one more frame put
     // the displayed mesh and camera a step behind the tear simulation.

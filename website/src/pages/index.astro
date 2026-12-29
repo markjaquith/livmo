@@ -120,7 +120,6 @@ brew services start livmo`;
       const tear = document.querySelector<HTMLButtonElement>('#tear')!;
       const mute = document.querySelector<HTMLButtonElement>('#mute')!;
       const printer = mountPrinter(stage, tear, document.querySelector<HTMLButtonElement>('#clear-pile')!);
-      const devices = document.querySelector('.devices')!;
       const status = document.querySelector('.demo > #status')!;
       document.querySelector<HTMLElement>('#rotate')!.hidden = !stage.querySelector('canvas[tabindex]');
       mute.onclick = () => {
@@ -140,17 +139,6 @@ brew services start livmo`;
         if (!printer.print(text)) return;
         print.disabled = true;
         status.textContent = `Virtual label ${++count} sent to printer: ${text}`;
-        if (matchMedia('(pointer: coarse), (max-width: 820px)').matches) {
-          const field = devices.querySelector<HTMLElement>('input:focus, textarea:focus, [contenteditable]:focus');
-          field?.blur();
-          const height = window.visualViewport?.height ?? window.innerHeight;
-          const target = devices.clientHeight <= height ? devices : stage;
-          const bounds = target.getBoundingClientRect();
-          const top = window.visualViewport?.offsetTop ?? 0;
-          if (bounds.top < top || bounds.bottom > top + height) {
-            target.scrollIntoView({ block: 'center', behavior: 'instant' });
-          }
-        }
       });
       window.addEventListener('pagehide', event => {
         if (!event.persisted) printer.destroy();
