@@ -2,7 +2,9 @@
   import { onMount } from 'svelte';
   import type { PrintHistoryEntry, PrintHistorySummary } from '$lib/print-history';
 
-  let { refreshKey = 0, onUse, onPrinted }: {
+  let { canPrint, showRollSelector, refreshKey = 0, onUse, onPrinted }: {
+    canPrint: boolean;
+    showRollSelector: boolean;
     refreshKey?: number;
     onUse: (entry: PrintHistoryEntry) => void | Promise<void>;
     onPrinted: () => void;
@@ -100,7 +102,7 @@
   }
 
   async function reprint() {
-    if (!selected || printing) return;
+    if (!selected || printing || !canPrint) return;
     const entry = selected;
     printing = true;
     error = '';
@@ -108,7 +110,7 @@
     try {
       const response = await fetch(`/api/history/${entry.id}/print`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ quantity: 1, slot: entry.slot })
+        body: JSON.stringify({ quantity: 1, slot: showRollSelector ? entry.slot : 'Left' })
       });
       if (!response.ok) throw new Error('Reprint failed. Check the printer before trying again.');
       const result = await response.json();
@@ -184,10 +186,10 @@
         <h3 class="m-0 break-words text-lg font-bold">{selected.name}</h3>
         <div class="snapshotFrame"><img class="snapshotImage" src={`/api/history/${selected.id}/preview`} alt="Printed label snapshot" /></div>
         <p class="text-sm whitespace-pre-wrap break-words">{selected.text}</p>
-        <p class="text-xs text-[var(--text-muted)]">{printedDate(selected.printedAt)} · {selected.quantity} {selected.quantity === 1 ? 'label' : 'labels'} · {selected.slot} roll</p>
+        <p class="text-xs text-[var(--text-muted)]">{printedDate(selected.printedAt)} · {selected.quantity} {selected.quantity === 1 ? 'label' : 'labels'}{#if showRollSelector} · {selected.slot} roll{/if}</p>
         <p class="text-xs text-[var(--text-muted)]">Frozen snapshot. Changes to the original label or template do not change this print.</p>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="historyAction primaryAction" disabled={printing} onclick={reprint}>{printing ? 'Printing…' : 'Reprint 1 label'}</button>
+          <button type="button" class="historyAction primaryAction" disabled={printing || !canPrint} onclick={reprint}>{printing ? 'Printing…' : 'Reprint 1 label'}</button>
           <button type="button" class="historyAction" disabled={printing} onclick={useAsNewLabel}>Use as new label</button>
           <a class="historyAction" href={`/api/history/${selected.id}/pdf`} target="_blank" rel="noreferrer">Original PDF</a>
         </div>

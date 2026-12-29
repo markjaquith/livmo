@@ -90,7 +90,17 @@
   let curlCopied = $state(false);
   let curlCopiedTimeout: number | null = null;
   let apiAnimationTimeout: number | null = null;
-  let printerStatus = $state({
+  type PrinterStatus = {
+    ok: boolean;
+    status: string;
+    message: string;
+    jobCount: number;
+    checkedAt: string;
+    model?: string | null;
+    rollCount?: 1 | 2 | null;
+    slots?: ('Left' | 'Right')[];
+  };
+  let printerStatus = $state.raw<PrinterStatus>({
     ok: false,
     status: 'Checking',
     message: 'Checking printer...',
@@ -132,6 +142,8 @@
   let fontSize = $derived(previewTextLayout.fontSize);
   let lineHeight = $derived(previewTextLayout.lineHeight * (previewWidth / labelStock.widthPt));
   let canPrint = $derived(printerStatus.ok && printerStatus.status !== 'Disconnected');
+  let singleRoll = $derived(printerStatus.rollCount === 1 || printerStatus.slots?.length === 1);
+  let showRollSelector = $derived(!singleRoll && printerStatus.slots?.length !== 0);
   let savedLabels = $derived(labels.filter((label) => label.kind === 'label'));
   let templateLabels = $derived(labels.filter((label) => label.kind === 'template'));
   let selectedTemplate = $derived(labels.find((label) => label.id === selectedId && selectedKind === 'template' && label.kind === 'template'));
@@ -356,11 +368,16 @@
     return 'Success';
   }
 
+  let statusRequest = 0;
   async function refreshPrinterStatus() {
+    const request = ++statusRequest;
     try {
       const response = await fetch('/api/printer/status');
-      printerStatus = await response.json();
+      const status: PrinterStatus = await response.json();
+      if (request !== statusRequest) return;
+      printerStatus = status;
     } catch (error) {
+      if (request !== statusRequest) return;
       printerStatus = {
         ok: false,
         status: 'Unavailable',
@@ -369,6 +386,7 @@
         checkedAt: new Date().toISOString()
       };
     }
+    if (singleRoll && printSlot !== 'Left') setPrintSlot('Left');
   }
 
   async function loadSystemFonts() {
@@ -763,6 +781,7 @@
     const submittedDryRun = dryRun;
     const submittedQuantity = printQuantity;
     const submittedSlot = printSlot;
+    const destination = showRollSelector ? ` to ${submittedSlot}` : '';
     busy = true;
     printing = true;
     try {
@@ -777,7 +796,7 @@
       });
       if (!response.ok) throw new Error(await response.text());
       const result = await response.json();
-      toast(submittedDryRun ? `Dry run generated ${result.pdfPath}.` : `${submittedQuantity} ${submittedQuantity === 1 ? 'label' : 'labels'} submitted to ${submittedSlot}.`);
+      toast(submittedDryRun ? `Dry run generated ${result.pdfPath}.` : `${submittedQuantity} ${submittedQuantity === 1 ? 'label' : 'labels'} submitted${destination}.`);
       if (!submittedDryRun) {
         setPrintQuantity(1);
         historyVersion += 1;
@@ -827,7 +846,7 @@
       <strong class="text-[15px] text-[var(--text-strong)]">Livmo</strong>
     </div>
 
-    <PrintHistory refreshKey={historyVersion} onUse={useHistoryLabel} onPrinted={() => { historyVersion += 1; setPrintQuantity(1); }} />
+    <PrintHistory {canPrint} {showRollSelector} refreshKey={historyVersion} onUse={useHistoryLabel} onPrinted={() => { historyVersion += 1; setPrintQuantity(1); }} />
 
     <div class="sidebarHeader mb-3 flex items-center justify-between gap-2.5">
       <h2 class="m-0 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">Saved labels</h2>
@@ -922,6 +941,9 @@
           <span class="font-bold text-[var(--text)]">{printerStatus.jobCount} queued</span>
         {/if}
       </div>
+      {#if printerStatus.model}
+        <p class="mt-1 text-xs text-[var(--text-muted)]">{printerStatus.model}</p>
+      {/if}
     </section>
   </section>
 
@@ -1107,12 +1129,14 @@
     </section>
 
     <div class="buttonRow absolute right-7 bottom-7 flex min-w-0 flex-wrap items-center justify-end gap-3 max-[1020px]:fixed max-[1020px]:right-[18px] max-[1020px]:bottom-[calc(18px_+_env(safe-area-inset-bottom))] max-[1020px]:left-[18px] max-[1020px]:z-[60] max-[1020px]:grid max-[1020px]:w-auto max-[1020px]:grid-cols-[minmax(128px,1fr)_minmax(104px,auto)] max-[1020px]:justify-stretch max-[1020px]:gap-2.5 max-[520px]:right-4 max-[520px]:left-4 max-[520px]:grid-cols-[minmax(0,0.7fr)_minmax(128px,1fr)]">
-      <div class="slotToggle relative grid h-[68px] w-[142px] grid-cols-2 overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--border-strong),transparent_20%)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--panel-bg),white_10%),var(--panel-subtle))] p-1 text-[var(--text-strong)] shadow-[var(--bottom-control-shadow)] max-[1020px]:h-[58px] max-[1020px]:w-full max-[1020px]:min-w-0 max-[520px]:h-[68px]" role="group" aria-label="Print roll">
-        <span class={cn('slotToggleThumb absolute top-1 left-1 h-[calc(100%_-_8px)] w-[calc((100%_-_8px)/2)] rounded-[calc(var(--radius-lg)-4px)] bg-[var(--text-strong)] shadow-[0_10px_22px_rgba(15,23,42,0.16)] transition-transform duration-[180ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]', printSlot === 'Right' && 'translate-x-full')} aria-hidden="true"></span>
-        <button class={cn('relative z-[1] min-w-0 rounded-[calc(var(--radius-lg)-4px)] bg-transparent px-2.5 py-0 text-[13px] font-black uppercase tracking-[0.08em] text-[color-mix(in_srgb,var(--text-muted),transparent_42%)] focus-visible:z-[2] max-[1020px]:min-h-12 max-[520px]:px-1.5 max-[520px]:text-[11px]', printSlot === 'Left' ? 'cursor-default text-[var(--app-bg)] opacity-100' : 'hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[color-mix(in_srgb,var(--text-muted),transparent_18%)]')} type="button" use:tabOrder={120} onclick={() => setPrintSlot('Left')} disabled={busy} aria-pressed={printSlot === 'Left'} title="Use left slot">Left</button>
-        <button class={cn('relative z-[1] min-w-0 rounded-[calc(var(--radius-lg)-4px)] bg-transparent px-2.5 py-0 text-[13px] font-black uppercase tracking-[0.08em] text-[color-mix(in_srgb,var(--text-muted),transparent_42%)] focus-visible:z-[2] max-[1020px]:min-h-12 max-[520px]:px-1.5 max-[520px]:text-[11px]', printSlot === 'Right' ? 'cursor-default text-[var(--app-bg)] opacity-100' : 'hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[color-mix(in_srgb,var(--text-muted),transparent_18%)]')} type="button" use:tabOrder={121} onclick={() => setPrintSlot('Right')} disabled={busy} aria-pressed={printSlot === 'Right'} title="Use right slot">Right</button>
-      </div>
-      <div class="quantityStepper grid h-[68px] grid-cols-[34px_72px] grid-rows-[34px_34px] overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--border-strong),transparent_20%)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--panel-bg),white_10%),var(--panel-subtle))] text-[var(--text-strong)] shadow-[var(--bottom-control-shadow)] max-[1020px]:h-[58px] max-[1020px]:grid-cols-[40px_minmax(62px,1fr)] max-[1020px]:grid-rows-[29px_29px] max-[520px]:h-[68px] max-[520px]:grid-cols-[48px_minmax(0,1fr)_48px] max-[520px]:grid-rows-[68px]" role="group" aria-label={`Print quantity ${printQuantity}`}>
+      {#if showRollSelector}
+        <div class="slotToggle relative grid h-[68px] w-[142px] grid-cols-2 overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--border-strong),transparent_20%)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--panel-bg),white_10%),var(--panel-subtle))] p-1 text-[var(--text-strong)] shadow-[var(--bottom-control-shadow)] max-[1020px]:h-[58px] max-[1020px]:w-full max-[1020px]:min-w-0 max-[520px]:h-[68px]" role="group" aria-label="Print roll">
+          <span class={cn('slotToggleThumb absolute top-1 left-1 h-[calc(100%_-_8px)] w-[calc((100%_-_8px)/2)] rounded-[calc(var(--radius-lg)-4px)] bg-[var(--text-strong)] shadow-[0_10px_22px_rgba(15,23,42,0.16)] transition-transform duration-[180ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]', printSlot === 'Right' && 'translate-x-full')} aria-hidden="true"></span>
+          <button class={cn('relative z-[1] min-w-0 rounded-[calc(var(--radius-lg)-4px)] bg-transparent px-2.5 py-0 text-[13px] font-black uppercase tracking-[0.08em] text-[color-mix(in_srgb,var(--text-muted),transparent_42%)] focus-visible:z-[2] max-[1020px]:min-h-12 max-[520px]:px-1.5 max-[520px]:text-[11px]', printSlot === 'Left' ? 'cursor-default text-[var(--app-bg)] opacity-100' : 'hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[color-mix(in_srgb,var(--text-muted),transparent_18%)]')} type="button" use:tabOrder={120} onclick={() => setPrintSlot('Left')} disabled={busy} aria-pressed={printSlot === 'Left'} title="Use left slot">Left</button>
+          <button class={cn('relative z-[1] min-w-0 rounded-[calc(var(--radius-lg)-4px)] bg-transparent px-2.5 py-0 text-[13px] font-black uppercase tracking-[0.08em] text-[color-mix(in_srgb,var(--text-muted),transparent_42%)] focus-visible:z-[2] max-[1020px]:min-h-12 max-[520px]:px-1.5 max-[520px]:text-[11px]', printSlot === 'Right' ? 'cursor-default text-[var(--app-bg)] opacity-100' : 'hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[color-mix(in_srgb,var(--text-muted),transparent_18%)]')} type="button" use:tabOrder={121} onclick={() => setPrintSlot('Right')} disabled={busy} aria-pressed={printSlot === 'Right'} title="Use right slot">Right</button>
+        </div>
+      {/if}
+      <div class="quantityStepper max-[1020px]:first:col-span-full grid h-[68px] grid-cols-[34px_72px] grid-rows-[34px_34px] overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--border-strong),transparent_20%)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--panel-bg),white_10%),var(--panel-subtle))] text-[var(--text-strong)] shadow-[var(--bottom-control-shadow)] max-[1020px]:h-[58px] max-[1020px]:grid-cols-[40px_minmax(62px,1fr)] max-[1020px]:grid-rows-[29px_29px] max-[520px]:h-[68px] max-[520px]:grid-cols-[48px_minmax(0,1fr)_48px] max-[520px]:grid-rows-[68px]" role="group" aria-label={`Print quantity ${printQuantity}`}>
         <button class="quantityButton grid min-w-0 place-items-center rounded-none bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] p-0 text-inherit [&:hover:not(:disabled)]:bg-[color-mix(in_srgb,var(--text-muted),transparent_78%)] disabled:bg-[color-mix(in_srgb,var(--text-muted),transparent_96%)] disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_62%)] disabled:opacity-100 max-[1020px]:min-h-[29px] max-[520px]:col-start-3 max-[520px]:row-start-1 max-[520px]:min-h-0 max-[520px]:border-l max-[520px]:border-[var(--border)] [&_svg]:size-[18px] [&_svg]:fill-current max-[520px]:[&_svg]:rotate-90" type="button" use:tabOrder={110} onclick={() => setPrintQuantity(printQuantity + 1)} disabled={busy || printQuantity >= 99} aria-label="Increase print quantity" title="Increase quantity">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5H7Z"></path></svg>
         </button>

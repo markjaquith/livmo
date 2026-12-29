@@ -78,6 +78,25 @@ test('reprinting a history item uses its frozen archive and one copy', async ({ 
   expect(payload).toEqual({ quantity: 1, slot: 'Left' });
 });
 
+test('a single roll replaces the archived Right slot while history is open', async ({ page }) => {
+  await page.clock.install();
+  let single = false;
+  await page.route('**/api/printer/status', route => route.fulfill({
+    json: { ok: true, status: 'Idle', jobCount: 0, ...(single && { rollCount: 1, slots: ['Left'], model: 'LabelWriter 450' }) }
+  }));
+  await page.route('**/api/history/205', route => route.fulfill({ json: { entry: { ...entries[0], slot: 'Right' } } }));
+  await page.goto('/new');
+  await page.locator('.recentPrint').first().click();
+  const dialog = page.getByRole('dialog', { name: 'Print history', exact: true });
+  await expect(dialog).toContainText('Right roll');
+  single = true;
+  await page.clock.fastForward(15000);
+  await expect(dialog).not.toContainText(/(Left|Right) roll/);
+  const request = page.waitForRequest('**/api/history/205/print');
+  await dialog.getByRole('button', { name: 'Reprint 1 label' }).click();
+  expect((await request).postDataJSON()).toEqual({ quantity: 1, slot: 'Left' });
+});
+
 test('out-of-order snapshot responses keep the latest selection', async ({ page }) => {
   let release!: () => void;
   const pending = new Promise<void>((resolve) => { release = resolve; });
