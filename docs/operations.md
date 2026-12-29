@@ -102,16 +102,20 @@ Livmo runs a separate embedded Tailscale node (`tsnet`). It needs no host Tailsc
 
 Keep `dataDir/tailscale/` private (service owner, mode `0700`). It contains node credentials. Preserve it across upgrades; back it up only while stopped, encrypted and separately from routine SQLite exports. Never run two copies of a node identity. For a fresh identity, revoke the old machine in Tailscale and enroll anew. To turn off remote access, set `enabled = false` and restart. Revoke retired or compromised nodes in the admin console.
 
-## Homebrew (pending publication)
+## Homebrew
 
-**Pending publication.** These instructions describe the local formula. Use the [source instructions](../README.md#run-from-source) until the tap is published. The macOS formula is HEAD-only: it builds the latest `main` with both helpers. It requires Bun from the `oven-sh/bun` tap, `librsvg` and `libusb`, plus Go and `pkgconf` at build time.
+The macOS formula builds the latest `main` with both helpers. Homebrew installs Bun from core, `librsvg` and `libusb`, plus Go and `pkgconf` at build time.
 
-After publication, run as the Homebrew owner in a shell without the source `livmo` function:
+Run as the Homebrew owner in a shell without the source `livmo` function:
 
 ```sh
-brew tap oven-sh/bun
 brew install --HEAD markjaquith/tap/livmo
-livmo config show
+```
+
+Check paths with `livmo config show` and finish any [migration](#move-from-an-old-checkout) before starting. To start Livmo now and at login:
+
+```sh
+brew services start livmo
 ```
 
 ### Files and settings

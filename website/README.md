@@ -20,7 +20,8 @@ bun run preview
 
 In a browser, drag the printer, type a label on the demo phone and tap Print.
 Check that the printed label stays visible on mobile when the keyboard closes.
-Verify that Copy commands copies the three Homebrew commands.
+Verify that **Copy install command** copies only `brew install --HEAD markjaquith/tap/livmo`.
+Under **Start now and at login**, **Copy** should copy only `brew services start livmo`.
 
 Run `bun tests/bending.mjs` without a server to check tight pulls, off-axis
 grips, local stretch, and resting curl. In the dev Physics panel, **Minimum

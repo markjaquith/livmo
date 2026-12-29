@@ -2,7 +2,21 @@
 
 Design, save and print labels from a browser or CLI. The server runs on a Mac with one USB DYMO LabelWriter 450 Twin Turbo (`0922:0022`) and 30252 Address stock. Other printers and stock sizes are unsupported. Remote browsers can connect through optional owner-only Tailscale HTTPS.
 
-**Upgrading an existing checkout?** [Back up and migrate first](docs/operations.md#move-from-an-old-checkout). The production launcher uses a different database location from development. The [HEAD-only Homebrew formula](docs/operations.md#homebrew-pending-publication) is pending publication.
+**Upgrading an existing checkout?** [Back up and migrate first](docs/operations.md#move-from-an-old-checkout). The production launcher uses a different database location from development.
+
+## Install with Homebrew
+
+```bash
+brew install --HEAD markjaquith/tap/livmo
+```
+
+Start Livmo now and at login:
+
+```bash
+brew services start livmo
+```
+
+Open <http://127.0.0.1:9595/> to make your first label. See the [Homebrew guide](docs/operations.md#homebrew) for config and data paths, service options and upgrades.
 
 ## Run from source
 
@@ -19,10 +33,13 @@ Open <http://127.0.0.1:9595/> to initialize the database. `bun run start` serves
 
 ## CLI and configuration
 
-From a second terminal in the checkout, define this shell function for the examples here and in the [operations guide](docs/operations.md). Use the same environment as the server. Skip the function for a packaged CLI.
+Homebrew installs the `livmo` CLI. If running from source, define this shell function in a second terminal in the checkout for the examples here and in the [operations guide](docs/operations.md). Use the same environment as the server.
 
 ```bash
 livmo() { bun cli/index.ts "$@"; }
+```
+
+```bash
 livmo help
 livmo config path
 livmo config show
@@ -36,7 +53,7 @@ livmo print template "Visitor Badge" --set name=Guest --set date=Today --dry-run
 
 The template example requires a saved template with `{{name}}` and `{{date}}`. Supply a name or numeric ID. **Removing `--dry-run` submits a physical job** (default: one copy on the left). `doctor` checks the build, renderer, data, server, printer and enabled Tailscale node; it exits nonzero on failure. `livmo serve` runs the built server in the foreground.
 
-Source defaults work without a file. `livmo config edit` creates a sample if missing and opens it with `$VISUAL`, `$EDITOR` or the macOS text editor. Restart after edits.
+For Homebrew, see [Files and settings](docs/operations.md#files-and-settings). Source defaults work without a file. `livmo config edit` creates a sample if missing and opens it with `$VISUAL`, `$EDITOR` or the macOS text editor. Restart after edits.
 
 ```toml
 # Optional top-level setting, relative to the config file or absolute:

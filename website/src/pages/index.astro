@@ -5,9 +5,6 @@ import Phone from '../Phone.astro';
 
 const repo = 'https://github.com/markjaquith/livmo';
 const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
-const install = `brew tap oven-sh/bun
-brew install --HEAD markjaquith/tap/livmo
-brew services start livmo`;
 ---
 <!doctype html>
 <html lang="en">
@@ -136,8 +133,12 @@ brew services start livmo`;
           <p><a href={`${repo}/issues/new`}>Reach out</a> if you’d like it to support more printers and you can help test that!</p>
         </div>
         <div class="commands">
-          <pre tabindex="0"><code>{install}</code></pre>
-          <button id="copy" hidden aria-live="polite">Copy commands</button>
+          <pre tabindex="0"><code id="install-command">brew install --HEAD markjaquith/tap/livmo</code></pre>
+          <button id="copy" hidden aria-live="polite" aria-controls="install-command">Copy install command</button>
+          <p><strong>Start now and at login:</strong><br />
+            <code id="start-command">brew services start livmo</code>
+            <button id="copy-start" hidden aria-live="polite" aria-controls="start-command">Copy</button>
+          </p>
           <p>Then open <a href="http://127.0.0.1:9595/">127.0.0.1:9595</a> to make your first label.</p>
         </div>
       </section>
@@ -146,24 +147,41 @@ brew services start livmo`;
       <span>Made by <a href="https://markjaquith.com/">Mark Jaquith</a></span>
       <a href={`${repo}#cli-and-configuration`}>CLI &amp; configuration</a>
     </footer>
+    <style>
+      #start-command { user-select: all; }
+      #copy-start {
+        background: none;
+        border: none;
+        color: inherit;
+        font: inherit;
+        font-weight: 650;
+        text-decoration: underline;
+        text-underline-offset: .18em;
+        cursor: pointer;
+        padding: .35em;
+      }
+      #copy-start:hover { text-decoration-color: var(--red); }
+    </style>
     <script>
       import { mountPrinter } from '../printer';
 
       if (import.meta.env.DEV) void import('../physics-panel');
 
-      const copy = document.querySelector<HTMLButtonElement>('#copy')!;
-      const commands = document.querySelector('.commands pre')!;
-      copy.hidden = !navigator.clipboard;
-      copy.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(commands.textContent!);
-          copy.textContent = 'Copied!';
-        } catch {
-          window.getSelection()?.selectAllChildren(commands);
-          copy.textContent = 'Press ⌘C to copy';
-        }
-        setTimeout(() => copy.textContent = 'Copy commands', 2500);
-      };
+      for (const copy of document.querySelectorAll<HTMLButtonElement>('.commands button')) {
+        const command = document.getElementById(copy.getAttribute('aria-controls')!)!;
+        const label = copy.textContent;
+        copy.hidden = !navigator.clipboard;
+        copy.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(command.textContent!);
+            copy.textContent = 'Copied!';
+          } catch {
+            window.getSelection()?.selectAllChildren(command);
+            copy.textContent = 'Press ⌘C to copy';
+          }
+          setTimeout(() => copy.textContent = label, 2500);
+        };
+      }
 
       const stage = document.querySelector<HTMLElement>('#printer')!;
       const tear = document.querySelector<HTMLButtonElement>('#tear')!;
