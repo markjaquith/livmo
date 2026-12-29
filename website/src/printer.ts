@@ -221,7 +221,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
     if (!e.isPrimary || e.button !== 0 || pointer !== undefined || automatic) return
     const onStage = e.target === canvas
     if (!onStage) {
-      if (e.target instanceof Element && e.target.closest('.torn-label')) return
+      if (e.target instanceof Element && e.target.closest('.torn-label, .handset')) return
       const box = foreground.getBoundingClientRect()
       if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) return
     }
@@ -246,6 +246,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
   // Touch-action is chosen from the original hit element before capture.
   // A control underneath the paper may otherwise start scrolling the page.
   function preventPan(e: TouchEvent) {
+    if (e.target instanceof Element && e.target.closest('.handset')) return
     if (grab && pointer !== undefined && e.cancelable) e.preventDefault()
   }
   window.addEventListener('touchstart', preventPan, { capture: true, passive: false })

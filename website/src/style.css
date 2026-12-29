@@ -1,3 +1,6 @@
+/* Only the tilted frame should block grabs, not its wrapper or shadow. */
+.handset .frame { pointer-events: auto; }
+
 @scope (:root) to (.handset > *) {
 :scope {
   --paper: #faf7ed;
@@ -98,7 +101,7 @@ p { max-width: 43ch; line-height: 1.48; font-size: clamp(17px, 1.38vw, 21px); ma
   z-index: calc(var(--paper-layer) + 1);
 }
 .torn-label.held { cursor: grabbing; z-index: calc(var(--paper-layer) + 2); pointer-events: none; }
-.controls button, .handset, a, #copy { position: relative; z-index: 3; }
+.controls button, a, #copy { position: relative; z-index: 3; }
 #clear-pile {
   position: fixed;
   z-index: 5;
@@ -125,7 +128,12 @@ p { max-width: 43ch; line-height: 1.48; font-size: clamp(17px, 1.38vw, 21px); ma
 .controls button:disabled { cursor: default; opacity: .5; }
 .controls svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 #mute[aria-pressed="false"] .cross, #mute[aria-pressed="true"] .waves { display: none; }
-.handset { min-width: 0; }
+.handset {
+  min-width: 0;
+  position: relative;
+  z-index: calc(var(--paper-layer) + 3);
+  pointer-events: none;
+}
 #instructions {
   margin-top: 1.6rem;
   color: var(--muted);

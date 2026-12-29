@@ -46,7 +46,7 @@ try {
     // Turn the real buttons into solid markers without changing their stacking.
     await page.addStyleTag({ content: `
       astro-dev-toolbar { display: none !important; }
-      #tear, #mute, #clear-pile, #physics-panel, .handset button {
+      #tear, #mute, #clear-pile, #physics-panel, .handset button, .handset input {
         background: magenta !important; color: transparent !important;
         opacity: 1 !important; border: 0 !important;
       }
@@ -75,8 +75,35 @@ try {
     if (mobile) await page.locator('#tear').evaluate((el, point) => {
       Object.assign(el.style, { position: 'fixed', left: `${point.x - 40}px`, top: `${point.y - 22}px`, zIndex: 4 })
     }, control)
-    await visible(control, false, 'uncovered button')
     const grip = at(.644, .31)
+    // Put each phone control directly over the same grabbable bit of stock.
+    const handset = page.locator('.handset')
+    async function align(selector, point) {
+      await handset.evaluate((el, { selector, point }) => {
+        el.style.translate = ''
+        const b = el.querySelector(selector).getBoundingClientRect()
+        el.style.translate = `${point.x - b.x - b.width / 2}px ${point.y - b.y - b.height / 2}px`
+      }, { selector, point })
+    }
+    const tap = p => mobile ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)
+    await align('input', grip)
+    await visible(grip, false, 'input above attached paper')
+    await tap(grip)
+    assert.ok(await handset.locator('input').evaluate(el => el === document.activeElement), 'input focused')
+    await page.keyboard.type('Overlap')
+    await align('button', grip)
+    await visible(grip, false, 'Print above attached paper')
+    // Observe submission without adding a second label to the pull fixture.
+    await page.evaluate(() => window.addEventListener('submit', e => {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      window.submitted = e.target.querySelector('input').value
+    }, { capture: true, once: true }))
+    await tap(grip)
+    assert.equal(await page.evaluate(() => window.submitted), 'Overlap')
+    // The mobile frame normally covers the test button below the stage.
+    await handset.evaluate((el, mobile) => el.style.translate = mobile ? '100% 0' : '', mobile)
+    await visible(control, false, 'uncovered button')
     // The dev panel is above the rest of the site. Put it over the coil
     // and check that the paper can still be picked through this overlap.
     const panel = page.locator('#physics-panel')
@@ -86,12 +113,15 @@ try {
       }, grip)
       await visible(grip, true, 'attached above dev panel')
     }
+    const beforePull = await stage.boundingBox()
+    assert.ok(await page.isEnabled('#tear'), 'ready for pull')
     await down(grip)
     assert.ok(await page.isDisabled('#tear'))
     if (await panel.count()) await panel.evaluate(p => p.removeAttribute('style'))
     for (let i = 1; i <= 5; i++) await move(at(.644 - .084 * i / 5, .31 + .77 * i / 5))
     assert.ok(await page.isDisabled('#tear'), 'pull stays captured')
-    assert.ok(Math.abs((await stage.boundingBox()).y - box.y) < 1, 'pull does not scroll')
+    const afterPull = await stage.boundingBox()
+    assert.ok(Math.abs(afterPull.y - beforePull.y) < 1, `pull moved stage from ${beforePull.y} to ${afterPull.y}`)
     assert.equal(await loose.count(), 0)
     assert.ok(control.y > box.y + box.height)
     await visible(control, true, 'attached beyond stage')
@@ -99,15 +129,21 @@ try {
     await move(at(.45, 1.64))
     await loose.waitFor({ timeout: 3000 })
     await page.waitForTimeout(1550)
-    for (const selector of ['#tear', '[data-livmo-phone] button', '#clear-pile']) {
+    await handset.evaluate(el => el.style.translate = '')
+    for (const selector of ['#tear', '#clear-pile']) {
       const point = await center(selector)
       if (point.y > viewport.height) continue
       await move(point)
       await visible(point, true, `held above ${selector}`)
     }
-    await move({ x: viewport.width / 2, y: viewport.height * .42 })
+    const held = { x: viewport.width / 2, y: viewport.height * .42 }
+    await move(held)
     await page.waitForTimeout(400)
-    // Put the marker above the handset (3), still below all paper layers.
+    await align('button', held)
+    await visible(held, false, 'Print above held paper')
+    // Keep the landing zone clear until we know where the strip settled.
+    await handset.evaluate(el => el.style.translate = '100vw 0')
+    // Cover the page below the paper and handset.
     await page.locator('#mute').evaluate(el => Object.assign(el.style, {
       position: 'fixed', zIndex: '4', inset: '0', width: '100vw', height: '100vh',
     }))
@@ -127,6 +163,15 @@ try {
     await page.waitForTimeout(3200)
     const pick = await exposed()
     assert.ok(pick && pick.y > viewport.height * .65, 'settled strip above the page')
+    await align('button', pick)
+    assert.ok(await page.evaluate(p => document.elementFromPoint(p.x, p.y)?.matches('.handset button'), pick),
+      'Print above settled paper')
+    // The top-left corner of the wrapper lies outside the tilted frame.
+    await handset.evaluate((el, p) => {
+      el.style.translate = ''
+      const b = el.getBoundingClientRect()
+      el.style.translate = `${p.x - b.x - 2}px ${p.y - b.y - 2}px`
+    }, pick)
     const bounds = await loose.boundingBox()
     const corner = { x: bounds.x + 1, y: bounds.y + 1 }
     assert.equal(await page.evaluate(p => document.elementFromPoint(p.x, p.y)?.id, corner), 'mute')
