@@ -34,7 +34,14 @@ const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
         <div class="demo" role="group" aria-label="Virtual DYMO LabelWriter 450 Twin Turbo" aria-describedby="instructions">
           <div class="devices">
             <div class="machine">
-              <div class="printer-stage"><div id="printer"></div></div>
+              <div class="printer-stage">
+                <select id="printer-model" aria-label="LabelWriter model" aria-controls="printer">
+                  <option value="twin" selected>450 Twin Turbo</option>
+                  <option value="450">450</option>
+                  <option value="turbo">450 Turbo</option>
+                </select>
+                <div id="printer"></div>
+              </div>
               <div class="controls">
                 <button id="tear" type="button">
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h14v4M3 13v4h14v-4"/><path d="M1 10h18" stroke-dasharray="3 2"/></svg>
@@ -220,6 +227,13 @@ brew services start livmo</code></pre>
       };
 
       const stage = document.querySelector<HTMLElement>('#printer')!;
+      const model = document.querySelector<HTMLSelectElement>('#printer-model')!;
+      const demo = document.querySelector('.demo')!;
+      const updateModelLabel = () => {
+        demo.setAttribute('aria-label', `Virtual DYMO LabelWriter ${model.selectedOptions[0].label}`);
+      };
+      updateModelLabel();
+      model.addEventListener('change', updateModelLabel);
       const tear = document.querySelector<HTMLButtonElement>('#tear')!;
       const mute = document.querySelector<HTMLButtonElement>('#mute')!;
       const printer = mountPrinter(stage, tear, document.querySelector<HTMLButtonElement>('#clear-pile')!);
@@ -236,11 +250,15 @@ brew services start livmo</code></pre>
       });
       let count = 0;
       const print = document.querySelector<HTMLButtonElement>('[data-livmo-phone] button')!;
-      stage.addEventListener('livmo:printed', () => { print.disabled = false; });
+      stage.addEventListener('livmo:printed', () => {
+        print.disabled = false;
+        model.disabled = false;
+      });
       window.addEventListener('livmo:print', (event) => {
         const { text } = (event as CustomEvent<{text: string}>).detail;
         if (!printer.print(text)) return;
         print.disabled = true;
+        model.disabled = true;
         status.textContent = `Virtual label ${++count} sent to printer: ${text}`;
       });
       window.addEventListener('pagehide', event => {
