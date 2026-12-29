@@ -63,6 +63,29 @@
     }
   });
 
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  for (const phone of document.querySelectorAll<HTMLElement>('.phone')) {
+    const frame = phone.querySelector<HTMLElement>('.frame')!;
+    function tilt(event: PointerEvent) {
+      if (event.pointerType !== 'mouse' || reducedMotion.matches) return;
+      // Measure the stationary wrapper so the rotation never feeds back into the angles.
+      const { left, top, width, height } = phone.getBoundingClientRect();
+      const angle = (fraction: number) => Math.max(-4, Math.min(4, (fraction - .5) * 8));
+      frame.style.setProperty('--tilt-y', `${angle((event.clientX - left) / width)}deg`);
+      frame.style.setProperty('--tilt-x', `${-angle((event.clientY - top) / height)}deg`);
+    }
+    function reset() {
+      frame.style.removeProperty('--tilt-y');
+      frame.style.removeProperty('--tilt-x');
+    }
+    phone.addEventListener('pointerenter', tilt);
+    phone.addEventListener('pointermove', tilt);
+    phone.addEventListener('pointerleave', reset);
+    phone.addEventListener('pointercancel', reset);
+    window.addEventListener('blur', reset);
+    reducedMotion.addEventListener('change', reset);
+  }
+
   for (const form of document.querySelectorAll<HTMLFormElement>('[data-livmo-phone]')) {
     const input = form.querySelector('input')!;
     const print = form.querySelector('button')!;
@@ -105,7 +128,8 @@
   .frame {
     position: absolute;
     inset: 0;
-    transform: perspective(440cqw) rotateY(-12deg) rotateX(4deg) rotateZ(3deg);
+    transform: perspective(440cqw) rotateY(calc(-12deg + var(--tilt-y, 0deg)))
+      rotateX(calc(4deg + var(--tilt-x, 0deg))) rotateZ(3deg);
     border-radius: 15cqw;
     background: linear-gradient(165deg, #393938, #f9f8f4 5%, #696965 12%, #c3bfb6 42%, #555450 79%, #f4efe5 96%, #484743);
     box-shadow:
@@ -115,6 +139,9 @@
       -1.6cqw 1cqw .3cqw #949089,
       -2cqw 1.2cqw .2cqw #343332,
       -4cqw 6cqw 9cqw #39250e38;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .frame { transition: transform 220ms ease-out; }
   }
   .volume, .power {
     position: absolute;
