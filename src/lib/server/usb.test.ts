@@ -24,7 +24,7 @@ test('offline 30252 streams select rolls only on Twin Turbo, repeat pages and ej
   for (const pid of ['32','33']) {
    expect(encode('Left',pid).equals(single)).toBe(true);
    const rejected = spawnSync(usbHelper,['encode','Right',result.pdfPath,pid]);
-   expect(rejected.status).toBe(1);
+   expect(rejected.status).toBe(3);
    expect(rejected.stdout.length).toBe(0);
    expect(rejected.stderr.toString()).toContain('Right roll');
   }
@@ -64,7 +64,7 @@ test('fake USB identifies one supported device and rejects ambiguous or invalid 
   for (const pid of ['32','33','34']) {
    expect(run(pid,'status-json').stdout).toBe(`{"productId":${pid},"status":3}\n`);
    expect(run(pid,'status').stdout).toBe('3\n');
-   if (pid !== '34') expect(run(pid,'print','Right',pdfPath).stderr).toContain('Right roll');
+   if (pid !== '34') expect(run(pid,'print','Right',pdfPath).status).toBe(3);
   }
   expect(run('','status-json').status).toBe(2);
   for (const pids of ['32 33','33 34','34 34']) {

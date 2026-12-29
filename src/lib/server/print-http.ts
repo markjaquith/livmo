@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { normalizeFont, normalizeRichLines, plainTextFromLines, printQuantity } from '$lib/label';
 import type { PrintSource } from '$lib/print-history';
-import { printLabel, printSlot } from './printer';
+import { printLabel, printRequestError, printSlot } from './printer';
 
 function validSource(source: unknown): source is PrintSource {
  if (!source || typeof source !== 'object') return false;
@@ -20,6 +20,7 @@ export async function handlePrint(request: Request, url: URL, print: typeof prin
  const quantity = printQuantity(body.quantity);
  const slot = printSlot(body.slot ?? url.searchParams.get('slot'));
  if (!text) return json({error:'Text is required.'},{status:400});
- const result = await print({text,fontFamily,lines,content:body.content,fitMode:body.fitMode}, Boolean(dryRun), quantity, slot, {name:typeof body.name === 'string' ? body.name : undefined,source:body.source});
+ const result = await print({text,fontFamily,lines,content:body.content,fitMode:body.fitMode}, Boolean(dryRun), quantity, slot, {name:typeof body.name === 'string' ? body.name : undefined,source:body.source}).catch(printRequestError);
+ if ('error' in result) return json(result, {status:400});
  return json({ok:true,quantity,slot,...result});
 }

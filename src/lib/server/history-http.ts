@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { printQuantity } from '$lib/label';
-import { printSlot, reprintHistory } from './printer';
+import { printRequestError, printSlot, reprintHistory } from './printer';
 import { productionPrintHistory, type PrintHistoryRepository } from './print-history';
 
 function historyId(value: string) {
@@ -43,7 +43,8 @@ export function createHistoryHandlers(repository: () => Promise<PrintHistoryRepo
    if (!body || typeof body !== 'object' || Array.isArray(body)) return json({error:'Invalid print request.'},{status:400});
    const quantity = printQuantity(body.quantity);
    const slot = printSlot(body.slot);
-   const result = await reprint(id,quantity,slot,Boolean(body.dryRun));
+   const result = await reprint(id,quantity,slot,Boolean(body.dryRun)).catch(printRequestError);
+   if (result && 'error' in result) return json(result, {status:400, headers:privateHeaders});
    return result ? json({ok:true,quantity,slot,...result}) : missing();
   }
  };

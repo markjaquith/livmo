@@ -10,7 +10,7 @@ import {
   type TemplateValues,
   type TipTapDoc
 } from '$lib/label';
-import { printLabel, printSlot, type PrintSlot } from './printer';
+import { printLabel, printRequestError, printSlot, type PrintSlot } from './printer';
 import { labels, type LabelRow } from './schema';
 
 function parseContent(contentJson: string | null, fallbackText: string, fallbackFont: string): TipTapDoc {
@@ -75,7 +75,8 @@ export async function printTemplate(template: LabelRow, values: TemplateValues, 
   const result = await print({ text, content: renderedContent, lines, fontFamily: normalizeFont(template.fontFamily) }, dryRun, quantity, slot, {
     name: template.name,
     source: { kind: 'template', id: template.id, name: template.name, content, values: structuredClone(values), updatedAt: template.updatedAt }
-  });
+  }).catch(printRequestError);
+  if ('error' in result) return result;
 
   return { ok: true, template: { id: template.id, name: template.name }, variables, quantity, slot, ...result } as const;
 }

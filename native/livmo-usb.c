@@ -22,6 +22,7 @@ static void check(int rc, const char *operation) {
 }
 
 enum { LW450 = 0x0020, TURBO = 0x0021, TWIN = 0x0022 };
+enum { UNSUPPORTED_ROLL = 3 };
 
 static uint16_t open_printer(void) {
     check(libusb_init_context(NULL, NULL, 0), "Initialize USB");
@@ -183,7 +184,7 @@ int main(int argc, char **argv) {
     memset(reset, 27, sizeof reset);
     if (!offline) product = open_printer();
     if (product != TWIN && !strcmp(argv[2], "Right"))
-        errx(1, "Right roll requires a 450 Twin Turbo");
+        errx(UNSUPPORTED_ROLL, "Right roll requires a 450 Twin Turbo");
     emit(offline, reset, sizeof reset);
     // Only the Twin Turbo understands the final three bytes (ESC q n).
     emit(offline, setup, product == TWIN ? sizeof setup : sizeof setup - 3);
