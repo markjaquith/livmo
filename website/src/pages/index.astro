@@ -12,7 +12,7 @@ const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Livmo — Print labels on your Mac without DYMO software</title>
-    <meta name="description" content="Design, save and print labels from a browser or terminal. Livmo connects your Mac directly to a DYMO LabelWriter 450 Twin Turbo over USB." />
+    <meta name="description" content="Design, save and print labels from a browser or terminal. Livmo connects your Mac directly to a DYMO LabelWriter 450, 450 Turbo or 450 Twin Turbo over USB." />
     <link rel="canonical" href={Astro.site} />
     <link rel="icon" href="/roll.svg" />
   </head>
@@ -28,10 +28,10 @@ const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
       <section class="hero">
         <div class="intro">
           <h1>Easy label printing.<br /><span>From your phone.</span></h1>
-          <p>Use your LabelWriter 450 Twin Turbo <a href="#phone">from your phone</a> (or anywhere), without any Dymo bloatware.</p>
+          <p>Use your LabelWriter 450, 450 Turbo or 450 Twin Turbo <a href="#phone">from your phone</a> without DYMO software.</p>
           <a class="action" href="#install">Install on macOS <span aria-hidden="true">↓</span></a>
         </div>
-        <div class="demo" role="group" aria-label="Virtual label printer" aria-describedby="instructions">
+        <div class="demo" role="group" aria-label="Virtual DYMO LabelWriter 450 Twin Turbo" aria-describedby="instructions">
           <div class="devices">
             <div class="machine">
               <div class="printer-stage"><div id="printer"></div></div>
@@ -161,8 +161,8 @@ const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
       <section id="install">
         <div>
           <h2>Install on macOS.</h2>
-          <p>Livmo currently supports one printer and label size: the <strong>DYMO LabelWriter 450 Twin Turbo</strong> with <strong>30252 Address</strong> labels.</p>
-          <p><a class="reach-out" href={`${repo}/issues/new`}>Reach out</a> if you’d like it to support more printers and you can help test that!</p>
+          <p>Livmo automatically detects one printer at a time over USB. Use <strong>30252 Address</strong> labels only.</p>
+          <p>Only the Twin Turbo has been tested on hardware. Own a 450 or 450 Turbo? <a class="reach-out" href={`${repo}/issues/new`}>Report your test results on GitHub.</a></p>
         </div>
         <div class="commands">
           <div class="install-box">

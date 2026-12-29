@@ -1,6 +1,6 @@
 # Livmo Labels
 
-Design, save and print labels from a browser or CLI. The server runs on a Mac with one USB DYMO LabelWriter 450 Twin Turbo (`0922:0022`) and 30252 Address stock. Other printers and stock sizes are unsupported. Remote browsers can connect through optional owner-only Tailscale HTTPS.
+Design, save and print labels from a browser or CLI. Livmo runs on a Mac and automatically detects one USB DYMO LabelWriter 450, 450 Turbo or 450 Twin Turbo at a time. It supports **30252 Address** labels only. Remote browsers can connect through optional owner-only Tailscale HTTPS.
 
 **Upgrading an existing checkout?** [Back up and migrate first](docs/operations.md#move-from-an-old-checkout). The production launcher uses a different database location from development.
 
@@ -44,7 +44,7 @@ livmo status --json
 livmo printers
 livmo doctor
 livmo open
-livmo print "Sample" --roll right --quantity 2 --dry-run
+livmo print "Sample" --roll left --quantity 2 --dry-run
 livmo print template "Visitor Badge" --set name=Guest --set date=Today --dry-run
 ```
 
@@ -88,13 +88,25 @@ The build script supplies one `BUILD_ID` to both the server and client builds so
 
 ## Printing
 
-Connect one LabelWriter 450 Twin Turbo (USB `0922:0022`) with `30252 Address` stock. Livmo talks directly to the printer. It needs no macOS print queue, DYMO software, or Rosetta. Avoid printing from other apps at the same time. If the interface is busy, finish any other jobs and close other printer utilities.
+Connect one of these DYMO printers over USB and load **30252 Address** labels:
+
+| Model | USB ID |
+| --- | --- |
+| LabelWriter 450 | `0922:0020` |
+| LabelWriter 450 Turbo | `0922:0021` |
+| LabelWriter 450 Twin Turbo | `0922:0022` |
+
+Only the 450 Twin Turbo has been verified on physical hardware. If you own a 450 or 450 Turbo, please [open a GitHub issue](https://github.com/markjaquith/livmo/issues/new) with your model and whether Livmo detected it and printed a label successfully.
+
+`Left` is the default on all models. On the single-roll 450 and 450 Turbo, `Left` refers to the only roll for compatibility, and Livmo rejects `Right`. On the Twin Turbo, choose `Left` or `Right`.
+
+Livmo talks directly to the printer. It needs no macOS print queue, DYMO software, or Rosetta. Avoid printing from other apps at the same time. If the interface is busy, finish any other jobs and close other printer utilities.
 
 Labels are rendered to SVG and converted to PDF with `rsvg-convert`. Core Graphics rasterizes the frozen pages at 300 dpi, preserving the 30252 printable area. The native helper sends monochrome rows directly over libusb. Custom fonts must be installed and visible to `rsvg-convert` on the Mac running the app.
 
 Auto fit and Shrink to fit measure the installed fonts with that same renderer before sizing the final label. This avoids approximate character-width estimates that can clip wide/bold text such as Avenir Next `CR1220` at the DYMO's nonprintable edge. The existing 0.2-inch layout insets and safety allowance remain; None preserves explicit font sizes. Archived reprints bypass fitting and retain their original frozen PDF.
 
-Print quantities (1–99) use one PDF page per label. Each job selects `Left` (default) or `Right`, checks the selected roll before each page, and ejects at the end. Status reflects the currently selected roll. Jobs are serialized in the server process; there is no persistent spooler. After an interrupted transfer, inspect the output before retrying because some pages may already have printed.
+Print quantities (1–99) use one PDF page per label. Each job checks the selected roll before each page and ejects at the end. Status reflects the currently selected roll. Jobs are serialized in the server process; there is no persistent spooler. After an interrupted transfer, inspect the output before retrying because some pages may already have printed.
 
 After `make -C native`, query hardware status (normally `3` when ready) or encode a PDF offline:
 
