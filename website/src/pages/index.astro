@@ -4,6 +4,7 @@ import '../style.css';
 import Phone from '../Phone.astro';
 
 const repo = 'https://github.com/markjaquith/livmo';
+const models = [['450', '450'], ['turbo', '450 Turbo'], ['twin', '450 Twin Turbo']] as const;
 const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
 const shareTitle = 'Livmo — Easy label printing from your phone';
 const shareDescription = 'Design and print labels from your phone or Mac with a DYMO LabelWriter 450, 450 Turbo or 450 Twin Turbo. No DYMO software required.';
@@ -54,10 +55,15 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
             <div class="machine">
               <div class="printer-stage">
                 <select id="printer-model" aria-label="LabelWriter model" aria-controls="printer">
-                  <option value="twin" selected>450 Twin Turbo</option>
-                  <option value="450">450</option>
-                  <option value="turbo">450 Turbo</option>
+                  {models.map(([value, label]) => <option value={value} selected={value === 'twin'}>{label}</option>)}
                 </select>
+                <div class="model-tabs" role="tablist" aria-label="LabelWriter model">
+                  {models.map(([value, label]) => (
+                    <button type="button" role="tab" id={`tab-${value}`} value={value}
+                      aria-selected={value === 'twin'} tabindex={value === 'twin' ? 0 : -1}
+                      aria-controls="printer">{label}</button>
+                  ))}
+                </div>
                 <div id="printer"></div>
               </div>
               <div class="controls">
@@ -246,6 +252,41 @@ brew services start livmo</code></pre>
 
       const stage = document.querySelector<HTMLElement>('#printer')!;
       const model = document.querySelector<HTMLSelectElement>('#printer-model')!;
+      const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.model-tabs button'));
+      const desktop = matchMedia('(min-width: 981px)');
+      function syncTabs() {
+        for (const tab of tabs) {
+          const selected = tab.value === model.value;
+          tab.setAttribute('aria-selected', String(selected));
+          tab.tabIndex = selected ? 0 : -1;
+        }
+        if (desktop.matches) {
+          stage.setAttribute('role', 'tabpanel');
+          stage.setAttribute('aria-labelledby', `tab-${model.value}`);
+        } else {
+          stage.removeAttribute('role');
+          stage.removeAttribute('aria-labelledby');
+        }
+      }
+      syncTabs();
+      desktop.addEventListener('change', syncTabs);
+      model.addEventListener('change', syncTabs);
+      tabs.forEach((tab, i) => {
+        tab.onclick = () => {
+          if (model.value === tab.value) return;
+          model.value = tab.value;
+          model.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        tab.onkeydown = event => {
+          const next = event.key === 'ArrowRight' ? i + 1 : event.key === 'ArrowLeft' ? i - 1
+            : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
+          if (next === null) return;
+          event.preventDefault();
+          const target = tabs[(next + tabs.length) % tabs.length]!;
+          target.focus();
+          target.click();
+        };
+      });
       const tear = document.querySelector<HTMLButtonElement>('#tear')!;
       const mute = document.querySelector<HTMLButtonElement>('#mute')!;
       const printer = mountPrinter(stage, tear, document.querySelector<HTMLButtonElement>('#clear-pile')!);
@@ -264,12 +305,14 @@ brew services start livmo</code></pre>
       stage.addEventListener('livmo:printed', () => {
         print.disabled = false;
         model.disabled = false;
+        tabs.forEach(tab => tab.disabled = false);
       });
       window.addEventListener('livmo:print', (event) => {
         const { text } = (event as CustomEvent<{text: string}>).detail;
         if (!printer.print(text)) return;
         print.disabled = true;
         model.disabled = true;
+        tabs.forEach(tab => tab.disabled = true);
         status.textContent = `Virtual label ${++count} sent to printer: ${text}`;
       });
       window.addEventListener('pagehide', event => {

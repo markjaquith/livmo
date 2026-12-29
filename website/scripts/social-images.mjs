@@ -11,7 +11,7 @@ try {
   await page.locator('#printer canvas[tabindex]').waitFor()
   await page.addStyleTag({ content: `
     html body { margin: 0; width: 100%; }
-    nav, .intro p, .action, .controls, #printer-model, #instructions,
+    nav, .intro p, .action, .controls, #printer-model, .model-tabs, #instructions,
     section:not(.hero), footer, astro-dev-toolbar, #physics-panel { display: none !important; }
     body header { position: absolute; top: 100px; left: 58px; padding: 0; }
     header .brand { font-size: 60px; }

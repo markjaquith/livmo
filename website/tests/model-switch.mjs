@@ -28,7 +28,11 @@ try {
     await page.click('#mute')
     const canvas = await stage.elementHandle()
     async function choose(value, name, label) {
-      await select.selectOption(value)
+      if (mobile) await select.selectOption(value)
+      else {
+        await page.click(`#tab-${value}`)
+        assert.equal(await page.locator('[role=tab][aria-selected=true]').getAttribute('value'), value)
+      }
       assert.equal(await canvas.getAttribute('aria-label'), `DYMO LabelWriter ${name}${label ? ` showing “${label}”` : ', empty'}`)
       assert.equal(await page.getAttribute('#mute', 'aria-pressed'), 'true')
       await stage.evaluate(c => c.scrollIntoView({ block: 'center' }))

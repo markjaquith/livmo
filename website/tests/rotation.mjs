@@ -45,7 +45,7 @@ try {
     }, key)
     await check(key, limit)
     for (const model of ['450', 'turbo', 'twin']) {
-      await page.selectOption('#printer-model', model)
+      await page.click(`#tab-${model}`)
       await check(`switch at stop: ${model}`, limit)
     }
     await stage.press(sign > 0 ? 'ArrowRight' : 'ArrowLeft')
