@@ -103,6 +103,7 @@
   let printerStatus = $state.raw<PrinterStatus>({
     ok: false,
     status: 'Checking',
+    slots: [],
     message: 'Checking printer...',
     jobCount: 0,
     checkedAt: ''
@@ -381,6 +382,7 @@
       printerStatus = {
         ok: false,
         status: 'Unavailable',
+        slots: [],
         message: error instanceof Error ? error.message : 'Could not check printer.',
         jobCount: 0,
         checkedAt: new Date().toISOString()
