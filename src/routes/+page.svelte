@@ -823,9 +823,7 @@
     aria-label="Saved labels"
   >
     <div class="appMark mb-[22px] flex items-center gap-[9px]">
-      <span class="brandIcon grid size-[26px] place-items-center rounded-[5px] border border-[#0f172a] bg-[#101828] text-white" aria-hidden="true">
-        <svg class="size-[17px] fill-none stroke-current stroke-[2.1] [stroke-linecap:round] [stroke-linejoin:round]" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"></rect><path d="M8.5 6.5v11h7"></path><path d="M14.5 6.5h2.5v2.5"></path></svg>
-      </span>
+      <img class="brandIcon" src="/favicon.svg" width="26" height="26" alt="" />
       <strong class="text-[15px] text-[var(--text-strong)]">Livmo</strong>
     </div>
 

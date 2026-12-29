@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "icons": "bun scripts/icons.ts",
     "dev": "make -C native && bun --bun vite --host 127.0.0.1 --port 9595 --strictPort",
     "build": "make -C native && BUILD_ID=${BUILD_ID:-$(date +%s)} bun --bun vite build && cp native/livmo-usb build/ && mv build/index.js build/adapter.js && cp cli/legacy.js build/index.js",
     "build:package": "bun run build && make -C tailnet build",

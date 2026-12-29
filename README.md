@@ -75,6 +75,8 @@ hostname = "livmo"
 
 ## Development
 
+The sidebar, favicon and home screen icons come from `website/public/roll.svg`. After editing it, run `bun run icons` and commit the generated files in `static/`. Use `bun run icons --check` to compare them without writing.
+
 `bun run dev` compiles the USB helper and starts Vite at <http://127.0.0.1:9595/> with a strict port. Stop any existing service first. Vite uses `LABEL_DB_PATH` or `./data/labels.sqlite` and can print real jobs. For disposable offline development use `LABEL_DB_PATH=:memory: LIVMO_USB_OFFLINE=1 bun run dev`.
 
 TypeScript is kept on 6.0.x because the current Svelte checker requires a second compiler and opt-in flags to use TypeScript 7.
