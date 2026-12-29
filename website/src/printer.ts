@@ -13,7 +13,6 @@ const models = {
 }
 type Model = keyof typeof models
 
-const greeting = 'Hello, world!'
 type Ink = CanvasRenderingContext2D
 
 function artwork(width: number, height: number, draw: (c: Ink) => void) {
@@ -362,7 +361,8 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     if (!frame && !grab) stop()
   }
   if (import.meta.env.DEV) window.addEventListener('livmo:physics-change', tune)
-  insert(greeting)
+  tear.disabled = true
+  describeStock()
   draw()
   return {
     refreshCursor,
@@ -379,7 +379,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       describeStock()
       draw()
     },
-    print(text: string, roll: Roll = 'right') {
+    print(text: string, roll: Roll = 'right', silent = false) {
       if (frame) return false
       frame = requestAnimationFrame(advance)
       refreshCursor()
@@ -393,7 +393,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       epoch = performance.now() / 1000
       tear.disabled = true
       pending = text
-      sound.print(epoch)
+      if (!silent) sound.print(epoch)
       return true
     },
     toggle: sound.toggle,

@@ -17,6 +17,7 @@ try {
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(process.argv[2])
+    await page.waitForSelector('#tear:enabled')
     await page.addStyleTag({ content: 'astro-dev-toolbar {display:none!important}' })
     const stage = page.locator('#printer canvas')
     const label = page.locator('.torn-label')

@@ -14,7 +14,7 @@ try {
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(process.argv[2] ?? 'http://localhost:4321')
     // Exercise overlap with the controls from the Twin's right outlet.
-    await page.locator('#printer canvas').waitFor()
+    await page.waitForSelector('#tear:enabled')
     await page.selectOption('#printer-model', 'twin', { force: true })
     const stage = page.locator('#printer canvas[tabindex]')
     const loose = page.locator('.torn-label')

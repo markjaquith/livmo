@@ -20,6 +20,7 @@ try {
       }
     })
     await page.goto(process.argv[2])
+    await page.waitForSelector('#tear:enabled')
     const stage = page.locator('#printer canvas')
     await stage.waitFor()
     await page.evaluate(() => document.fonts.ready)

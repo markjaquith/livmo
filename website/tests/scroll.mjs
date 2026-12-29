@@ -11,6 +11,7 @@ try {
       isMobile: mobile, hasTouch: mobile,
     })
     await page.goto(process.argv[2])
+    await page.waitForSelector('#tear:enabled')
     await page.waitForSelector('.attached-label')
     await page.evaluate(() => document.fonts.ready)
     const error = await page.evaluate(() => {

@@ -20,6 +20,7 @@ try {
       }
     })
     await page.goto(process.argv[2] ?? 'http://127.0.0.1:4321')
+    await page.waitForSelector('#tear:enabled')
     const canvas = page.locator('#printer canvas')
     await canvas.waitFor()
     const choose = value => mobile ? page.selectOption('#printer-model', value) : page.click(`#tab-${value}`)

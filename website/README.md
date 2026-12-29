@@ -61,6 +61,7 @@ paths, the viewport pile, and the touch/software fallback in headless Chromium:
 ```sh
 bun x playwright-core install chromium --only-shell
 bun tests/paper.mjs http://localhost:4321
+bun tests/intro.mjs http://localhost:4321
 bun tests/rotation.mjs http://localhost:4321
 bun tests/model-switch.mjs http://localhost:4321
 bun tests/twin-rolls.mjs http://localhost:4321

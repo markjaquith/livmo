@@ -22,6 +22,7 @@ try {
     }
   })
   await page.goto(process.argv[2])
+  await page.waitForSelector('#tear:enabled')
   const stage = page.locator('#printer canvas[tabindex]')
   await stage.waitFor()
   await stage.scrollIntoViewIfNeeded()

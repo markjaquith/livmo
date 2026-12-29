@@ -19,7 +19,7 @@
           <img src="/phone/editor.webp" width="1080" height="1950" alt="" draggable="false"/>
           <input
             type="text" aria-label="Label text, up to 22 characters" maxlength="22"
-            value="Hello, world!" placeholder="Your label" autocomplete="off"
+            placeholder="Your label" autocomplete="off"
             enterkeyhint="go" required pattern=".*\S.*" title="Enter some label text"
           />
           <fieldset class="rolls" aria-label="Print roll" hidden>
@@ -27,6 +27,14 @@
             <label><input type="radio" name="roll" value="right" checked />Right</label>
           </fieldset>
           <button type="submit">Print</button>
+          <svg class="demo-pointer" viewBox="0 0 24 28" aria-hidden="true">
+            <path class="arrow" d="M2 2 21 16 12.8 17 17 25 12 27 8 18 2 23Z" fill="#111827"
+              stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+            <g class="hand" opacity="0" fill="white" stroke="#111827" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round">
+              <path d="M0 14V4a2 2 0 0 1 4 0v6a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v5c0 4-2 5-2 9H2c0-3-2-4-4-7l-4-6c-1.2-2 1-3.6 3-2Z"/>
+              <path d="M4 10v4m4-3v3m4-2v3"/>
+            </g>
+          </svg>
         </form>
       </div>
     </div>
@@ -104,13 +112,75 @@
     fit();
     input.addEventListener('input', fit);
     input.addEventListener('focus', () => input.select());
+    let intro = false;
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (print.disabled) return;
       const text = input.value;
       if (navigator.maxTouchPoints) input.blur();
-      window.dispatchEvent(new CustomEvent('livmo:print', { detail: { text } }));
+      window.dispatchEvent(new CustomEvent('livmo:print', { detail: { text, intro } }));
     });
+
+    // Use the demo's normal submit path, without moving focus or opening
+    // the mobile keyboard. Hand control to the visitor on first interaction.
+    const demo = form.closest('.demo')!;
+    const cursor = form.querySelector<SVGElement>('.demo-pointer')!;
+    const greeting = 'Hello, world!';
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: number;
+    function cancel() {
+      controller.abort();
+      clearTimeout(timer);
+      cursor.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
+    }
+    for (const type of ['pointerdown', 'focusin', 'keydown', 'input', 'change']) {
+      demo.addEventListener(type, cancel, { signal, capture: true });
+    }
+    window.addEventListener('livmo:print', cancel, { signal });
+    window.addEventListener('pagehide', cancel, { signal });
+    function press() {
+      controller.abort();
+      intro = true;
+      print.click();
+      intro = false;
+    }
+    function typeNext() {
+      input.value = reducedMotion.matches ? greeting : greeting.slice(0, input.value.length + 1);
+      fit();
+      if (input.value !== greeting) {
+        timer = window.setTimeout(typeNext, input.value.endsWith(',') ? 155 : 65);
+      } else if (reducedMotion.matches) {
+        press();
+      } else {
+        // Keep the arrow tip and fingertip at (2, 2). Switch shapes at
+        // the button's top edge, independent of the handset's CSS size.
+        const edge = (print.offsetTop - parseFloat(getComputedStyle(cursor).top) - cursor.clientWidth / 12) / cursor.clientHeight;
+        const pointer = cursor.animate([
+          { opacity: 0, transform: 'translate(150%, -185%)' },
+          { opacity: 1, offset: .2 },
+          { opacity: 1, transform: `translate(48%, ${edge * 100}%)`, offset: .32 },
+          { opacity: 1, transform: 'none', offset: .5 },
+          { opacity: 1, transform: 'scale(.78)', offset: .6 },
+          { opacity: 1, transform: 'none', offset: .75 },
+          { opacity: 0, transform: 'translate(20%, 12%)' },
+        ], { duration: 800, easing: 'linear' });
+        for (const [shape, opacity] of [['.arrow', 1], ['.hand', 0]] as const) {
+          cursor.querySelector(shape)!.animate([
+            { opacity, easing: 'steps(1, end)' },
+            { opacity: 1 - opacity, offset: .32 },
+            { opacity: 1 - opacity },
+          ], 800);
+        }
+        timer = window.setTimeout(() => {
+          if (pointer.playState === 'idle') return;
+          print.animate([{ backgroundColor: '#46100080' }, { backgroundColor: '#ffffff99' }], 190);
+          press();
+        }, 480);
+      }
+    }
+    if (document.readyState === 'complete') timer = window.setTimeout(typeNext, 1000);
+    else window.addEventListener('load', () => { timer = window.setTimeout(typeNext, 1000); }, { once: true, signal });
   }
 </script>
 
@@ -213,6 +283,17 @@
     height: calc(650 / 720 * 100%);
   }
   img { display: block; width: 100%; height: 100%; pointer-events: none; }
+  .demo-pointer {
+    position: absolute;
+    left: 60%;
+    top: 90%;
+    width: 13cqw;
+    overflow: visible;
+    opacity: 0;
+    pointer-events: none;
+    transform-origin: 8% 7%;
+    filter: drop-shadow(0 .6cqw .8cqw #0006);
+  }
   /* Coordinates in the 360 × 650 mobile app capture, stored at 3×. */
   .rolls {
     position: absolute;

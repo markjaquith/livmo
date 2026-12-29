@@ -8,7 +8,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } })
   await page.clock.setFixedTime(new Date(2026, 0, 1, 9, 41))
   await page.goto('http://127.0.0.1:4321/')
-  await page.locator('#printer canvas[tabindex]').waitFor()
+  await page.locator('#tear:enabled').waitFor()
   await page.click('#tab-twin')
   await page.addStyleTag({ content: `
     html body { margin: 0; width: 100%; }

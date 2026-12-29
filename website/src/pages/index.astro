@@ -67,7 +67,7 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
                 <div id="printer"></div>
               </div>
               <div class="controls">
-                <button id="tear" type="button">
+                <button id="tear" type="button" disabled>
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h14v4M3 13v4h14v-4"/><path d="M1 10h18" stroke-dasharray="3 2"/></svg>
                   Tear it off
                 </button>
@@ -311,9 +311,9 @@ brew services start livmo</code></pre>
         tabs.forEach(tab => tab.disabled = false);
       });
       window.addEventListener('livmo:print', (event) => {
-        const { text } = (event as CustomEvent<{text: string}>).detail;
+        const { text, intro } = (event as CustomEvent<{text: string, intro?: boolean}>).detail;
         const roll = !rolls.hidden && rolls.querySelector('[value=left]:checked') ? 'left' : 'right';
-        if (!printer.print(text, roll)) return;
+        if (!printer.print(text, roll, intro)) return;
         rolls.disabled = true;
         print.disabled = true;
         model.disabled = true;

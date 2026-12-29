@@ -46,6 +46,7 @@ try {
     }
   })
   await page.goto(process.argv[2] ?? 'http://localhost:4321')
+  await page.waitForSelector('#tear:enabled')
   const stage = page.locator('#printer canvas[tabindex]')
   await stage.waitFor()
   await page.click('#mute')
