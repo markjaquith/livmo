@@ -175,8 +175,13 @@ try {
     const bounds = await loose.boundingBox()
     const corner = { x: bounds.x + 1, y: bounds.y + 1 }
     assert.equal(await page.evaluate(p => document.elementFromPoint(p.x, p.y)?.id, corner), 'mute')
+    if (!mobile) {
+      await page.mouse.move(pick.x, pick.y)
+      assert.equal(await loose.evaluate(el => getComputedStyle(el).cursor), 'grab')
+    }
     await down(pick)
     assert.ok(await loose.evaluate(el => el.classList.contains('held')), 're-grab')
+    if (!mobile) assert.equal(await loose.evaluate(el => getComputedStyle(el).cursor), 'grabbing')
     await move({ x: viewport.width / 2, y: viewport.height / 2 })
     assert.ok((await loose.boundingBox()).y < viewport.height * .6)
     await up()

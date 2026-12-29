@@ -12,6 +12,23 @@ try {
   await page.evaluate(() => document.fonts.ready)
   await stage.evaluate(canvas => canvas.scrollIntoView({ block: 'center' }))
   const box = await stage.boundingBox()
+  const cursor = () => stage.evaluate(canvas => getComputedStyle(canvas).cursor)
+  const housing = [box.x + box.width * .3, box.y + box.height * .5]
+  const stock = [box.x + box.width * .71, box.y + box.height * .32]
+  await page.mouse.move(...housing)
+  assert.equal(await cursor(), 'ew-resize')
+  await page.mouse.down()
+  assert.equal(await cursor(), 'ew-resize')
+  await page.mouse.up()
+  await page.mouse.move(...stock)
+  assert.equal(await cursor(), 'grab')
+  await page.mouse.down()
+  assert.equal(await cursor(), 'grabbing')
+  await page.mouse.up()
+  assert.equal(await cursor(), 'grab')
+  await page.mouse.move(...housing)
+  assert.equal(await cursor(), 'ew-resize')
+  await page.waitForSelector('.attached-label.expanded', { state: 'detached' })
   await page.locator('.attached-label').evaluate(canvas => {
     // ResizeObserver runs after animation callbacks but before presentation.
     // Read the first collapsed frame with the normal WebGL buffer policy.
@@ -31,11 +48,12 @@ try {
     }).observe(canvas)
   })
   for (let i = 0; i < 3; i++) {
-    const x = box.x + box.width * .71, y = box.y + box.height * .32
+    const [x, y] = stock
     await page.mouse.move(x, y)
     await page.mouse.down()
     await page.waitForSelector('.attached-label.expanded')
     await page.mouse.move(x, y + box.height * (.08 + .03 * i), { steps: 4 })
+    assert.equal(await cursor(), 'grabbing')
     await page.mouse.up()
     await page.waitForFunction(n => window.releases.length === n, i + 1, { timeout: 5000 })
     assert.equal(await page.locator('.torn-label').count(), 0)

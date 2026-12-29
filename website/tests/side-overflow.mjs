@@ -67,6 +67,16 @@ try {
   assert.ok(side.right > box.x + box.width, 'paper extends past the stage')
   assert.ok(side.right >= 389, 'only the viewport clips the paper')
   assert.ok(side.grip.x > box.x + box.width)
+  const underGrip = () => page.evaluate(({ x, y }) => {
+    const target = document.elementFromPoint(x, y)
+    if (target.matches('.attached-label')) throw Error('paper intercepted input')
+    return getComputedStyle(target).cursor
+  }, side.grip)
+  const original = await underGrip()
+  await page.mouse.move(side.grip.x, side.grip.y)
+  assert.equal(await underGrip(), 'grab')
+  await page.mouse.move(box.x + box.width * .3, box.y + box.height * .5)
+  assert.equal(await underGrip(), original)
   const cdp = await page.context().newCDPSession(page)
   const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
   await touch('touchStart', side.grip)

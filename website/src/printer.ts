@@ -106,6 +106,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
     else {
       frame = 0
       tear.disabled = false
+      refreshCursor()
       if (!motion.matches) settling = requestAnimationFrame(settle)
       canvas.dispatchEvent(new Event('livmo:printed', { bubbles: true }))
     }
@@ -205,7 +206,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
     const id = pointer
     pointer = undefined
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
-    canvas.style.cursor = 'grab'
+    resetCursor()
     loose?.drop()
     loose = undefined
     if (!grab) return
@@ -216,16 +217,54 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
     if (motion.matches) stop()
   }
   canvas.style.touchAction = 'pinch-zoom'
-  canvas.style.cursor = 'grab'
-  function press(e: PointerEvent) {
-    if (!e.isPrimary || e.button !== 0 || pointer !== undefined || automatic) return
-    const onStage = e.target === canvas
-    if (!onStage) {
-      if (e.target instanceof Element && e.target.closest('.torn-label, .handset')) return
+  const idleCursor = rotate ? 'ew-resize' : 'auto'
+  canvas.style.cursor = idleCursor
+  function stockAt(e: PointerEvent, target: Element) {
+    if (frame || automatic || !maps.length) return
+    if (target !== canvas) {
+      if (target.closest('.torn-label, .handset')) return
       const box = foreground.getBoundingClientRect()
       if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) return
     }
-    const pick = !frame && maps.length ? hit(e) : undefined
+    return hit(e)
+  }
+  // Overflow paper is painted on a pointer-transparent layer. Change only
+  // the cursor of the element beneath the actual paper, never its hit area.
+  let hovered: HTMLElement | SVGElement | undefined
+  let previousCursor = ''
+  let mouse: PointerEvent | undefined
+  function resetCursor() {
+    if (hovered) hovered.style.cursor = previousCursor
+    hovered = undefined
+    canvas.style.cursor = idleCursor
+  }
+  function hover(e: PointerEvent) {
+    if (e.pointerType !== 'mouse' || pointer !== undefined) return
+    mouse = e
+    refreshCursor()
+  }
+  function refreshCursor() {
+    if (!mouse || pointer !== undefined) return
+    const target = document.elementFromPoint(mouse.clientX, mouse.clientY)
+    if (!(target instanceof HTMLElement || target instanceof SVGElement) || !stockAt(mouse, target)) {
+      resetCursor()
+      return
+    }
+    if (target === hovered) return
+    resetCursor()
+    hovered = target
+    previousCursor = target.style.cursor
+    target.style.cursor = 'grab'
+  }
+  function leave(e: PointerEvent) {
+    if (e.pointerType !== 'mouse') return
+    mouse = undefined
+    if (pointer === undefined) resetCursor()
+  }
+  function press(e: PointerEvent) {
+    if (!e.isPrimary || e.button !== 0 || pointer !== undefined || automatic || !(e.target instanceof Element)) return
+    const onStage = e.target === canvas
+    const pick = stockAt(e, e.target)
     if (!pick && (!onStage || !rotate)) return
     // Visible stock can cover another control. Only intercept its real
     // surface; the transparent foreground itself never takes input.
@@ -239,10 +278,16 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
     lastY = e.clientY
     lastTime = e.timeStamp
     velocity.set(0, 0)
-    canvas.style.cursor = 'grabbing'
-    if (pick) begin(pick)
+    resetCursor()
+    if (pick) {
+      canvas.style.cursor = 'grabbing'
+      begin(pick)
+    }
   }
   window.addEventListener('pointerdown', press, true)
+  window.addEventListener('pointermove', hover, true)
+  window.addEventListener('pointerover', hover, true)
+  window.addEventListener('pointerout', leave, true)
   // Touch-action is chosen from the original hit element before capture.
   // A control underneath the paper may otherwise start scrolling the page.
   function preventPan(e: TouchEvent) {
@@ -267,6 +312,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
     if (e.pointerId !== pointer) return
     move(e)
     finish()
+    hover(e)
   }
   canvas.onpointercancel = canvas.onlostpointercapture = e => {
     if (e.pointerId === pointer) finish()
@@ -280,10 +326,12 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
   insert(greeting)
   draw(maps, 1)
   return {
+    refreshCursor,
     get pulling() { return !!grab },
     print(text: string) {
       if (frame) return false
       frame = requestAnimationFrame(advance)
+      refreshCursor()
       cancelAnimationFrame(settling)
       if (automatic) rip()
       if (paper) {
@@ -301,11 +349,16 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
       if (tear.disabled || frame || !maps.length) return
       finish()
       automatic = true
+      refreshCursor()
       begin({ s: .66, u: .2, move: () => new T.Vector3() })
       if (motion.matches) rip()
     },
     destroy() {
       window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointermove', hover, true)
+      window.removeEventListener('pointerover', hover, true)
+      window.removeEventListener('pointerout', leave, true)
+      resetCursor()
       window.removeEventListener('touchstart', preventPan, true)
       window.removeEventListener('blur', finish)
       if (import.meta.env.DEV) window.removeEventListener('livmo:physics-change', tune)
@@ -753,6 +806,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
       renderer.setSize(width, height, false)
     }
   }
+  let refreshCursor: (() => void) | undefined
   function render() {
     frame = 0
     camera.position.setFromSphericalCoords(65, Math.PI / 2 - .245, yaw).add(focus)
@@ -779,6 +833,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
       camera.layers.set(0)
     }
     camera.clearViewOffset()
+    refreshCursor?.()
   }
   function redraw() {
     if (!frame) frame = requestAnimationFrame(render)
@@ -854,6 +909,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     yaw -= dx * 4 / canvas.clientWidth
     redraw()
   })
+  refreshCursor = strip.refreshCursor
   canvas.tabIndex = 0
   canvas.setAttribute('aria-description', 'Drag or use the left and right arrows to rotate. Home resets the view.')
   canvas.onkeydown = e => {
