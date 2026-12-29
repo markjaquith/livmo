@@ -252,9 +252,11 @@ brew services start livmo</code></pre>
 
       const stage = document.querySelector<HTMLElement>('#printer')!;
       const model = document.querySelector<HTMLSelectElement>('#printer-model')!;
+      const rolls = document.querySelector<HTMLFieldSetElement>('[data-livmo-phone] .rolls')!;
       const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.model-tabs button'));
       const desktop = matchMedia('(min-width: 981px)');
       function syncTabs() {
+        rolls.hidden = model.value !== 'twin';
         for (const tab of tabs) {
           const selected = tab.value === model.value;
           tab.setAttribute('aria-selected', String(selected));
@@ -305,15 +307,18 @@ brew services start livmo</code></pre>
       stage.addEventListener('livmo:printed', () => {
         print.disabled = false;
         model.disabled = false;
+        rolls.disabled = false;
         tabs.forEach(tab => tab.disabled = false);
       });
       window.addEventListener('livmo:print', (event) => {
         const { text } = (event as CustomEvent<{text: string}>).detail;
-        if (!printer.print(text)) return;
+        const roll = !rolls.hidden && rolls.querySelector('[value=left]:checked') ? 'left' : 'right';
+        if (!printer.print(text, roll)) return;
+        rolls.disabled = true;
         print.disabled = true;
         model.disabled = true;
         tabs.forEach(tab => tab.disabled = true);
-        status.textContent = `Virtual label ${++count} sent to printer: ${text}`;
+        status.textContent = `Virtual label ${++count} sent to ${rolls.hidden ? 'printer' : `${roll} roll`}: ${text}`;
       });
       window.addEventListener('pagehide', event => {
         if (!event.persisted) printer.destroy();

@@ -63,6 +63,7 @@ bun x playwright-core install chromium --only-shell
 bun tests/paper.mjs http://localhost:4321
 bun tests/rotation.mjs http://localhost:4321
 bun tests/model-switch.mjs http://localhost:4321
+bun tests/twin-rolls.mjs http://localhost:4321
 bun tests/print-lock.mjs http://localhost:4321
 bun tests/label-layer.mjs http://localhost:4321
 bun tests/scroll.mjs http://localhost:4321

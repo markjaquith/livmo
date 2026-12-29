@@ -89,10 +89,10 @@ try {
       }, { selector, point })
     }
     const tap = p => mobile ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y)
-    await align('input', grip)
+    await align('input[type=text]', grip)
     await visible(grip, false, 'input above attached paper')
     await tap(grip)
-    assert.ok(await handset.locator('input').evaluate(el => el === document.activeElement), 'input focused')
+    assert.ok(await handset.locator('input[type=text]').evaluate(el => el === document.activeElement), 'input focused')
     await page.keyboard.type('Overlap')
     await align('button', grip)
     await visible(grip, false, 'Print above attached paper')

@@ -15,7 +15,7 @@ try {
     if (mode === 'muted') await page.click('#mute')
     const button = page.locator('[data-livmo-phone] button')
     const picker = page.locator('#printer-model')
-    const input = page.locator('[data-livmo-phone] input')
+    const input = page.locator('[data-livmo-phone] input[type=text]')
     await page.evaluate(() => {
       window.feeds = []
       window.addEventListener('livmo:printed', () => window.feeds.push({
