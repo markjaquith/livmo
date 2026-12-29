@@ -1,3 +1,7 @@
+@media (prefers-reduced-motion: no-preference) {
+  html:has(:target) { scroll-behavior: smooth; }
+}
+
 /* Only the tilted frame should block grabs, not its wrapper or shadow. */
 .handset .frame { pointer-events: auto; }
 
