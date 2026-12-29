@@ -228,12 +228,6 @@ brew services start livmo</code></pre>
 
       const stage = document.querySelector<HTMLElement>('#printer')!;
       const model = document.querySelector<HTMLSelectElement>('#printer-model')!;
-      const demo = document.querySelector('.demo')!;
-      const updateModelLabel = () => {
-        demo.setAttribute('aria-label', `Virtual DYMO LabelWriter ${model.selectedOptions[0].label}`);
-      };
-      updateModelLabel();
-      model.addEventListener('change', updateModelLabel);
       const tear = document.querySelector<HTMLButtonElement>('#tear')!;
       const mute = document.querySelector<HTMLButtonElement>('#mute')!;
       const printer = mountPrinter(stage, tear, document.querySelector<HTMLButtonElement>('#clear-pile')!);

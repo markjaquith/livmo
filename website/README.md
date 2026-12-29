@@ -18,7 +18,10 @@ bun run build
 bun run preview
 ```
 
-In a browser, drag the printer, type a label on the demo phone and tap Print.
+In a browser, switch between the 450 Twin Turbo, 450 and 450 Turbo. Drag each
+printer, type a label on the demo phone and tap Print. Check that the strip
+feeds from the selected printer's outlet and can be torn off. Switch again
+with a strip attached and verify that the viewing angle and loose labels stay put.
 Check that the printed label stays visible on mobile when the keyboard closes.
 Activate **Copy install commands** by click or keyboard. Paste into a text
 editor and verify these two lines with one newline between them and no prompts:
@@ -53,6 +56,8 @@ paths, the viewport pile, and the touch/software fallback in headless Chromium:
 ```sh
 bun x playwright-core install chromium --only-shell
 bun tests/paper.mjs http://localhost:4321
+bun tests/rotation.mjs http://localhost:4321
+bun tests/model-switch.mjs http://localhost:4321
 bun tests/print-lock.mjs http://localhost:4321
 bun tests/label-layer.mjs http://localhost:4321
 bun tests/scroll.mjs http://localhost:4321
