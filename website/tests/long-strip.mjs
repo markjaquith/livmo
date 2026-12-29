@@ -1,4 +1,4 @@
-// Real-time queue and geometry check. No mocked timers or shortened feeds.
+// Real-time sequential feeds and geometry check. No mocked timers or shortened feeds.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 
@@ -36,14 +36,14 @@ try {
   })
   let count = 1
   for (const target of [7, 15, 32]) {
-    await page.evaluate(({ count, target }) => {
-      const form = document.querySelector('[data-livmo-phone]')
-      for (let i = count; i < target; i++) {
+    for (let i = count; i < target; i++) {
+      await page.evaluate(i => {
+        const form = document.querySelector('[data-livmo-phone]')
         form.querySelector('input').value = `Batch ${i}`
         form.requestSubmit()
-      }
-    }, { count, target })
-    await page.waitForSelector('#tear:enabled', { timeout: 60000 })
+      }, i)
+      await page.waitForSelector('[data-livmo-phone] button:enabled', { timeout: 5000 })
+    }
     await page.waitForTimeout(1300)
     const { labels, panels } = await page.evaluate(() => ({
       labels: window.printed,

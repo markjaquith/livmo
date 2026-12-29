@@ -65,6 +65,7 @@
 
   for (const form of document.querySelectorAll<HTMLFormElement>('[data-livmo-phone]')) {
     const input = form.querySelector('input')!;
+    const print = form.querySelector('button')!;
     const measure = document.createElement('canvas').getContext('2d')!;
     measure.font = 'bold 100px Arial';
 
@@ -78,6 +79,7 @@
     input.addEventListener('focus', () => input.select());
     form.addEventListener('submit', (event) => {
       event.preventDefault();
+      if (print.disabled) return;
       const text = input.value;
       if (navigator.maxTouchPoints) input.blur();
       window.dispatchEvent(new CustomEvent('livmo:print', { detail: { text } }));
@@ -210,13 +212,19 @@
     color: transparent;
     cursor: pointer;
   }
+  /* The orange button artwork is part of the editor screenshot. */
+  button:disabled {
+    cursor: wait;
+    background: #ffffff99;
+    backdrop-filter: grayscale(1);
+  }
   @media (forced-colors: active) {
     button { background: ButtonFace; color: ButtonText; border: 1px solid; }
   }
   input:focus, button:focus-visible { outline: max(2px, .9cqw) solid #2155c2; outline-offset: 0; }
   @media (hover: hover) {
     input:hover { box-shadow: inset 0 0 0 .65cqw #d9480f; }
-    button:hover { background: #65180024; }
+    button:enabled:hover { background: #65180024; }
   }
-  button:active { background: #46100050; box-shadow: inset 0 1cqw 2cqw #45140055; }
+  button:enabled:active { background: #46100050; box-shadow: inset 0 1cqw 2cqw #45140055; }
 </style>

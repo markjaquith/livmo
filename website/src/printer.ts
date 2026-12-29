@@ -76,14 +76,11 @@ function spool(canvas: HTMLCanvasElement, draw: Strip, describe: (text: string) 
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const pileup = pile(clear, motion)
   const maps: T.CanvasTexture[] = []
-  const queue: string[] = []
+  let pending: string | undefined
   let frame = 0
   let settling = 0
   let epoch = 0
   const sound = printerSound(time => { epoch = time })
-  let printed = 0
-  let total = 0
-  let position = 0
   function insert(text: string) {
     const map = artwork(329, 1050, ink => label(ink, text))
     map.userData.text = text
@@ -105,29 +102,24 @@ function spool(canvas: HTMLCanvasElement, draw: Strip, describe: (text: string) 
   }
   function advance() {
     const elapsed = performance.now() / 1000 - epoch - startup
-    // Follow the motor clock, but don't skip queued feeds after a suspended tab.
-    const next = Math.min(elapsed / cycle, position + .25)
-    if (next < elapsed / cycle) epoch += elapsed - next * cycle
-    position = next
-    const previous = printed
-    if (queue.length && printed <= position) {
-      insert(queue.shift()!)
-      printed++
+    if (elapsed >= 0 && pending !== undefined) {
+      insert(pending)
+      pending = undefined
+      if (motion.matches) draw(maps, 1)
     }
-    if (motion.matches) {
-      if (previous !== printed) draw(maps, 1)
-    } else if (printed) draw(maps, Math.min(1, position - printed + 1), undefined, feedFlex(position * cycle, total * cycle))
-    if (position < total) frame = requestAnimationFrame(advance)
+    if (elapsed >= 0 && !motion.matches) draw(maps, Math.min(1, elapsed / cycle), undefined, feedFlex(elapsed, cycle))
+    if (elapsed < cycle) frame = requestAnimationFrame(advance)
     else {
       frame = 0
       tear.disabled = false
       if (!motion.matches) settling = requestAnimationFrame(settle)
+      canvas.dispatchEvent(new Event('livmo:printed', { bubbles: true }))
     }
   }
   function settle() {
     const elapsed = performance.now() / 1000 - epoch - startup
-    if (elapsed - total * cycle < .85 && !motion.matches) {
-      draw(maps, 1, undefined, feedFlex(elapsed, total * cycle))
+    if (elapsed - cycle < .85 && !motion.matches) {
+      draw(maps, 1, undefined, feedFlex(elapsed, cycle))
       settling = requestAnimationFrame(settle)
     } else draw(maps, 1)
   }
@@ -264,20 +256,19 @@ function spool(canvas: HTMLCanvasElement, draw: Strip, describe: (text: string) 
   return {
     get pulling() { return !!grab },
     print(text: string) {
+      if (frame) return false
+      frame = requestAnimationFrame(advance)
       cancelAnimationFrame(settling)
       if (automatic) rip()
       if (paper) {
         finish()
         stop()
       }
-      if (!frame) {
-        epoch = performance.now() / 1000
-        position = printed = total = 0
-        tear.disabled = true
-      }
-      sound.print(epoch, total++)
-      queue.push(text)
-      if (!frame) advance()
+      epoch = performance.now() / 1000
+      tear.disabled = true
+      pending = text
+      sound.print(epoch)
+      return true
     },
     toggle: sound.toggle,
     tear() {
@@ -296,7 +287,6 @@ function spool(canvas: HTMLCanvasElement, draw: Strip, describe: (text: string) 
       sound.destroy()
       cancelAnimationFrame(frame)
       cancelAnimationFrame(settling)
-      queue.length = 0
       maps.forEach(map => map.dispose())
     },
   }

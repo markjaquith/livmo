@@ -133,9 +133,12 @@ brew services start livmo`;
         status.textContent = 'Label strip torn off.';
       });
       let count = 0;
+      const print = document.querySelector<HTMLButtonElement>('[data-livmo-phone] button')!;
+      stage.addEventListener('livmo:printed', () => { print.disabled = false; });
       window.addEventListener('livmo:print', (event) => {
         const { text } = (event as CustomEvent<{text: string}>).detail;
-        printer.print(text);
+        if (!printer.print(text)) return;
+        print.disabled = true;
         status.textContent = `Virtual label ${++count} sent to printer: ${text}`;
         if (matchMedia('(pointer: coarse), (max-width: 820px)').matches) {
           const field = devices.querySelector<HTMLElement>('input:focus, textarea:focus, [contenteditable]:focus');

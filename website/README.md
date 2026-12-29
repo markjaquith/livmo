@@ -33,6 +33,7 @@ paths, the viewport pile, and the touch/software fallback in headless Chromium:
 ```sh
 bun x playwright-core install chromium --only-shell
 bun tests/paper.mjs http://localhost:4321
+bun tests/print-lock.mjs http://localhost:4321
 bun tests/long-strip.mjs http://localhost:4321
 ```
 
@@ -41,7 +42,7 @@ response is an estimate: the first two pitches retain the measured curl, the
 upper span bends under increasing weight, and support limits further sag.
 Each print adds one connected pitch. Older turns use lower-resolution ink
 and fewer mesh rows. The visible pile retains the last twelve torn strips.
-The long-strip test queues 31 jobs in real time and checks the rendered
+The long-strip test prints 31 jobs sequentially and checks the rendered
 length, order, and joins at 7, 15, and 32 pitches, including the initial greeting.
 
 ## Cloudflare Workers Static Assets
