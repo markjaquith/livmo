@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { cycle, printerSound, startup } from './sound'
-import { curl, fasciaAngle, fasciaOrigin, feedFlex, guideInset, outlet, paperLeft, pitch, ribbon,
+import { curl, fasciaAngle, fasciaOrigin, feedFlex, guideInset, outlet, paperLeft, ribbon,
   stockWidth, type Grab, type Ribbon } from './paper'
 import { detail, paint, pile, projectStrip, type Project } from './pile'
 
@@ -256,14 +256,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
     else if (grab && paper) {
       velocity.lerp(new T.Vector2(e.clientX - lastX, e.clientY - lastY)
         .multiplyScalar(16.67 / Math.max(8, e.timeStamp - lastTime)), .55)
-      const offset = grab.move(e)
-      // When the strip scales down to fit a long pull, extend the reach of
-      // the hand too. Keep one-to-one tracking for small movements.
-      if (grab.s > 2) {
-        const fraction = offset.length() / (2 * pitch)
-        offset.multiplyScalar(1 + (grab.s - 2) * .5 * T.MathUtils.smoothstep(fraction, .3, 1))
-      }
-      if (paper.move(offset)) rip(e)
+      if (paper.move(grab.move(e))) rip(e)
     } else rotate?.(e.clientX - lastX)
     lastX = e.clientX
     lastY = e.clientY
@@ -329,20 +322,26 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
 
 type Align = (factor: number) => { left: number, width: number }
 
+// Leave room above and below the stage for hanging coils. Only the
+// drawing area grows; the printer and paper keep the same projection.
+function canvasRows(length: number, paper?: Ribbon) {
+  return length >= 5 ? 3 : paper ? 2 : 1
+}
+
 function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, align: Align) {
   const c = canvas.getContext('2d')!
   const ink = foreground.getContext('2d')!
   canvas.width = 1000
   canvas.height = 800
   const left = 705 - 185 + 370 * guideInset
-  let scale = 4.8
+  const scale = 4.8
   let oblique = 0
-  const project = (p: T.Vector3, k = scale, tilt = oblique) =>
-    new T.Vector3(left + k * (p.x + p.z * tilt), 442 - k * p.y, p.z * k)
+  const project = (p: T.Vector3, tilt: number) =>
+    new T.Vector3(left + scale * (p.x + p.z * tilt), 442 - scale * p.y, p.z * scale)
   const projection = () => {
     const box = canvas.getBoundingClientRect()
-    const k = scale, tilt = oblique
-    return (p: T.Vector3) => project(p, k, tilt).multiplyScalar(box.width / 1000).add(new T.Vector3(box.left, box.top, 0))
+    const tilt = oblique
+    return (p: T.Vector3) => project(p, tilt).multiplyScalar(box.width / 1000).add(new T.Vector3(box.left, box.top, 0))
   }
   let rows: ReturnType<typeof projectStrip> = []
   let bands = detail(1)
@@ -391,7 +390,7 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
     lettering(c, 'DYMO', 379, 27, 94, '#69b8fa')
     lettering(c, 'LabelWriter® 450 Twin Turbo', 579, 37, 490, '#ddd')
     const length = maps.length - 1 + travel
-    const factor = paper ? 2 : 1
+    const factor = canvasRows(maps.length, paper)
     const view = align(factor)
     const width = Math.ceil(1000 * view.width)
     if (foreground.width !== width || foreground.height !== 800 * factor) {
@@ -404,15 +403,10 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
     bands = detail(length)
     const point = curl(length, flex)
     oblique = .45 * T.MathUtils.smoothstep(length, 2, 5)
-    scale = 4.8
     rows = projectStrip(length, paper?.sample ?? ((s, side) => {
       const { y, z } = point(s)
       return new T.Vector3(side * stockWidth, y, z)
-    }), p => {
-      scale = Math.min(scale, 348 * factor / Math.abs(p.y))
-      return p
-    })
-    rows = rows.map(([a, b]) => [project(a), project(b)] as const)
+    }), p => project(p, oblique))
     order = paint(ink, maps, rows, travel).reverse()
   }
   return { draw, projection, hit }
@@ -584,10 +578,8 @@ function build(scene: T.Scene) {
     return { ...strip, sheet, reverse, mat, rows }
   }
   const paper: ReturnType<typeof panel>[] = []
-  const bounds = new T.Box3()
   const feed: Strip = (maps, travel, ribbon, flex) => {
     const point = curl(maps.length - 1 + travel, flex)
-    bounds.makeEmpty()
     while (paper.length > maps.length) {
       const { sheet, reverse, mat, geo } = paper.pop()!
       stock.remove(sheet, reverse)
@@ -619,8 +611,6 @@ function build(scene: T.Scene) {
         }
         return [paperLeft + i * stockWidth / 10, outlet.y + y / 10, outlet.z + z / 10]
       })
-      geo.computeBoundingBox()
-      bounds.union(geo.boundingBox!)
       uv.needsUpdate = true
       colors.needsUpdate = true
     })
@@ -645,7 +635,7 @@ function build(scene: T.Scene) {
     const index = paper.findIndex(p => p.sheet === hit.object || p.reverse === hit.object)
     if (index >= 0) return { point: hit.point, u: hit.uv.x, s: index + hit.uv.y }
   }
-  return { feed, pick, bounds, backing, stock }
+  return { feed, pick, backing, stock }
 }
 
 function studio(scene: T.Scene) {
@@ -704,6 +694,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   // stage units so both renderers use the same projection and crop.
   function align(scale: number) {
     foreground.classList.toggle('expanded', scale === 2)
+    foreground.classList.toggle('coiled', scale === 3)
     const box = canvas.getBoundingClientRect()
     if (!box.width) return { left: 0, width: 1 }
     const left = Math.max(0, box.left) / box.width
@@ -746,46 +737,19 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   const scene = new T.Scene()
   studio(scene)
   scene.traverse(object => { if (object instanceof T.Light) object.layers.enable(1) })
-  const { feed, pick, bounds, backing, stock } = build(scene)
+  const { feed, pick, backing, stock } = build(scene)
   const camera = new T.PerspectiveCamera(20, 1, 1, 160)
   const home = -.48
   let yaw = home
   let frame = 0
   const focus = new T.Vector3(0, 5.6, 0)
-  const frustum = new T.Frustum()
-  let restingScale = 1
-  let heldStock: { paper: Ribbon, maps: T.CanvasTexture[] } | undefined
-  // Keep the housing fixed. Fit only oversized stock, anchored at the outlet.
-  // Plane distance varies linearly from the outlet to the most distant corner.
-  function fitStock() {
-    frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    let scale = factor === 1 ? 1 : restingScale
-    const corner = new T.Vector3()
-    // Ignore the left and right planes. Lateral travel should carry stock
-    // off screen at full size; retain vertical and near/far limits.
-    for (const plane of frustum.planes.slice(2)) {
-      const { x, y, z } = plane.normal
-      corner.set(x < 0 ? bounds.max.x : bounds.min.x,
-        y < 0 ? bounds.max.y : bounds.min.y, z < 0 ? bounds.max.z : bounds.min.z)
-      const edge = plane.distanceToPoint(corner)
-      if (edge < .1) {
-        const start = plane.distanceToPoint(outlet)
-        scale = Math.min(scale, (start - .1) / (start - edge))
-      }
-    }
-    if (factor === 1) restingScale = scale
-    stock.scale.setScalar(scale)
-    stock.position.copy(outlet).multiplyScalar(1 - scale)
-    // Resample immediately when fitting changes the shell's depth in
-    // paper coordinates, including the first frame of a scaled drag.
-    if (heldStock?.paper.setScale(scale)) feed(heldStock.maps, 1, heldStock.paper)
-  }
   let view = { left: 0, width: 1 }
   function sizeForeground() {
     view = align(factor)
-    const width = Math.ceil(canvas.clientWidth * view.width), height = canvas.clientHeight * factor
-    const ratio = renderer.getPixelRatio()
-    if (foreground.width !== Math.floor(width * ratio) || foreground.height !== Math.floor(height * ratio)) {
+    // Expand the already rounded backing store. Rounding after expansion
+    // can shift the housing crop by a pixel at fractional device ratios.
+    const width = Math.ceil(canvas.width * view.width), height = canvas.height * factor
+    if (foreground.width !== width || foreground.height !== height) {
       renderer.setSize(width, height, false)
     }
   }
@@ -793,33 +757,27 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     frame = 0
     camera.position.setFromSphericalCoords(65, Math.PI / 2 - .245, yaw).add(focus)
     camera.lookAt(focus)
-    const zoom = camera.zoom
-    camera.zoom /= factor
-    camera.updateProjectionMatrix()
-    camera.updateMatrixWorld()
-    if (!bounds.isEmpty()) fitStock()
     const width = canvas.clientWidth, height = canvas.clientHeight
-    camera.setViewOffset(width * factor, height * factor,
-      width * ((factor - 1) / 2 - view.left), 0, Math.ceil(width * view.width), height * factor)
+    camera.setViewOffset(width, height, -width * view.left, (1 - factor) * height / 2,
+      width * view.width, height * factor)
     // Copy the printer into its own canvas, then keep its depth buffer
     // for the paper pass so the housing still hides stock at rear angles.
     renderer.clear()
     backing.colorWrite = backing.depthWrite = false
     renderer.shadowMap.autoUpdate = true
     renderer.render(scene, camera)
-    const x = Math.round(view.left * width * renderer.getPixelRatio())
+    const x = Math.round(view.left * canvas.width)
     const y = (foreground.height - canvas.height) / 2
     printer.clearRect(0, 0, canvas.width, canvas.height)
     printer.drawImage(foreground, -x, -y)
     renderer.clearColor()
-    if (!bounds.isEmpty()) {
+    if (stock.children.length) {
       backing.colorWrite = backing.depthWrite = true
       renderer.shadowMap.autoUpdate = false
       camera.layers.set(1)
       renderer.render(scene, camera)
       camera.layers.set(0)
     }
-    camera.zoom = zoom
     camera.clearViewOffset()
   }
   function redraw() {
@@ -829,11 +787,10 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     const { clientWidth: width, clientHeight: height } = canvas
     if (!width || !height) return
     const ratio = Math.min(2, Math.max(1.5, devicePixelRatio))
-    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
-    sizeForeground()
     // Even assigning the same dimensions clears the housing for a frame.
     if (canvas.width !== Math.floor(width * ratio)) canvas.width = Math.floor(width * ratio)
     if (canvas.height !== Math.floor(height * ratio)) canvas.height = Math.floor(height * ratio)
+    sizeForeground()
     camera.aspect = width / height
     camera.zoom = Math.min(1, camera.aspect / 1.25)
     camera.updateProjectionMatrix()
@@ -858,11 +815,10 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     aim(e)
     const found = pick(ray)
     if (!found) return
-    const mm = 10 / stock.scale.x
     const plane = new T.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new T.Vector3()), found.point)
     return { ...found, move(ev) {
       aim(ev)
-      return ray.ray.intersectPlane(plane, new T.Vector3())!.sub(found.point).multiplyScalar(mm)
+      return ray.ray.intersectPlane(plane, new T.Vector3())!.sub(found.point).multiplyScalar(10)
     } }
   }
   function projection() {
@@ -879,13 +835,12 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     // A fast pointer can tear before even one expanded render. Hide the
     // old pixels immediately, including when no buffer resize clears them.
     foreground.hidden = !maps.length
-    const scale = paper ? 2 : 1
+    const scale = canvasRows(maps.length, paper)
     const resized = factor !== scale
     if (resized) {
       factor = scale
       sizeForeground()
     }
-    heldStock = paper ? { maps, paper } : undefined
     feed(maps, travel, paper, flex)
     // Pull updates already run on rAF. Deferring them one more frame put
     // the displayed mesh and camera a step behind the tear simulation.

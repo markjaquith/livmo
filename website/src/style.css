@@ -93,6 +93,7 @@ p { max-width: 43ch; line-height: 1.48; font-size: clamp(17px, 1.38vw, 21px); ma
   pointer-events: none;
 }
 .attached-label.expanded { top: -50%; height: 200%; }
+.attached-label.coiled { top: -100%; height: 300%; }
 .torn-label {
   position: fixed;
   left: 0;

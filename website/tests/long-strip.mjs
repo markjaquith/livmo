@@ -18,6 +18,22 @@ try {
     // Recognize the three panel resolutions and left guide, then measure
     // the actual strip uploaded to WebGL, including hidden inner turns.
     window.panels = new Map()
+    // Vertex buffers alone miss resizing by a parent transform. Check
+    // all three axes of the paper's model-view matrix on each render.
+    window.scales = []
+    const draw = WebGL2RenderingContext.prototype.drawElements
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      if (args[1] === 72 * 6 && this.canvas.classList.contains('attached-label')) {
+        const program = this.getParameter(this.CURRENT_PROGRAM)
+        const location = this.getUniformLocation(program, 'modelViewMatrix')
+        if (location && window.lastRender !== document.timeline.currentTime) {
+          const matrix = this.getUniform(program, location)
+          window.scales.push([0, 4, 8].map(i => Math.hypot(...matrix.slice(i, i + 3))))
+          window.lastRender = document.timeline.currentTime
+        }
+      }
+      return draw.apply(this, args)
+    }
     for (const key of ['bufferData', 'bufferSubData']) {
       const original = WebGL2RenderingContext.prototype[key]
       WebGL2RenderingContext.prototype[key] = function (...args) {
@@ -33,6 +49,11 @@ try {
   const stage = page.locator('#printer canvas[tabindex]')
   await stage.waitFor()
   await page.click('#mute')
+  async function checkScale(phase) {
+    const scales = await page.evaluate(() => window.scales.splice(0))
+    assert.ok(scales.length && scales.flat().every(s => Math.abs(s - 1) < 1e-5), `unit paper scale during ${phase}`)
+  }
+  const frame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   await page.evaluate(() => {
     window.printed = []
     const canvas = document.querySelector('#printer canvas')
@@ -55,6 +76,7 @@ try {
       panels: [...window.panels.values()].map(data => {
         let length = 0
         for (let j = 6; j < data.length; j += 6) {
+          if (Math.abs(10 * (data[j+3] - data[j]) - 329 / 300 * 25.4) > .001) throw Error('Paper width changed')
           length += 10 * Math.hypot(data[j+1] - data[j-5], data[j+2] - data[j-4])
         }
         return { length, tip: [data[1], data[2]], base: [data.at(-5), data.at(-4)] }
@@ -63,6 +85,7 @@ try {
     console.log(target, 'labels:', labels.length, 'jobs,', panels.length, 'panels,',
       panels.reduce((sum, p) => sum + p.length, 0).toFixed(1), 'mm')
     assert.equal(labels.length, target - 1)
+    await checkScale('feed')
     assert.equal(panels.length, target)
     labels.forEach((text, i) => assert.ok(text.includes(`“Batch ${i + 1}”`)))
     const remaining = panels.slice()
@@ -75,12 +98,33 @@ try {
       end = panel.tip
     }
     if (process.env.CAPTURE_DIR) await stage.screenshot({ path: `${process.env.CAPTURE_DIR}/strip-${target}.png` })
+    await stage.press('ArrowRight')
+    await frame()
+    await checkScale('rotation')
+    await stage.press('Home')
+    await frame()
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    const { x, y } = await grip()
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    assert.ok(await page.isDisabled('#tear'))
+    await page.mouse.move(x, y + 12, { steps: 3 })
+    await frame()
+    await checkScale('pull')
+    await page.mouse.up()
+    await page.waitForTimeout(1000)
+    await frame()
+    await checkScale('release')
+    assert.equal(await page.locator('.torn-label').count(), 0)
     count = target
   }
   const box = await stage.boundingBox()
   // Choose the widest visible span below the outlet, avoiding thin slivers
   // where a winding passes behind the housing.
-  const grip = await page.locator('.attached-label').evaluate(canvas => {
+  function grip() {
+    return page.locator('.attached-label').evaluate(findGrip)
+  }
+  function findGrip(canvas) {
     const gl = canvas.getContext('webgl2')
     const { width, height } = canvas
     const pixels = new Uint8Array(width * height * 4)
@@ -101,13 +145,15 @@ try {
     }
     if (widest < 6) throw Error('No grabbable paper below the slot')
     const rect = canvas.getBoundingClientRect()
-    return rect.left + center / width * rect.width
-  })
-  await page.mouse.move(grip, box.y + .5 * box.height)
+    return { x: rect.left + center / width * rect.width, y: rect.top + rect.height / 2 }
+  }
+  const { x, y } = await grip()
+  await page.mouse.move(x, y)
   await page.mouse.down()
   assert.ok(await page.isDisabled('#tear'), 'grab the visible backing below the slot')
   await page.mouse.move(box.x + .53 * box.width, box.y + 1.03 * box.height, { steps: 12 })
   await page.locator('.torn-label').waitFor()
+  await checkScale('tear')
   await page.mouse.move(495, 390, { steps: 5 })
   await page.waitForTimeout(250)
   const held = await page.locator('.torn-label').boundingBox()
