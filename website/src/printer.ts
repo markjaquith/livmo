@@ -132,7 +132,9 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
   let released = 0
   let loose: ReturnType<typeof pileup.add> | undefined
   let automatic = false
-  let started = 0
+  let pullTime = 0
+  let lastPull = 0
+  let previousGrip: T.Vector3 | undefined
   let lastY = 0
   let lastTime = 0
   const velocity = new T.Vector2()
@@ -151,27 +153,41 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
       return
     }
     clock = Math.max(clock, now - 66)
-    while (clock < now) {
-      if (automatic) {
-        const t = T.MathUtils.smoothstep(clock - started, 0, 470)
-        if (paper.move(new T.Vector3(-70, -106, 54).multiplyScalar(t))) {
-          rip()
-          return
-        }
+    const elapsed = now - lastPull
+    if (automatic) {
+      // Test for separation before advancing any substeps. The last pose
+      // shown on screen is also the first pose of the loose strip.
+      // Don't skip the pull on a slow GPU or after a suspended tab.
+      pullTime += T.MathUtils.clamp(elapsed, 0, 34)
+      lastPull = now
+      const t = T.MathUtils.smoothstep(pullTime, 0, 470)
+      if (paper.move(new T.Vector3(-70, -106, 54).multiplyScalar(t))) {
+        rip()
+        return
       }
+    }
+    while (clock < now) {
       paper.tick()
       clock += 1000 / 120
     }
     draw(maps, 1, paper)
+    if (automatic && grab) {
+      // Launch the button-torn label along the visible pull, in Matter's
+      // pixels per 60 Hz step, even with a rotated or zoomed-out camera.
+      const point = projection()(paper.sample(grab.s, 0).lerp(paper.sample(grab.s, 1), grab.u))
+      if (previousGrip && elapsed > 0) {
+        velocity.lerp(new T.Vector2(point.x - previousGrip.x, point.y - previousGrip.y)
+          .multiplyScalar(16.67 / elapsed), .55).clampLength(0, 14)
+      }
+      previousGrip = point
+    }
     animation = requestAnimationFrame(animate)
   }
   function rip(event?: PointerEvent) {
     if (!grab || !paper) return
-    paper.tick()
     sound.tear()
     describe('')
-    const part = pileup.add(maps.slice(), paper, projection(), grab,
-      event ? velocity.clone() : new T.Vector2(-4, 6), event)
+    const part = pileup.add(maps, paper, projection(), grab, velocity.clone(), event)
     if (event) loose = part
     maps.splice(0).forEach(map => map.dispose())
     stop()
@@ -184,7 +200,10 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: S
     tear.disabled = true
     const length = maps.length
     paper = ribbon(length, curl(maps.length), pick)
-    started = clock = performance.now()
+    pullTime = 0
+    previousGrip = undefined
+    velocity.set(0, 0)
+    lastPull = clock = performance.now()
     if (!animation) animation = requestAnimationFrame(animate)
   }
   function finish() {
@@ -816,6 +835,9 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     }
   }
   const strip = spool(canvas, foreground, (maps, travel, paper, flex) => {
+    // A fast pointer can tear before even one expanded render. Hide the
+    // old pixels immediately, including when no buffer resize clears them.
+    foreground.hidden = !maps.length
     const scale = paper ? 2 : 1
     if (factor !== scale) {
       align(scale)
@@ -824,7 +846,12 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     extension = T.MathUtils.clamp(maps.length - 2 + travel, 0, 1)
     hanging = T.MathUtils.smoothstep(maps.length - 1 + travel, 2.75, 4)
     feed(maps, travel, paper, flex)
-    redraw()
+    // Pull updates already run on rAF. Deferring them one more frame put
+    // the displayed mesh and camera a step behind the tear simulation.
+    if (paper) {
+      cancelAnimationFrame(frame)
+      render()
+    } else redraw()
   }, describe, tear, clear, hit, projection, dx => {
     yaw -= dx * 4 / canvas.clientWidth
     redraw()

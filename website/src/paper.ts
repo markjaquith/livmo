@@ -219,6 +219,9 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
     release() { held = false },
     detach() {
       attached = false
+      // Tear overtravel updates the target but hasn't moved the displayed
+      // strip. Recoil about the actual last grip, not that pending target.
+      target.copy(sample(grab.s, 0)).lerp(sample(grab.s, 1), u)
       // Remove the hanging load without resetting positions or momentum.
       const natural = curl(length, 0, false)
       rest.forEach((p, i) => {
