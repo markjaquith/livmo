@@ -309,7 +309,6 @@ footer { padding-block: 2em; }
     text-align: left;
     text-wrap: pretty;
   }
-  #rotate { display: block; margin-top: .8rem; }
 }
 
 @media (scripting: none) {
