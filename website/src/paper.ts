@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from 'three'
+import { Box3, MathUtils, Vector3 } from 'three'
 import { settings } from './physics-settings'
 
 export const pitch = 88.9
@@ -63,6 +63,107 @@ export function feedFlex(seconds: number, duration: number) {
   return -.095 * settings.feedBounce! * (step(seconds) - step(seconds - duration))
 }
 
+const clearance = 1.35
+
+// Keep nearby spans on their original sides of a separating plane. Testing
+// only distances after a pull would miss a layer that crossed in one tick.
+function selfContact(points: Vector3[], before: Vector3[]) {
+  const spans = points.length / 2 - 1
+  const boxes = Array.from({ length: 2 * spans }, () => new Box3())
+  const frames = Array.from({ length: spans }, () => ({
+    across: new Vector3(), along: new Vector3(), normal: new Vector3(),
+  }))
+  const contacts: { a: number, b: number, n: Vector3 }[] = []
+  let count = 0
+  const axis = new Vector3(), best = new Vector3()
+  // Try face normals first: most candidates are parallel turns in a roll.
+  // Include edge directions and cross products for tilted and edge-on grabs.
+  function pair(a: number, b: number) {
+    const p = frames[a / 2]!, q = frames[b / 2]!
+    let gap = -Infinity
+    function test(n: Vector3) {
+      if (!n.lengthSq()) return false
+      let loA = Infinity, hiA = -Infinity, loB = Infinity, hiB = -Infinity
+      for (let i = 0; i < 4; i++) {
+        const x = before[a+i]!.dot(n), y = before[b+i]!.dot(n)
+        loA = Math.min(loA, x)
+        hiA = Math.max(hiA, x)
+        loB = Math.min(loB, y)
+        hiB = Math.max(hiB, y)
+      }
+      if (loB - hiA > gap && loB - hiA >= loA - hiB) {
+        gap = loB - hiA
+        best.copy(n)
+      } else if (loA - hiB > gap) {
+        gap = loA - hiB
+        best.copy(n).negate()
+      } else return false
+      return gap > 0 && separation(a, b, best) > 2
+    }
+    if (test(p.normal) || test(q.normal) || test(p.along) || test(q.along) ||
+        test(p.across) || test(q.across) ||
+        test(axis.crossVectors(p.across, q.across).normalize()) ||
+        test(axis.crossVectors(p.across, q.along).normalize()) ||
+        test(axis.crossVectors(p.along, q.across).normalize()) ||
+        test(axis.crossVectors(p.along, q.along).normalize())) return
+    const c = contacts[count++] ??= { a, b, n: new Vector3() }
+    c.a = a
+    c.b = b
+    c.n.copy(best)
+  }
+  function separation(a: number, b: number, n: Vector3) {
+    return Math.min(points[b]!.dot(n), points[b+1]!.dot(n), points[b+2]!.dot(n), points[b+3]!.dot(n))
+      - Math.max(points[a]!.dot(n), points[a+1]!.dot(n), points[a+2]!.dot(n), points[a+3]!.dot(n))
+  }
+  // Refit an implicit binary tree of swept span bounds. Adjacent spans
+  // and their immediate neighbours are handled by bend and twist limits.
+  function query(i: number, node: number) {
+    if (!boxes[spans+i]!.intersectsBox(boxes[node]!)) return
+    if (node >= spans) {
+      if (node-spans >= i+3) pair(i*2, (node-spans)*2)
+      return
+    }
+    query(i, node*2)
+    query(i, node*2+1)
+  }
+  function prepare() {
+    count = 0
+    for (let i = 0; i < spans; i++) {
+      const j = i*2
+      const a = before[j]!, b = before[j+1]!, c = before[j+2]!, d = before[j+3]!
+      boxes[spans+i]!.makeEmpty().expandByPoint(a).expandByPoint(b).expandByPoint(c).expandByPoint(d)
+        .expandByPoint(points[j]!).expandByPoint(points[j+1]!).expandByPoint(points[j+2]!).expandByPoint(points[j+3]!)
+        .expandByScalar(1)
+      const { across, along, normal } = frames[i]!
+      across.addVectors(b, d).sub(a).sub(c).normalize()
+      along.addVectors(c, d).sub(a).sub(b).normalize()
+      normal.crossVectors(across, along).normalize()
+    }
+    for (let i = spans-1; i; i--) boxes[i]!.copy(boxes[i*2]!).union(boxes[i*2+1]!)
+    for (let i = 0; i < spans-3; i++) query(i, 1)
+  }
+  function project(first: number) {
+    let worst = 0
+    for (let k = 0; k < count; k++) {
+      const { a, b, n } = contacts[k]!
+      let i = a, j = b
+      for (let t = 1; t < 4; t++) {
+        if (points[a+t]!.dot(n) > points[i]!.dot(n)) i = a+t
+        if (points[b+t]!.dot(n) < points[j]!.dot(n)) j = b+t
+      }
+      // Leave room for the cubic rails between corners, well inside the
+      // 2.4 mm spacing of the printed coil. Slide freely in the plane.
+      const overlap = clearance + points[i]!.dot(n) - points[j]!.dot(n)
+      if (overlap <= 0) continue
+      worst = Math.max(worst, overlap)
+      if (i >= first) points[i]!.addScaledVector(n, -overlap/2)
+      points[j]!.addScaledVector(n, i >= first ? overlap/2 : overlap)
+    }
+    return worst
+  }
+  return { prepare, project }
+}
+
 // Two rails in outlet-local millimetres. Each pair of crossbars has two
 // diagonals to resist shear. Render more finely than the simulation.
 export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: Grab) {
@@ -76,6 +177,7 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
   const points = rest.map(p => p.clone())
   const velocity = points.map(() => new Vector3())
   const before = points.map(p => p.clone())
+  const contact = selfContact(points, before)
   const delta = new Vector3()
   const row = (s: number) => Math.min(Math.floor(s * segments), length * segments - 1) * 2
   // Use the same cubic weights for the grip and the fine mesh. Sharing
@@ -106,6 +208,7 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
   const norm = grip.reduce((sum, p) => sum + (p.i < 2 ? 0 : p.weight ** 2), 0)
   const start = sample(grab.s, 0).lerp(sample(grab.s, 1), u)
   const target = start.clone()
+  const destination = start.clone()
   const shift = new Vector3()
   // Maximum reach measured along the material, including diagonal pulls.
   const reach = points.map((_, i) =>
@@ -206,13 +309,13 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
   return {
     sample,
     move(offset: Vector3) {
-      target.copy(start).add(offset)
-      support(target)
+      destination.copy(start).add(offset)
+      support(destination)
       let tension = 0
       for (let i = 0; i < 2; i++) {
-        delta.subVectors(target, rest[i]!)
+        delta.subVectors(destination, rest[i]!)
         tension = Math.max(tension, delta.length() - reach[i]!)
-        if (delta.length() > reach[i]!) target.copy(rest[i]!).add(delta.setLength(reach[i]!))
+        if (delta.length() > reach[i]!) destination.copy(rest[i]!).add(delta.setLength(reach[i]!))
       }
       return tension > settings.tearThreshold!
     },
@@ -222,6 +325,7 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
       // Tear overtravel updates the target but hasn't moved the displayed
       // strip. Recoil about the actual last grip, not that pending target.
       target.copy(sample(grab.s, 0)).lerp(sample(grab.s, 1), u)
+      destination.copy(target)
       // Remove the hanging load without resetting positions or momentum.
       const natural = curl(length, 0, false)
       rest.forEach((p, i) => {
@@ -231,29 +335,48 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
       start.set(0, 0, 0)
       for (const { i, weight } of grip) start.addScaledVector(rest[i]!, weight)
     },
-    // Fixed 120 Hz semi-implicit integration followed by distance projection.
-    tick() {
-      const first = attached ? 2 : 0
+    tick,
+  }
+  function gripPosition() {
+    target.set(0, 0, 0)
+    for (const { i, weight } of grip) target.addScaledVector(points[i]!, weight)
+    return target.distanceTo(destination)
+  }
+  // Fixed 120 Hz semi-implicit integration followed by distance projection.
+  function tick() {
+    // Split abrupt pointer jumps into short pulls. Bound extra work by
+    // span count; long rolls can catch up over subsequent ticks. Tear
+    // tension above always uses the full pointer displacement.
+    const first = attached ? 2 : 0
+    const maxPull = 11
+    const distance = held ? gripPosition() : 0
+    const steps = Math.max(1, Math.min(Math.ceil(distance / maxPull), Math.ceil(100 / (length * segments))))
+    const dt = 1 / steps
+    for (let substep = 0; substep < steps; substep++) {
+      if (held) {
+        const remaining = substep ? gripPosition() : distance
+        target.lerp(destination, Math.min(1, maxPull / remaining))
+      }
       shift.subVectors(target, start)
       for (let i = first; i < points.length; i++) {
         const p = points[i]!
-        const speed = velocity[i]!.multiplyScalar(1 - settings.damping! * (attached ? .14 : .085))
+        const speed = velocity[i]!.multiplyScalar(1 - dt * settings.damping! * (attached ? .14 : .085))
         before[i]!.copy(p)
         // The tail's rest frame moves with the hand. Once the outlet
         // releases, both ends recoil in that frame. Gravity and rigid
         // motion are handled separately by the viewport collision body.
         delta.subVectors(rest[i]!, p)
         if (!attached || (held && i >= index)) delta.add(shift)
-        speed.addScaledVector(delta, (attached && held ? .42 : 1.55) * settings.curlStrength!)
+        speed.addScaledVector(delta, dt * (attached && held ? .42 : 1.55) * settings.curlStrength!)
         // Difference of neighbouring tangents relative to the rest bend,
         // with one-sided derivatives at both free ends.
         for (const j of [i - 2, i + 2]) {
           if (j < 0 || j >= points.length) continue
           delta.subVectors(points[j]!, p).sub(rest[j]!).add(rest[i]!)
-          speed.addScaledVector(delta, 14 * settings.curlStrength!)
+          speed.addScaledVector(delta, dt * 14 * settings.curlStrength!)
         }
       }
-      for (let i = first; i < points.length; i++) points[i]!.addScaledVector(velocity[i]!, 1 / 120)
+      for (let i = first; i < points.length; i++) points[i]!.addScaledVector(velocity[i]!, dt / 120)
       const radius = settings.bendRadius!
       const limit = step / radius
       const minCosine = Math.cos(limit)
@@ -265,10 +388,13 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
       const passes = held ? 16 : 10
       // Bound the extra work for tight folds. Leave a little compliance
       // when radius, shell contact and the pointer position conflict.
+      let correction = 0
       for (let pass = 0; pass < passes + 12; pass++) {
         const finish = pass >= passes
         if (finish) {
           // Resolve residual stretch and sharp turns without repinning.
+          // A hard collision can also shear the crossbars out of shape.
+          if (correction > clearance) projectLengths()
           for (let i = 2; i < points.length; i++) constrain(i - 2, i, step)
         } else {
           if (held) pin()
@@ -285,12 +411,20 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
           const joint = pass % 2 ? points.length - 1 - i : i
           worst = Math.max(worst, bend(joint, limit, minCosine, finish ? 0 : resistance))
         }
+        // Let the pull propagate before finding the swept contacts.
+        if (pass === 3) contact.prepare()
+        if (pass >= 3) correction = contact.project(first)
         if (pass >= passes + 3 && worst < limit * 1.35) break
       }
-      for (let i = first; i < points.length; i++) {
-        velocity[i]!.subVectors(points[i]!, before[i]!).multiplyScalar(120).clampLength(0, 1250)
+      // Solving one contact can push a neighbouring turn into another.
+      contact.prepare()
+      for (let pass = 0; pass < 8; pass++) {
+        if (contact.project(first) < .1) break
       }
-    },
+      for (let i = first; i < points.length; i++) {
+        velocity[i]!.subVectors(points[i]!, before[i]!).multiplyScalar(120 / dt).clampLength(0, 1250)
+      }
+    }
   }
 }
 
