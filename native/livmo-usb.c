@@ -21,21 +21,28 @@ static void check(int rc, const char *operation) {
     if (rc < 0) errx(1, "%s: %s", operation, libusb_error_name(rc));
 }
 
-static void open_printer(void) {
+enum { LW450 = 0x0020, TURBO = 0x0021, TWIN = 0x0022 };
+
+static uint16_t open_printer(void) {
     check(libusb_init_context(NULL, NULL, 0), "Initialize USB");
     atexit(close_printer);
     libusb_device **devices;
     ssize_t count = libusb_get_device_list(NULL, &devices);
     check((int)count, "List USB devices");
+    libusb_device *match = NULL;
+    uint16_t product = 0;
     for (ssize_t i = 0; i < count; i++) {
         struct libusb_device_descriptor desc;
         if (libusb_get_device_descriptor(devices[i], &desc) ||
-            desc.idVendor != 0x0922 || desc.idProduct != 0x0022) continue;
-        if (printer) errx(1, "Multiple 450 Twin Turbos connected");
-        check(libusb_open(devices[i], &printer), "Open 450 Twin Turbo");
+            desc.idVendor != 0x0922) continue;
+        if (desc.idProduct != LW450 && desc.idProduct != TURBO && desc.idProduct != TWIN) continue;
+        if (match) errx(1, "Multiple supported DYMO printers connected");
+        match = devices[i];
+        product = desc.idProduct;
     }
+    if (!match) errx(2, "USB printer disconnected");
+    check(libusb_open(match, &printer), "Open DYMO printer");
     libusb_free_device_list(devices, 1);
-    if (!printer) errx(2, "USB printer disconnected");
     struct libusb_config_descriptor *config;
     check(libusb_get_active_config_descriptor(libusb_get_device(printer), &config), "USB configuration");
     for (int i = 0; i < config->bNumInterfaces; i++) {
@@ -53,6 +60,7 @@ static void open_printer(void) {
     }
     libusb_free_config_descriptor(config);
     if (!in || !out) errx(1, "Missing printer USB endpoints");
+    return product;
 }
 
 static void send_bytes(uint8_t *bytes, int size) {
@@ -135,15 +143,24 @@ static void emit(bool offline, uint8_t *data, int size) {
 }
 
 int main(int argc, char **argv) {
-    if (argc == 2 && !strcmp(argv[1], "status")) {
-        open_printer();
-        printf("%u\n", status());
+    if (argc == 2 && (!strcmp(argv[1], "status") || !strcmp(argv[1], "status-json"))) {
+        unsigned product = open_printer();
+        unsigned bits = status();
+        if (!strcmp(argv[1], "status-json"))
+            printf("{\"productId\":%u,\"status\":%u}\n", product, bits);
+        else printf("%u\n", bits);
         return 0;
     }
-    if (argc != 4 || (strcmp(argv[1], "encode") && strcmp(argv[1], "print")) ||
+    bool offline = argc > 1 && !strcmp(argv[1], "encode");
+    if ((argc != 4 && !(offline && argc == 5)) || (!offline && strcmp(argv[1], "print")) ||
         (strcmp(argv[2], "Left") && strcmp(argv[2], "Right")))
-        errx(1, "Usage: livmo-usb status | (encode|print) (Left|Right) label.pdf");
-    bool offline = !strcmp(argv[1], "encode");
+        errx(1, "Usage: livmo-usb status | status-json | print (Left|Right) label.pdf | encode (Left|Right) label.pdf [32|33|34]");
+    uint16_t product = TWIN;
+    if (argc == 5) {
+        if (!strcmp(argv[4], "32")) product = LW450;
+        else if (!strcmp(argv[4], "33")) product = TURBO;
+        else if (strcmp(argv[4], "34")) errx(1, "Unsupported product ID");
+    }
     CGDataProviderRef provider = CGDataProviderCreateWithFilename(argv[3]);
     if (!provider) errx(1, "Cannot open PDF");
     CGPDFDocumentRef doc = CGPDFDocumentCreateWithProvider(provider);
@@ -164,9 +181,12 @@ int main(int argc, char **argv) {
         27,'q', !strcmp(argv[2], "Left") ? '1' : '2'};
     uint8_t eject[] = {27,'E'};
     memset(reset, 27, sizeof reset);
-    if (!offline) open_printer();
+    if (!offline) product = open_printer();
+    if (product != TWIN && !strcmp(argv[2], "Right"))
+        errx(1, "Right roll requires a 450 Twin Turbo");
     emit(offline, reset, sizeof reset);
-    emit(offline, setup, sizeof setup);
+    // Only the Twin Turbo understands the final three bytes (ESC q n).
+    emit(offline, setup, product == TWIN ? sizeof setup : sizeof setup - 3);
     for (size_t i = 0; i < count; i++) {
         if (!offline) ready();
         emit(offline, pages[i].data, pages[i].size);

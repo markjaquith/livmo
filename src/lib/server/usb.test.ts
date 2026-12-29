@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { printLabel } from './printer';
 import { decodeStatus, usbHelper } from './usb';
 
@@ -9,13 +9,28 @@ test('USB status distinguishes ready, feeding, paper out and error', () => {
  expect([3, 0x43, 0x23, 0x83].map(decodeStatus)).toEqual(['Idle','Busy','Out of labels','Printer error']);
 });
 
-test('offline Twin Turbo stream selects roll, prints identical pages and ejects once', async () => {
+test('offline 30252 streams select rolls only on Twin Turbo, repeat pages and eject once', async () => {
  execFileSync('make', ['-C','native']);
  const result = await printLabel({text:'Livmo USB'}, true, 2);
  try {
-  const encode = (roll:string) => execFileSync(usbHelper, ['encode',roll,result.pdfPath]);
+  const encode = (roll:string, ...pid:string[]) => execFileSync(usbHelper, ['encode',roll,result.pdfPath,...pid]);
   const left = encode('Left');
   const right = encode('Right');
+  expect(left.equals(encode('Left','34'))).toBe(true);
+  expect(right.equals(encode('Right','34'))).toBe(true);
+  expect(left.subarray(0,156).equals(Buffer.alloc(156,27))).toBe(true);
+  expect(left.subarray(156,167).toString()).toBe('\x1bQ\0\0\x1bB\0\x1bh\x1be');
+  const single = Buffer.concat([left.subarray(0,167),left.subarray(170)]);
+  for (const pid of ['32','33']) {
+   expect(encode('Left',pid).equals(single)).toBe(true);
+   const rejected = spawnSync(usbHelper,['encode','Right',result.pdfPath,pid]);
+   expect(rejected.status).toBe(1);
+   expect(rejected.stdout.length).toBe(0);
+   expect(rejected.stderr.toString()).toContain('Right roll');
+  }
+  for (const pid of ['35','0x20','32junk']) {
+   expect(spawnSync(usbHelper,['encode','Left',result.pdfPath,pid]).status).toBe(1);
+  }
   expect(left.subarray(167,170).toString()).toBe('\x1bq1');
   expect(right.subarray(167,170).toString()).toBe('\x1bq2');
   expect(left.subarray(170).equals(right.subarray(170))).toBe(true);
@@ -36,4 +51,26 @@ test('offline Twin Turbo stream selects roll, prints identical pages and ejects 
   expect(pages[0].equals(pages[1])).toBe(true);
   expect(left.subarray(offset).toString()).toBe('\x1bE');
  } finally { rmSync(dirname(result.pdfPath), {recursive:true,force:true}); }
+});
+
+test('fake USB identifies one supported device and rejects ambiguous or invalid jobs before transfer', async () => {
+ const {pdfPath} = await printLabel({text:'USB detection'}, true);
+ const dir = dirname(pdfPath);
+ try {
+  execFileSync('make',['-C','native','fake-usb',`TEST_DIR=${dir}`]);
+  const run = (pids:string, ...args:string[]) => spawnSync(join(dir,'fake-usb'),args,{
+   encoding:'utf8', env:{...process.env,TEST_PIDS:pids,FORBID_TRANSFER:args[0]==='print' ? '1' : undefined}
+  });
+  for (const pid of ['32','33','34']) {
+   expect(run(pid,'status-json').stdout).toBe(`{"productId":${pid},"status":3}\n`);
+   expect(run(pid,'status').stdout).toBe('3\n');
+   if (pid !== '34') expect(run(pid,'print','Right',pdfPath).stderr).toContain('Right roll');
+  }
+  expect(run('','status-json').status).toBe(2);
+  for (const pids of ['32 33','33 34','34 34']) {
+   expect(run(pids,'status-json').stderr).toContain('Multiple supported');
+   expect(run(pids,'print','Left',pdfPath).stderr).toContain('Multiple supported');
+  }
+  expect(run('32','print','Right',pdfPath,'34').stderr).toContain('Usage:');
+ } finally { rmSync(dir,{recursive:true,force:true}); }
 });
