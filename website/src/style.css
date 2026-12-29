@@ -6,6 +6,7 @@
   --muted: #625e55;
   /* Site controls and the dev panel use levels through 100. */
   --paper-layer: 101;
+  overflow-x: clip;
   font-family: 'Archivo Variable', Arial, sans-serif;
   color: var(--ink);
   background: var(--paper);
@@ -77,11 +78,17 @@ p { max-width: 43ch; line-height: 1.48; font-size: clamp(17px, 1.38vw, 21px); ma
 #printer { position: relative; width: 100%; aspect-ratio: 1.25; min-width: 0; }
 #printer canvas { display: block; max-width: 100%; }
 .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
+.printer-stage { position: relative; }
 .attached-label {
-  position: fixed;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   z-index: var(--paper-layer);
   pointer-events: none;
 }
+.attached-label.expanded { top: -50%; left: -50%; width: 200%; height: 200%; }
 .torn-label {
   position: fixed;
   left: 0;

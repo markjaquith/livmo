@@ -678,25 +678,13 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   const foreground = document.createElement('canvas')
   foreground.className = 'attached-label'
   foreground.setAttribute('aria-hidden', 'true')
-  document.body.append(foreground)
+  container.after(foreground)
   let factor = 1
-  function position() {
-    const box = canvas.getBoundingClientRect()
-    const style = foreground.style
-    style.left = `${box.left - (factor - 1) * box.width / 2}px`
-    style.top = `${box.top - (factor - 1) * box.height / 2}px`
-    style.width = `${box.width * factor}px`
-    style.height = `${box.height * factor}px`
-  }
   function align(scale: number) {
     factor = scale
-    position()
+    foreground.classList.toggle('expanded', scale === 2)
   }
-  window.addEventListener('scroll', position, { passive: true })
-  window.addEventListener('resize', position)
   function remove() {
-    window.removeEventListener('scroll', position)
-    window.removeEventListener('resize', position)
     foreground.remove()
     canvas.remove()
   }
@@ -793,7 +781,6 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     renderer.setSize(width * factor, height * factor, false)
     canvas.width = Math.floor(width * renderer.getPixelRatio())
     canvas.height = Math.floor(height * renderer.getPixelRatio())
-    position()
     camera.aspect = width / height
     camera.zoom = Math.min(1, camera.aspect / 1.25)
     camera.updateProjectionMatrix()
