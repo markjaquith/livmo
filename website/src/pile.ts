@@ -19,6 +19,21 @@ export function projectStrip(length: number, sample: Ribbon['sample'], project: 
 }
 type Rows = ReturnType<typeof projectStrip>
 
+// The collision hull spans empty space inside curls. Use the union of the
+// actual bands for input so those gaps pass clicks through to the page.
+function paperClip(rows: Rows, w: number, h: number) {
+  const point = (p: Vector3) => `${(p.x + w).toFixed(2)} ${(p.y + h).toFixed(2)}`
+  let path = ''
+  for (let i = 1; i < rows.length; i++) {
+    const [a, b] = rows[i - 1]!
+    const [c, d] = rows[i]!
+    // Wind both faces alike so overlapping turns don't cancel.
+    const front = (b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x)
+    path += `M${(front ? [a, b, d, c] : [a, c, d, b]).map(point).join(' ')}Z`
+  }
+  return `path('${path}')`
+}
+
 // Short affine bands keep the original ink and expose the unprinted back
 // on turns of the coil. Also used by the software printer.
 export function paint(ctx: CanvasRenderingContext2D, maps: CanvasTexture[], rows: Rows, travel = 1) {
@@ -225,7 +240,7 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
         canvas.style.height = `${2*h}px`
         ctx.setTransform(ratio, 0, 0, ratio, w*ratio, h*ratio)
         paint(ctx, maps, rows)
-        canvas.style.clipPath = `polygon(${outline.map(p => `${w+p.x}px ${h+p.y}px`).join(',')})`
+        canvas.style.clipPath = paperClip(rows, w, h)
         if (ticks === 168) maps.length = 0
       }
       const { x, y } = body.position

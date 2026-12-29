@@ -70,7 +70,7 @@ type Strip = (maps: T.CanvasTexture[], travel: number, paper?: Ribbon, flex?: nu
 const guideInset = .025
 const paperLeft = 4.86 - 7.84 / 2 + 7.84 * guideInset
 
-function spool(canvas: HTMLCanvasElement, draw: Strip, describe: (text: string) => void,
+function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, draw: Strip, describe: (text: string) => void,
   tear: HTMLButtonElement, clear: HTMLButtonElement, hit: (e: PointerEvent) => Grab | undefined,
   projection: () => Project, rotate?: (dx: number) => void) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -204,10 +204,22 @@ function spool(canvas: HTMLCanvasElement, draw: Strip, describe: (text: string) 
   }
   canvas.style.touchAction = 'pinch-zoom'
   canvas.style.cursor = 'grab'
-  canvas.onpointerdown = e => {
+  function press(e: PointerEvent) {
     if (!e.isPrimary || e.button !== 0 || pointer !== undefined || automatic) return
+    const onStage = e.target === canvas
+    if (!onStage) {
+      if (e.target instanceof Element && e.target.closest('.torn-label')) return
+      const box = foreground.getBoundingClientRect()
+      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) return
+    }
     const pick = !frame && maps.length ? hit(e) : undefined
-    if (!pick && !rotate) return
+    if (!pick && (!onStage || !rotate)) return
+    // Visible stock can cover another control. Only intercept its real
+    // surface; the transparent foreground itself never takes input.
+    if (!onStage) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
     canvas.setPointerCapture(e.pointerId)
     pointer = e.pointerId
     lastX = e.clientX
@@ -217,6 +229,13 @@ function spool(canvas: HTMLCanvasElement, draw: Strip, describe: (text: string) 
     canvas.style.cursor = 'grabbing'
     if (pick) begin(pick)
   }
+  window.addEventListener('pointerdown', press, true)
+  // Touch-action is chosen from the original hit element before capture.
+  // A control underneath the paper may otherwise start scrolling the page.
+  function preventPan(e: TouchEvent) {
+    if (grab && pointer !== undefined && e.cancelable) e.preventDefault()
+  }
+  window.addEventListener('touchstart', preventPan, { capture: true, passive: false })
   function move(e: PointerEvent) {
     if (pointer !== e.pointerId) return
     if (loose) loose.move(e)
@@ -279,6 +298,8 @@ function spool(canvas: HTMLCanvasElement, draw: Strip, describe: (text: string) 
       if (motion.matches) rip()
     },
     destroy() {
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('touchstart', preventPan, true)
       window.removeEventListener('blur', finish)
       if (import.meta.env.DEV) window.removeEventListener('livmo:physics-change', tune)
       finish()
@@ -292,8 +313,9 @@ function spool(canvas: HTMLCanvasElement, draw: Strip, describe: (text: string) 
   }
 }
 
-function fallback(canvas: HTMLCanvasElement) {
+function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, align: (factor: number) => void) {
   const c = canvas.getContext('2d')!
+  const ink = foreground.getContext('2d')!
   canvas.width = 1000
   canvas.height = 800
   const left = 705 - 185 + 370 * guideInset
@@ -353,6 +375,15 @@ function fallback(canvas: HTMLCanvasElement) {
     lettering(c, 'DYMO', 379, 27, 94, '#69b8fa')
     lettering(c, 'LabelWriter® 450 Twin Turbo', 579, 37, 490, '#ddd')
     const length = maps.length - 1 + travel
+    const factor = paper ? 2 : 1
+    align(factor)
+    if (foreground.width !== 1000 * factor) {
+      foreground.width = 1000 * factor
+      foreground.height = 800 * factor
+    }
+    ink.resetTransform()
+    ink.clearRect(0, 0, foreground.width, foreground.height)
+    ink.translate((factor - 1) * 500, (factor - 1) * 400)
     bands = detail(length)
     const point = curl(length, flex)
     oblique = .45 * T.MathUtils.smoothstep(length, 2, 5)
@@ -361,11 +392,11 @@ function fallback(canvas: HTMLCanvasElement) {
       const { y, z } = point(s)
       return new T.Vector3(side * stockWidth, y, z)
     }), p => {
-      scale = Math.min(scale, 348 / Math.abs(p.y), 460 / Math.abs(p.x + p.z * oblique))
+      scale = Math.min(scale, 348 * factor / Math.abs(p.y), 460 * factor / Math.abs(p.x + p.z * oblique))
       return p
     })
     rows = rows.map(([a, b]) => [project(a), project(b)] as const)
-    order = paint(c, maps, rows, travel).reverse()
+    order = paint(ink, maps, rows, travel).reverse()
   }
   return { draw, projection, hit }
 }
@@ -525,6 +556,9 @@ function build(scene: T.Scene) {
     strip.geo.setAttribute('color', new T.BufferAttribute(new Float32Array((rows + 1) * 6), 3))
     const sheet = mesh(strip.geo, mat)
     const reverse = mesh(strip.geo, backing)
+    sheet.layers.set(1)
+    // Also cast shadows in the printer pass without painting the backing.
+    reverse.layers.enable(1)
     reverse.castShadow = true
     reverse.visible = false
     sheet.visible = false
@@ -592,7 +626,7 @@ function build(scene: T.Scene) {
     const index = paper.findIndex(p => p.sheet === hit.object || p.reverse === hit.object)
     if (index >= 0) return { point: hit.point, u: hit.uv.x, s: index + hit.uv.y }
   }
-  return { feed, pick, bounds }
+  return { feed, pick, bounds, backing }
 }
 
 function studio(scene: T.Scene) {
@@ -639,25 +673,55 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     canvas.setAttribute('aria-label', `DYMO LabelWriter 450 Twin Turbo${text ? ` showing “${text}”` : ', empty'}`)
   }
   container.append(canvas)
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true })
+  // Keep the interactive printer at its layout size. The foreground can
+  // extend past all four edges during a pull without widening the page.
+  const foreground = document.createElement('canvas')
+  foreground.className = 'attached-label'
+  foreground.setAttribute('aria-hidden', 'true')
+  document.body.append(foreground)
+  let factor = 1
+  function position() {
+    const box = canvas.getBoundingClientRect()
+    const style = foreground.style
+    style.left = `${box.left - (factor - 1) * box.width / 2}px`
+    style.top = `${box.top - (factor - 1) * box.height / 2}px`
+    style.width = `${box.width * factor}px`
+    style.height = `${box.height * factor}px`
+  }
+  function align(scale: number) {
+    factor = scale
+    position()
+  }
+  window.addEventListener('scroll', position, { passive: true })
+  window.addEventListener('resize', position)
+  function remove() {
+    window.removeEventListener('scroll', position)
+    window.removeEventListener('resize', position)
+    foreground.remove()
+    canvas.remove()
+  }
+  const gl = foreground.getContext('webgl2', { alpha: true, antialias: true })
   if (!gl) {
-    const { draw, hit, projection } = fallback(canvas)
-    const strip = spool(canvas, draw, describe, tear, clear, hit, projection)
+    const { draw, hit, projection } = fallback(canvas, foreground, align)
+    const strip = spool(canvas, foreground, draw, describe, tear, clear, hit, projection)
     return {
       ...strip,
       destroy() {
         strip.destroy()
-        canvas.remove()
+        remove()
       },
     }
   }
 
-  const renderer = new T.WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true })
+  const printer = canvas.getContext('2d')!
+  const renderer = new T.WebGLRenderer({ canvas: foreground, context: gl, alpha: true, antialias: true })
+  renderer.autoClear = false
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   const scene = new T.Scene()
   studio(scene)
-  const { feed, pick, bounds } = build(scene)
+  scene.traverse(object => { if (object instanceof T.Light) object.layers.enable(1) })
+  const { feed, pick, bounds, backing } = build(scene)
   const camera = new T.PerspectiveCamera(20, 1, 1, 160)
   const home = -.48
   let yaw = home
@@ -680,8 +744,8 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     let distance = 63 + 2 * extension + room
     // Fit the whole strip, including the oldest end and a pulled-out
     // span, to the actual camera frustum at every rotation.
-    function include(box: T.Box3) {
-      const slope = Math.tan(camera.fov * Math.PI / 360) / camera.zoom * .96
+    function include(box: T.Box3, margin = 1) {
+      const slope = Math.tan(camera.fov * Math.PI / 360) / camera.zoom * .96 * margin
       for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) {
         for (const z of [box.min.z, box.max.z]) {
           const p = new T.Vector3(x, y, z).sub(focus)
@@ -690,13 +754,34 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
         }
       }
     }
-    if (!bounds.isEmpty()) include(bounds)
+    if (!bounds.isEmpty()) include(bounds, factor)
     if (focus.z || focus.y !== center) include(new T.Box3(new T.Vector3(-10.7, 0, -7.2), new T.Vector3(10.7, 13, 7.8)))
     camera.far = Math.max(160, distance * 3)
-    camera.updateProjectionMatrix()
     camera.position.copy(focus).addScaledVector(outward, distance)
     camera.lookAt(focus)
+    const zoom = camera.zoom
+    camera.zoom /= factor
+    camera.updateProjectionMatrix()
+    // Copy the printer into its own canvas, then keep its depth buffer
+    // for the paper pass so the housing still hides stock at rear angles.
+    renderer.clear()
+    backing.colorWrite = backing.depthWrite = false
+    renderer.shadowMap.autoUpdate = true
     renderer.render(scene, camera)
+    const x = (foreground.width - canvas.width) / 2
+    const y = (foreground.height - canvas.height) / 2
+    printer.clearRect(0, 0, canvas.width, canvas.height)
+    printer.drawImage(foreground, -x, -y)
+    renderer.clearColor()
+    if (!bounds.isEmpty()) {
+      backing.colorWrite = backing.depthWrite = true
+      renderer.shadowMap.autoUpdate = false
+      camera.layers.set(1)
+      renderer.render(scene, camera)
+      camera.layers.set(0)
+    }
+    camera.zoom = zoom
+    camera.updateProjectionMatrix()
   }
   function redraw() {
     if (!frame) frame = requestAnimationFrame(render)
@@ -705,7 +790,10 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     const { clientWidth: width, clientHeight: height } = canvas
     if (!width || !height) return
     renderer.setPixelRatio(Math.min(2, Math.max(1.5, devicePixelRatio)))
-    renderer.setSize(width, height, false)
+    renderer.setSize(width * factor, height * factor, false)
+    canvas.width = Math.floor(width * renderer.getPixelRatio())
+    canvas.height = Math.floor(height * renderer.getPixelRatio())
+    position()
     camera.aspect = width / height
     camera.zoom = Math.min(1, camera.aspect / 1.25)
     camera.updateProjectionMatrix()
@@ -715,6 +803,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   observer.observe(container)
   resize()
   const ray = new T.Raycaster()
+  ray.layers.enable(1)
   function hit(e: PointerEvent): Grab | undefined {
     const box = canvas.getBoundingClientRect()
     const view = camera.clone()
@@ -739,7 +828,12 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
       return new T.Vector3(box.left + (1 + q.x) * box.width / 2, box.top + (1 - q.y) * box.height / 2, -q.z)
     }
   }
-  const strip = spool(canvas, (maps, travel, paper, flex) => {
+  const strip = spool(canvas, foreground, (maps, travel, paper, flex) => {
+    const scale = paper ? 2 : 1
+    if (factor !== scale) {
+      align(scale)
+      renderer.setSize(canvas.clientWidth * scale, canvas.clientHeight * scale, false)
+    }
     extension = T.MathUtils.clamp(maps.length - 2 + travel, 0, 1)
     hanging = T.MathUtils.smoothstep(maps.length - 1 + travel, 2.75, 4)
     feed(maps, travel, paper, flex)
@@ -775,7 +869,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
       })
       scene.environment?.dispose()
       renderer.dispose()
-      canvas.remove()
+      remove()
     },
   }
 }

@@ -19,7 +19,7 @@ panel.innerHTML = `
     #physics-panel {
       position: fixed;
       z-index: 100;
-      left: max(.75rem, env(safe-area-inset-left));
+      right: max(.75rem, env(safe-area-inset-right));
       bottom: max(.75rem, env(safe-area-inset-bottom));
       background: var(--ink);
       color: var(--paper);

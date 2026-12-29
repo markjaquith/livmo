@@ -1,0 +1,141 @@
+// Check composited pixels as well as hit targets: captured paper deliberately
+// ignores pointer events, so elementFromPoint alone cannot prove it's visible.
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright-core'
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'],
+})
+try {
+  for (const mobile of [true, false]) {
+    const viewport = mobile ? { width: 390, height: 844 } : { width: 1440, height: 940 }
+    const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile })
+    const errors = []
+    page.on('pageerror', e => errors.push(e.message))
+    await page.goto(process.argv[2] ?? 'http://localhost:4321')
+    const stage = page.locator('#printer canvas[tabindex]')
+    const loose = page.locator('.torn-label')
+    await stage.waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    await page.click('#mute')
+    await page.click('[data-livmo-phone] button')
+    await page.waitForSelector('#tear:enabled')
+    await stage.evaluate(c => c.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await page.waitForTimeout(950)
+    const box = await stage.boundingBox()
+    const at = (x, y) => ({ x: box.x + x * box.width, y: box.y + y * box.height })
+    const center = async selector => {
+      const b = await page.locator(selector).boundingBox()
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+    }
+    const session = await page.context().newCDPSession(page)
+    const touch = (type, point) => session.send('Input.dispatchTouchEvent', {
+      type, touchPoints: point ? [point] : [],
+    })
+    async function down(point) {
+      if (mobile) return touch('touchStart', point)
+      await page.mouse.move(point.x, point.y)
+      await page.mouse.down()
+    }
+    async function move(point) {
+      if (mobile) await touch('touchMove', point)
+      else await page.mouse.move(point.x, point.y, { steps: 5 })
+      await page.waitForTimeout(160)
+    }
+    const up = () => mobile ? touch('touchEnd') : page.mouse.up()
+    // Turn the real buttons into solid markers without changing their stacking.
+    await page.addStyleTag({ content: `
+      astro-dev-toolbar { display: none !important; }
+      #tear, #mute, #clear-pile, #physics-panel, .handset button {
+        background: magenta !important; color: transparent !important;
+        opacity: 1 !important; border: 0 !important;
+      }
+      #tear svg, #mute svg, #physics-panel summary { visibility: hidden !important; }
+      #tear { box-shadow: 0 0 0 7px magenta; }
+    ` })
+    async function visible(point, expected, label) {
+      const png = await page.screenshot()
+      if (process.env.CAPTURE_DIR) await Bun.write(`${process.env.CAPTURE_DIR}/overlap-${mobile}.png`, png)
+      const coverage = await page.evaluate(async ({ point, image }) => {
+        const png = await fetch(`data:image/png;base64,${image}`).then(r => r.blob())
+        const bitmap = await createImageBitmap(png)
+        const c = document.createElement('canvas').getContext('2d')
+        c.drawImage(bitmap, Math.round(point.x) - 4, Math.round(point.y) - 4, 9, 9, 0, 0, 9, 9)
+        const pixels = c.getImageData(0, 0, 9, 9).data
+        let paper = 0
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] < 240 || pixels[i+1] > 25 || pixels[i+2] < 240) paper++
+        }
+        return paper
+      }, { point, image: png.toString('base64') })
+      assert.ok(expected ? coverage > 45 : coverage < 5, `${label}: ${coverage}/81 non-marker pixels`)
+    }
+    const control = { x: at(.56, 0).x, y: (await center('#tear')).y }
+    await visible(control, false, 'uncovered button')
+    const grip = at(.644, .31)
+    // The dev panel is above the rest of the site. Put it over the coil
+    // and check that the paper can still be picked through this overlap.
+    const panel = page.locator('#physics-panel')
+    if (await panel.count()) {
+      await panel.evaluate((p, g) => {
+        Object.assign(p.style, { left: `${g.x - 40}px`, top: `${g.y - 20}px`, right: 'auto', bottom: 'auto' })
+      }, grip)
+      await visible(grip, true, 'attached above dev panel')
+    }
+    await down(grip)
+    assert.ok(await page.isDisabled('#tear'))
+    if (await panel.count()) await panel.evaluate(p => p.removeAttribute('style'))
+    for (let i = 1; i <= 5; i++) await move(at(.644 - .084 * i / 5, .31 + .77 * i / 5))
+    assert.ok(await page.isDisabled('#tear'), 'pull stays captured')
+    assert.ok(Math.abs((await stage.boundingBox()).y - box.y) < 1, 'pull does not scroll')
+    assert.equal(await loose.count(), 0)
+    assert.ok(control.y > box.y + box.height)
+    await visible(control, true, 'attached beyond stage')
+    await move(at(.45, 1.64))
+    await loose.waitFor({ timeout: 3000 })
+    await page.waitForTimeout(1550)
+    for (const selector of ['#tear', '[data-livmo-phone] button', '#clear-pile']) {
+      const point = await center(selector)
+      if (point.y > viewport.height) continue
+      await move(point)
+      await visible(point, true, `held above ${selector}`)
+    }
+    await move({ x: viewport.width / 2, y: viewport.height * .42 })
+    await page.waitForTimeout(400)
+    // Cover the drop zone with a real control at its original z-index.
+    await page.locator('#mute').evaluate(el => Object.assign(el.style, {
+      position: 'fixed', inset: '0', width: '100vw', height: '100vh',
+    }))
+    await up()
+    const exposed = () => page.evaluate(() => {
+      const paper = document.querySelector('.torn-label')
+      const box = paper.getBoundingClientRect()
+      for (let y = box.top + 6; y < box.bottom; y += 6) {
+        for (let x = box.left + 6; x < box.right; x += 6) {
+          if ([[0,0], [4,0], [-4,0], [0,4], [0,-4]].every(([dx,dy]) =>
+            document.elementFromPoint(x + dx, y + dy) === paper)) return { x, y }
+        }
+      }
+    })
+    await page.waitForTimeout(100)
+    assert.ok(await exposed(), 'falling strip above the page')
+    await page.waitForTimeout(3200)
+    const pick = await exposed()
+    assert.ok(pick && pick.y > viewport.height * .65, 'settled strip above the page')
+    const bounds = await loose.boundingBox()
+    const corner = { x: bounds.x + 1, y: bounds.y + 1 }
+    assert.equal(await page.evaluate(p => document.elementFromPoint(p.x, p.y)?.id, corner), 'mute')
+    await down(pick)
+    assert.ok(await loose.evaluate(el => el.classList.contains('held')), 're-grab')
+    await move({ x: viewport.width / 2, y: viewport.height / 2 })
+    assert.ok((await loose.boundingBox()).y < viewport.height * .6)
+    await up()
+    await page.mouse.click(20, 120)
+    assert.equal(await page.getAttribute('#mute', 'aria-pressed'), 'false')
+    assert.deepEqual(errors, [])
+    console.log(mobile ? 'mobile' : 'desktop', 'attached overflow, held, falling, settled, re-grab, click-through passed')
+    await page.close()
+  }
+} finally {
+  await browser.close()
+}

@@ -34,6 +34,7 @@ paths, the viewport pile, and the touch/software fallback in headless Chromium:
 bun x playwright-core install chromium --only-shell
 bun tests/paper.mjs http://localhost:4321
 bun tests/print-lock.mjs http://localhost:4321
+bun tests/label-layer.mjs http://localhost:4321
 bun tests/long-strip.mjs http://localhost:4321
 ```
 
