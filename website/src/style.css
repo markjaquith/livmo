@@ -51,6 +51,7 @@ h1 {
   font-stretch: 76%;
   margin-left: -.035em;
 }
+h1 > span { color: var(--red); }
 h2 { font-size: clamp(2.3rem, 4.3vw, 4.1rem); font-stretch: 88%; }
 p { max-width: 43ch; line-height: 1.48; font-size: clamp(17px, 1.38vw, 21px); margin: .8em 0 0; }
 .intro p { max-width: min(35ch, 94%); font-size: clamp(18px, 1.55vw, 24px); }
