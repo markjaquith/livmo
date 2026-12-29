@@ -5,6 +5,9 @@ import Phone from '../Phone.astro';
 
 const repo = 'https://github.com/markjaquith/livmo';
 const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
+const shareTitle = 'Livmo — Easy label printing from your phone';
+const shareDescription = 'Design and print labels from your phone or Mac with a DYMO LabelWriter 450, 450 Turbo or 450 Twin Turbo. No DYMO software required.';
+const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450 Twin Turbo prints “Hello, world!” beside the Livmo phone editor.';
 ---
 <!doctype html>
 <html lang="en">
@@ -14,6 +17,21 @@ const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
     <title>Livmo — Print labels on your Mac without DYMO software</title>
     <meta name="description" content="Design, save and print labels from a browser or terminal. Livmo connects your Mac directly to a DYMO LabelWriter 450, 450 Turbo or 450 Twin Turbo over USB." />
     <link rel="canonical" href={Astro.site} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Livmo" />
+    <meta property="og:url" content={Astro.site?.href} />
+    <meta property="og:title" content={shareTitle} />
+    <meta property="og:description" content={shareDescription} />
+    <meta property="og:image" content={new URL('/livmo-og.png', Astro.site).href} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={shareAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={shareTitle} />
+    <meta name="twitter:description" content={shareDescription} />
+    <meta name="twitter:image" content={new URL('/livmo-twitter.png', Astro.site).href} />
+    <meta name="twitter:image:alt" content={shareAlt} />
     <link rel="icon" href="/roll.svg" />
   </head>
   <body>

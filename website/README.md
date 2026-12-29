@@ -10,6 +10,11 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
+To refresh the Open Graph and Twitter images, start the dev server on port
+4321 and run `bun scripts/social-images.mjs` from `website/` in another
+terminal. Use `CHROMIUM_PATH` for an existing Chrome installation. Review and
+commit both `public/livmo-*.png` files.
+
 Check the production build locally:
 
 ```sh
