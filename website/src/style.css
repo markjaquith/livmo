@@ -160,7 +160,9 @@ section + section, footer {
   background: repeating-linear-gradient(90deg, #8e897e 0 9px, transparent 9px 17px) top / 100% 1px no-repeat;
 }
 .uninstall { align-items: center; }
-#phone p:first-child { margin-top: 0; }
+#phone { align-items: center; }
+#phone svg { width: min(100%, 650px); justify-self: center; }
+#phone a { font-weight: 700; }
 #features {
   grid-template-columns: repeat(4, 22%);
   row-gap: clamp(2rem, 3.5vw, 3.5rem);

@@ -120,11 +120,37 @@ const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
       <section id="phone">
         <div>
           <h2>Print from your phone.</h2>
+          <p>With an always-on Mac, you can connect Livmo directly to your Tailscale tailnet, so you can print right from your phone. Save the mobile-optimized web interface to your home screen and use it like an app.</p>
+          <p><a href={tailscale}>Set up Tailscale <span aria-hidden="true">↗</span></a></p>
         </div>
-        <div>
-          <p>If your Mac is always on, you can connect Livmo to your Tailscale tailnet, and print right from your phone. Save it to your home screen and use it like an app.</p>
-          <p><a href={tailscale}>Set up Tailscale</a></p>
-        </div>
+        <svg viewBox="0 0 520 180" role="img" aria-label="Your phone connects over Tailscale to your Mac, which sends the label to the printer over USB.">
+          <g fill="var(--paper)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M66 83Q88 30 125 45M199 45Q226 42 243 79" fill="none" stroke="var(--red)" stroke-dasharray="5 10" />
+            <g transform="rotate(-9 48 88)">
+              <rect x="14" y="22" width="68" height="132" rx="13" />
+              <path d="M41 31h14m-18 114h22"/>
+              <rect x="24" y="64" width="48" height="29" rx="4"/>
+              <path d="M32 74h26m-26 9h17" stroke-width="3"/>
+              <rect x="24" y="101" width="48" height="17" rx="8" fill="var(--red)" stroke="none"/>
+            </g>
+            <!-- Tailscale_icon_blk_rgb.svg from https://tailscale.com/press -->
+            <image href="/tailscale.svg" x="132" y="14" width="60" height="60" />
+            <path d="M308 115v30h78q16 0 16-16V98q0-12 14-12h15" fill="none" />
+            <rect x="239" y="36" width="126" height="88" rx="7" />
+            <path d="M239 106h126m-73 19-4 17m24-17 4 17m-39 3h50"/>
+            <rect x="270" y="53" width="64" height="37" rx="4" />
+            <path d="M281 66h34m-34 11h22" stroke="var(--red)"/>
+            <path d="M420 116V79q0-31 29-31h35q29 0 29 31v37z" />
+            <path d="M466 49v48m-37-1h75" />
+            <path d="M435 96h26l-5 46h-33q11-13 12-46Z" fill="var(--red)" stroke="none"/>
+            <path d="M441 107h12m-13 9h9" stroke="var(--paper)" stroke-width="3"/>
+            <path d="M436 83h7m36 0h7" stroke="var(--red)"/>
+          </g>
+          <g fill="currentColor" text-anchor="middle" font-weight="750" font-size="20">
+            <text x="162" y="97">Tailscale</text>
+            <text x="364" y="171">USB</text>
+          </g>
+        </svg>
       </section>
       <section id="install">
         <div>
