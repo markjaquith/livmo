@@ -124,23 +124,82 @@
     // Use the demo's normal submit path, without moving focus or opening
     // the mobile keyboard. Hand control to the visitor on first interaction.
     const demo = form.closest('.demo')!;
-    const cursor = form.querySelector<SVGElement>('.demo-pointer')!;
+    const cursor = form.querySelector<SVGSVGElement>('.demo-pointer')!;
     const greeting = 'Hello, world!';
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number;
+    let frame = 0;
     function cancel() {
       controller.abort();
       clearTimeout(timer);
+      cancelAnimationFrame(frame);
       cursor.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
+      cursor.remove();
     }
     for (const type of ['pointerdown', 'focusin', 'keydown', 'input', 'change']) {
       demo.addEventListener(type, cancel, { signal, capture: true });
     }
-    window.addEventListener('livmo:print', cancel, { signal });
+    window.addEventListener('livmo:print', () => { if (!intro) cancel(); }, { signal });
     window.addEventListener('pagehide', cancel, { signal });
+    function chooseTwin() {
+      const tab = demo.querySelector<HTMLButtonElement>('#tab-twin')!;
+      const select = demo.querySelector<HTMLSelectElement>('#printer-model')!;
+      function click() {
+        controller.abort();
+        // Both layouts use the tab's change handler. Don't open the
+        // native mobile picker or take focus away from the visitor.
+        tab.click();
+      }
+      if (reducedMotion.matches) {
+        timer = window.setTimeout(click, 300);
+        cursor.remove();
+        return;
+      }
+
+      // Leave the tilted, clipped phone screen at the exact fingertip.
+      const start = new DOMPoint(2, 2).matrixTransform(cursor.getScreenCTM()!);
+      const size = cursor.getBoundingClientRect().width;
+      cursor.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
+      document.body.append(cursor);
+      Object.assign(cursor.style, {
+        left: '0', top: '0', width: `${size}px`, opacity: '1', zIndex: '110',
+      });
+      const arrow = cursor.querySelector<SVGElement>('.arrow')!;
+      const hand = cursor.querySelector<SVGElement>('.hand')!;
+      const origin = { x: start.x + scrollX, y: start.y + scrollY };
+      const begun = performance.now();
+      function move(now: number) {
+        const target = tab.offsetWidth ? tab : select;
+        const box = target.getBoundingClientRect();
+        const t = Math.min(1, Math.max(0, now - begun) / 720);
+        const ease = t * t * (3 - 2 * t);
+        const x = origin.x + (box.left + scrollX + box.width * .68 - origin.x) * ease;
+        const y = origin.y + (box.top + scrollY + box.height * .57 - origin.y) * ease;
+        const over = (el: Element) => {
+          const r = el.getBoundingClientRect();
+          return x-scrollX >= r.left && x-scrollX <= r.right && y-scrollY >= r.top && y-scrollY <= r.bottom;
+        };
+        const pointing = over(print) || over(target);
+        hand.style.opacity = pointing ? '1' : '0';
+        arrow.style.opacity = pointing ? '0' : '1';
+        cursor.style.transform = `translate(${x - size/12}px, ${y - size/12}px)`;
+        if (t < 1) {
+          frame = requestAnimationFrame(move);
+        } else {
+          const transform = cursor.style.transform;
+          const tap = cursor.animate([
+            { transform }, { transform: `${transform} scale(.75)`, offset: .25 },
+            { transform, offset: .55 }, { transform, opacity: 0 },
+          ], { duration: 360, fill: 'forwards' });
+          tap.onfinish = () => cursor.remove();
+          timer = window.setTimeout(click, 90);
+        }
+      }
+      move(begun);
+    }
     function press() {
-      controller.abort();
+      demo.addEventListener('livmo:printed', chooseTwin, { once: true, signal });
       intro = true;
       print.click();
       intro = false;
@@ -163,14 +222,14 @@
           { opacity: 1, transform: 'none', offset: .5 },
           { opacity: 1, transform: 'scale(.78)', offset: .6 },
           { opacity: 1, transform: 'none', offset: .75 },
-          { opacity: 0, transform: 'translate(20%, 12%)' },
-        ], { duration: 800, easing: 'linear' });
+          { opacity: 1, transform: 'none' },
+        ], { duration: 800, easing: 'linear', fill: 'forwards' });
         for (const [shape, opacity] of [['.arrow', 1], ['.hand', 0]] as const) {
           cursor.querySelector(shape)!.animate([
             { opacity, easing: 'steps(1, end)' },
             { opacity: 1 - opacity, offset: .32 },
             { opacity: 1 - opacity },
-          ], 800);
+          ], { duration: 800, fill: 'forwards' });
         }
         timer = window.setTimeout(() => {
           if (pointer.playState === 'idle') return;
@@ -179,8 +238,9 @@
         }, 480);
       }
     }
-    if (document.readyState === 'complete') timer = window.setTimeout(typeNext, 1000);
-    else window.addEventListener('load', () => { timer = window.setTimeout(typeNext, 1000); }, { once: true, signal });
+    function startIntro() { timer = window.setTimeout(typeNext, 400); }
+    if (document.readyState === 'complete') startIntro();
+    else window.addEventListener('load', startIntro, { once: true, signal });
   }
 </script>
 

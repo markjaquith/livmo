@@ -5,7 +5,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader'],
 })
 try {
-  await Promise.all(['desktop', 'mobile', 'reduced', 'interrupt'].map(async mode => {
+  await Promise.all(['desktop', 'mobile', 'reduced', 'interrupt', 'during-print'].map(async mode => {
     const page = await browser.newPage({
       viewport: mode === 'mobile' ? { width: 390, height: 844 } : { width: 1440, height: 940 },
       reducedMotion: mode === 'reduced' ? 'reduce' : 'no-preference',
@@ -23,6 +23,7 @@ try {
         }
         window.addEventListener('livmo:print', () => record('press'))
         window.addEventListener('livmo:printed', () => record('done'))
+        document.querySelector('#printer-model').addEventListener('change', () => record('switch'))
         function sample() {
           if (!input.value) record('empty')
           else if (input.value !== 'Hello, world!') record('typing')
@@ -44,14 +45,25 @@ try {
       await page.waitForTimeout(3000)
       assert.equal(await input.inputValue(), 'My label')
       assert.ok(await page.isDisabled('#tear'))
+    } else if (mode === 'during-print') {
+      await page.waitForSelector('[data-livmo-phone] button:disabled')
+      await input.fill('My next label')
+      await page.waitForSelector('#tear:enabled')
+      await page.waitForTimeout(1300)
+      assert.equal(await input.inputValue(), 'My next label')
+      assert.equal(await page.inputValue('#printer-model'), '450')
     } else {
       await page.waitForSelector('#tear:enabled', { timeout: 8000 })
+      await page.waitForFunction(() => document.querySelector('#printer-model').value === 'twin'
+        && !document.querySelector('.demo-pointer, #printer[data-morphing]'), null, { timeout: 5000 })
+      assert.equal(await page.getAttribute('#printer canvas', 'aria-label'),
+        'DYMO LabelWriter 450 Twin Turbo showing “Hello, world!”')
       assert.equal(await input.inputValue(), 'Hello, world!')
       const trace = await page.evaluate(() => window.trace)
       const steps = [...new Set(trace.map(t => t.name))]
-      assert.deepEqual(steps, mode === 'reduced' ? ['empty', 'press', 'feed', 'done']
-        : ['empty', 'typing', 'arrow', 'hand', 'press', 'feed', 'done'])
-      assert.ok(trace[1].ms >= 990)
+      assert.deepEqual(steps, mode === 'reduced' ? ['empty', 'press', 'feed', 'done', 'switch']
+        : ['empty', 'typing', 'arrow', 'hand', 'press', 'feed', 'done', 'switch'])
+      assert.ok(trace[1].ms >= 390 && trace[1].ms < 900, `intro started at ${trace[1].ms}ms`)
       assert.equal(trace.filter(t => t.name === 'press').length, 1)
       assert.ok(await page.evaluate(() => document.activeElement === document.body))
     }
