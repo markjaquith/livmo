@@ -536,13 +536,15 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   }
 }
 
-type Align = (factor: number) => { left: number, width: number }
+type Rows = 1 | 2 | 3 | 'viewport'
+type Align = (rows: Rows) => { left: number, top: number, width: number, height: number }
 
 // Leave room above and below the stage for hanging coils. Only the
 // drawing area grows; the printer and paper keep the same projection.
-function canvasRows(feeds: Feed[]) {
+function canvasRows(feeds: Feed[]): Rows {
+  if (feeds.some(f => f.moving)) return 'viewport'
   return feeds.some(f => f.maps.length >= 5) ? 3
-    : feeds.some(f => f.moving || (f.paper && f.maps.length > 1)) ? 2 : 1
+    : feeds.some(f => f.paper && f.maps.length > 1) ? 2 : 1
 }
 
 function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, align: Align, shape: () => Shape) {
@@ -621,16 +623,19 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
     wordmark(c)
     c.restore()
     lettering(c, `LabelWriter ${name}`, 579, 37, 490, '#ddd')
-    const factor = canvasRows(feeds)
-    const view = align(factor)
-    const width = Math.ceil(1000 * view.width)
-    if (foreground.width !== width || foreground.height !== 800 * factor) {
+    const view = align(canvasRows(feeds))
+    // Bound the paper buffer on small stages; projection stays in 1000x800 units.
+    const ratio = Math.min(1, Math.max(1, canvas.clientWidth) * 2 / 1000)
+    const width = Math.ceil(1000 * view.width * ratio)
+    const height = Math.ceil(800 * view.height * ratio)
+    if (foreground.width !== width || foreground.height !== height) {
       foreground.width = width
-      foreground.height = 800 * factor
+      foreground.height = height
     }
     ink.resetTransform()
     ink.clearRect(0, 0, foreground.width, foreground.height)
-    ink.translate(view.left * 1000, (factor - 1) * 400)
+    ink.scale(width / (1000 * view.width), height / (800 * view.height))
+    ink.translate(view.left * 1000, view.top * 800)
     strips.clear()
     for (const { roll, maps, travel, paper } of feeds) {
       const length = maps.length - 1 + travel
@@ -1036,21 +1041,24 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   foreground.className = 'attached-label'
   foreground.setAttribute('aria-hidden', 'true')
   container.after(foreground)
-  let factor = 1
-  // The paper layer spans the screen, but the printer and all pointer
-  // coordinates stay relative to the stage. Express the extra width in
-  // stage units so both renderers use the same projection and crop.
-  function align(scale: number) {
-    foreground.classList.toggle('expanded', scale === 2)
-    foreground.classList.toggle('coiled', scale === 3)
+  // During a pull and recovery, cover the viewport and the stage. Keep
+  // the extra space asymmetric so it doesn't extend the scroll range.
+  function align(rows: Rows) {
+    foreground.classList.toggle('expanded', rows === 'viewport' || rows === 2)
+    foreground.classList.toggle('coiled', rows === 3)
     const box = canvas.getBoundingClientRect()
-    if (!box.width) return { left: 0, width: 1 }
+    if (!box.width || !box.height) return { left: 0, top: 0, width: 1, height: 1 }
     const left = Math.max(0, box.left) / box.width
     const right = Math.max(0, document.documentElement.clientWidth - box.right) / box.width
+    const top = rows === 'viewport' ? Math.max(0, box.top) / box.height : (rows - 1) / 2
+    const bottom = rows === 'viewport' ? Math.max(0, innerHeight - box.bottom) / box.height : top
     const width = 1 + left + right
+    const height = 1 + top + bottom
     foreground.style.left = `${-left * 100}%`
     foreground.style.width = `${width * 100}%`
-    return { left, width }
+    foreground.style.top = `${-top * 100}%`
+    foreground.style.height = `${height * 100}%`
+    return { left, top, width, height }
   }
   function remove() {
     motion.destroy()
@@ -1106,12 +1114,13 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   let yaw = home
   let frame = 0
   const focus = new T.Vector3(0, 5.6, 0)
-  let view = { left: 0, width: 1 }
+  let rows: Rows = 1
+  let view = { left: 0, top: 0, width: 1, height: 1 }
   function sizeForeground() {
-    view = align(factor)
+    view = align(rows)
     // Expand the already rounded backing store. Rounding after expansion
     // can shift the housing crop by a pixel at fractional device ratios.
-    const width = Math.ceil(canvas.width * view.width), height = canvas.height * factor
+    const width = Math.ceil(canvas.width * view.width), height = Math.ceil(canvas.height * view.height)
     if (foreground.width !== width || foreground.height !== height) {
       renderer.setSize(width, height, false)
     }
@@ -1122,8 +1131,8 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     camera.position.setFromSphericalCoords(65, Math.PI / 2 - .245, yaw).add(focus)
     camera.lookAt(focus)
     const width = canvas.clientWidth, height = canvas.clientHeight
-    camera.setViewOffset(width, height, -width * view.left, (1 - factor) * height / 2,
-      width * view.width, height * factor)
+    camera.setViewOffset(width, height, -width * view.left, -height * view.top,
+      width * view.width, height * view.height)
     // Copy the printer into its own canvas, then keep its depth buffer
     // for the paper pass so the housing still hides stock at rear angles.
     renderer.clear()
@@ -1131,7 +1140,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     renderer.shadowMap.autoUpdate = true
     renderer.render(scene, camera)
     const x = Math.round(view.left * canvas.width)
-    const y = (foreground.height - canvas.height) / 2
+    const y = Math.round(view.top * canvas.height)
     printer.clearRect(0, 0, canvas.width, canvas.height)
     printer.drawImage(foreground, -x, -y)
     renderer.clearColor()
@@ -1208,12 +1217,10 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     // A fast pointer can tear before even one expanded render. Hide the
     // old pixels immediately, including when no buffer resize clears them.
     foreground.hidden = !feeds.length
-    const scale = canvasRows(feeds)
-    const resized = factor !== scale
-    if (resized) {
-      factor = scale
-      sizeForeground()
-    }
+    const next = canvasRows(feeds)
+    const resized = rows !== next
+    rows = next
+    if (resized || rows === 'viewport') sizeForeground()
     for (const roll of ['left', 'right'] as const) {
       const current = feeds.find(f => f.roll === roll)
       if (current) feed(current)

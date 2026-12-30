@@ -101,6 +101,7 @@ bun tests/scroll.mjs http://localhost:4321
 bun tests/handoff.mjs http://localhost:4321
 bun tests/shake.mjs http://localhost:4321
 bun tests/long-strip.mjs http://localhost:4321
+bun tests/drag-bounds.mjs http://localhost:4321
 ```
 
 The hosted test replaces WebUSB with a fake device before loading the page.
@@ -111,6 +112,8 @@ strip's shape. Each print adds one connected pitch. Older turns use lower-resolu
 and fewer mesh rows. The visible pile retains the last twelve torn strips.
 The long-strip test prints 31 jobs sequentially and checks the rendered
 length, order, and joins at 7, 15, and 32 pitches, including the initial greeting.
+The drag-bounds test checks screenshot pixels below the former crop on `/print`
+while pulling eleven labels and after tearing them off.
 The handoff test compares canvas alpha bounds on either side of a tear (GPU
 readback affects timing). The shake test tracks the grip, swing, relative
 motion of the paper edges, settling and release after a pull and a re-grab.
