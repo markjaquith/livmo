@@ -118,6 +118,8 @@ try {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(process.argv[2] ?? 'http://127.0.0.1:4321')
+  // The SvelteKit page mounts the simulation after hydration.
+  await page.locator('#printer canvas').first().waitFor()
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
   const labels = page.locator('.torn-label')
   assert.equal(await labels.count(), 6)

@@ -7,7 +7,7 @@ import { plainTextFromLines, printQuantity, richLinesFromInput, tiptapDocFromLin
 import { sendJob, UnsupportedRollError, usbHelper } from './usb';
 import type { PrintMetadata } from '$lib/print-history';
 import { productionPrintHistory, type ArchiveInput, type PrintHistoryRepository } from './print-history';
-import { renderLabelSvg } from './label-render';
+import { renderLabelSvg } from '../label-render';
 import { measurePrintedText } from './text-measure';
 import { dirname } from 'node:path';
 

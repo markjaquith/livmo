@@ -1,5 +1,4 @@
 {
-  "extends": "astro/tsconfigs/strict",
-  "include": [".astro/types.d.ts", "src/**/*"],
-  "exclude": ["dist"]
+  "extends": "./.svelte-kit/tsconfig.json",
+  "compilerOptions": { "strict": true, "skipLibCheck": true, "moduleResolution": "bundler", "allowJs": true, "types": ["bun"] }
 }

@@ -1,29 +1,29 @@
----
+<script lang="ts">
+import { onMount } from "svelte";
+onMount(() => { void import("../demo"); });
+const site = "https://livmo.markjaquith.com/";
 import '@fontsource-variable/archivo/standard.css';
 import '../style.css';
-import Phone from '../Phone.astro';
+import Phone from '../Phone.svelte';
 
 const repo = 'https://github.com/markjaquith/livmo';
-const models = [['450', '450'], ['turbo', '450 Turbo'], ['twin', '450 Twin Turbo']] as const;
+import Printer from '../Printer.svelte';
 const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
-const shareTitle = 'Livmo — Easy label printing from your phone';
+const shareTitle = 'Livmo — Easy label printing in your browser';
 const shareDescription = 'Design and print labels from your phone or Mac with a DYMO LabelWriter 450, 450 Turbo or 450 Twin Turbo. No DYMO software required.';
 const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450 Twin Turbo prints “Hello, world!” beside the Livmo phone editor.';
----
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+</script>
+
+<svelte:head>
     <title>Livmo — Print labels on your Mac without DYMO software</title>
     <meta name="description" content="Design, save and print labels from a browser or terminal. Livmo connects your Mac directly to a DYMO LabelWriter 450, 450 Turbo or 450 Twin Turbo over USB." />
-    <link rel="canonical" href={Astro.site} />
+    <link rel="canonical" href={site} />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Livmo" />
-    <meta property="og:url" content={Astro.site?.href} />
+    <meta property="og:url" content={site} />
     <meta property="og:title" content={shareTitle} />
     <meta property="og:description" content={shareDescription} />
-    <meta property="og:image" content={new URL('/livmo-og.png', Astro.site).href} />
+    <meta property="og:image" content={new URL('/livmo-og.png', site).href} />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -31,14 +31,13 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={shareTitle} />
     <meta name="twitter:description" content={shareDescription} />
-    <meta name="twitter:image" content={new URL('/livmo-twitter.png', Astro.site).href} />
+    <meta name="twitter:image" content={new URL('/livmo-twitter.png', site).href} />
     <meta name="twitter:image:alt" content={shareAlt} />
-    <link rel="icon" href="/roll.svg" />
-  </head>
-  <body>
+</svelte:head>
     <header>
       <div class="brand"><img src="/roll.svg" alt="" width="48" height="40" />Livmo</div>
       <nav>
+        <a href="/print">Print</a>
         <a href="#install">Install</a>
         <a href={repo}>GitHub</a>
       </nav>
@@ -46,37 +45,37 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
     <main>
       <section class="hero">
         <div class="intro">
-          <h1>Easy label printing.<br /><span>From your phone.</span></h1>
-          <p>Use your LabelWriter 450, 450 Turbo or 450 Twin Turbo <a href="#phone">from your phone</a> (or anywhere), without any Dymo bloatware.</p>
-          <a class="action" href="#install">Install on macOS <span aria-hidden="true">↓</span></a>
+          <h1>Easy label printing.<br /><span>In your browser.</span></h1>
+          <p>Print from a browser to your USB-connected LabelWriter 450, 450 Turbo or 450 Twin Turbo. No installation needed.</p>
+          <p>Install Livmo on your Mac to <a href="#phone">print from your phone</a> or use the CLI and REST API.</p>
+          <div class="actions">
+            <a class="action" href="/print">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path id="blade" d="M3 5.7A11 11 0 0 1 21.5 6.5H12a5.5 5.5 0 0 0-5.46 4.85Z" />
+                <use href="#blade" transform="rotate(120 12 12)" />
+                <use href="#blade" transform="rotate(240 12 12)" />
+              </svg>
+              Print in browser
+              <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M1 12h21M17 7.5l4.5 4.5-4.5 4.5" />
+              </svg>
+            </a>
+            <span class="or">or</span>
+            <a class="action install" href="#install">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M16.9.5c.2 1.5-.5 3-1.4 4.1-1 1.1-2.4 1.8-3.8 1.7-.2-1.5.5-3 1.4-4C14 1.2 15.6.5 16.9.5ZM21.1 8.3a5.2 5.2 0 0 0-2.5 4.4c0 2.2 1.3 4 3.1 4.8-.4 1.3-1 2.5-1.9 3.7-1 1.4-2 2.5-3.5 2.5-1.4 0-2.1-.9-4-.9-1.8 0-2.7.9-4 .9-1.5 0-2.5-1.3-3.5-2.7C2 17 1 11.4 3.6 8.4A6 6 0 0 1 8.2 6.3c1.6 0 3.1 1 4 1s2.8-1.2 4.6-1.1c1.8 0 3.2.7 4.3 2.1Z" />
+              </svg>
+              Install on macOS
+              <svg class="arrow" viewBox="0 0 12 24" aria-hidden="true">
+                <path d="M6 1v21M1.5 17 6 21.5l4.5-4.5" />
+              </svg>
+            </a>
+          </div>
         </div>
         <div class="demo" data-intro role="group" aria-label="Virtual DYMO LabelWriter 450">
           <div class="devices">
-            <div class="machine">
-              <div class="printer-stage">
-                <div class="model-tabs" role="tablist" aria-label="LabelWriter model">
-                  {models.map(([value, label]) => (
-                    <button type="button" role="tab" id={`tab-${value}`} value={value}
-                      aria-selected={value === '450'} tabindex={value === '450' ? 0 : -1}
-                      aria-controls="printer">{label}</button>
-                  ))}
-                </div>
-                <div id="printer" inert role="tabpanel" aria-labelledby="tab-450"></div>
-              </div>
-              <div class="controls" inert>
-                <button id="tear" type="button" disabled>
-                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7V3h14v4M3 13v4h14v-4"/><path d="M1 10h18" stroke-dasharray="3 2"/></svg>
-                  Tear it off
-                </button>
-                <button id="mute" type="button" aria-label="Mute printer" aria-pressed="false" title="Mute printer">
-                  <svg viewBox="0 0 20 20" aria-hidden="true">
-                    <path d="M2 7h4l5-4v14l-5-4H2z"/>
-                    <path class="waves" d="M14 7q2 3 0 6m2-9q5 6 0 12"/>
-                    <path class="cross" d="M14 8l4 4m0-4-4 4"/>
-                  </svg>
-                </button>
-              </div>
-            </div>
+            <Printer locked />
             <div class="handset" inert><Phone /></div>
           </div>
           <span id="status" role="status" aria-atomic="true"></span>
@@ -128,7 +127,7 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
             <path d="M55 26 45 56" stroke="var(--red)" stroke-width="5" />
           </svg>
           <h3>REST API</h3>
-          <p>Automate printing or build your own UI.</p>
+          <p>Install Livmo on your Mac to automate printing or build your own UI.</p>
         </div>
       </section>
       <section class="uninstall">
@@ -187,12 +186,12 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
       <section id="install">
         <div>
           <h2>Install on macOS.</h2>
-          <p>Livmo automatically detects one printer at a time over USB.</p>
+          <p>For direct USB printing, <a href="/print">open the web editor</a>. Install Livmo for phone access, the CLI, and the REST API.</p>
           <p>Currently, only <strong>30252 Address</strong> labels are supported. If you'd like support for other label types, <a class="reach-out" href={`${repo}/issues/new`}>open an issue on GitHub!</a></p>
         </div>
         <div class="commands">
           <div class="install-box">
-            <pre tabindex="0"><code id="install-command">brew install markjaquith/tap/livmo
+            <pre><code id="install-command">brew install markjaquith/tap/livmo
 brew services start livmo</code></pre>
             <button id="copy" type="button" hidden aria-controls="install-command" aria-label="Copy install commands" title="Copy install commands">
               <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -214,93 +213,3 @@ brew services start livmo</code></pre>
       <a href={`${repo}#cli-and-configuration`}>CLI &amp; configuration</a>
     </footer>
     <div class="controls"><button id="clear-pile" type="button" hidden>Clear pile</button></div>
-    <script>
-      import { mountPrinter, type IntroPull } from '../printer';
-
-      if (import.meta.env.DEV) void import('../physics-panel');
-
-      const copy = document.querySelector<HTMLButtonElement>('#copy')!;
-      const command = document.getElementById('install-command')!;
-      const copyStatus = document.getElementById('copy-status')!;
-      let copying = false;
-      let reset: number | undefined;
-      copy.hidden = !navigator.clipboard?.writeText;
-      copy.onclick = async () => {
-        if (copying) return;
-        copying = true;
-        window.clearTimeout(reset);
-        try {
-          await navigator.clipboard.writeText(command.textContent!);
-          copy.classList.add('copied');
-          copyStatus.textContent = 'Install commands copied.';
-          reset = window.setTimeout(() => {
-            copy.classList.remove('copied');
-            copyStatus.textContent = '';
-          }, 2000);
-        } catch {
-          copy.classList.remove('copied');
-          window.getSelection()?.selectAllChildren(command);
-          copyStatus.textContent = 'Press ⌘C to copy the selected commands.';
-        } finally {
-          copying = false;
-        }
-      };
-
-      const stage = document.querySelector<HTMLElement>('#printer')!;
-      const rolls = document.querySelector<HTMLFieldSetElement>('[data-livmo-phone] .rolls')!;
-      const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>('.model-tabs button'));
-      tabs.forEach((tab, i) => {
-        tab.onclick = () => {
-          if (tab.getAttribute('aria-selected') === 'true') return;
-          for (const item of tabs) {
-            item.setAttribute('aria-selected', String(item === tab));
-            item.tabIndex = item === tab ? 0 : -1;
-          }
-          stage.setAttribute('aria-labelledby', tab.id);
-          rolls.hidden = tab.value !== 'twin';
-          printer.selectModel(tab.value);
-        };
-        tab.onkeydown = event => {
-          const next = event.key === 'ArrowRight' ? i + 1 : event.key === 'ArrowLeft' ? i - 1
-            : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
-          if (next === null) return;
-          event.preventDefault();
-          const target = tabs[(next + tabs.length) % tabs.length]!;
-          target.focus();
-          target.click();
-        };
-      });
-      const tear = document.querySelector<HTMLButtonElement>('#tear')!;
-      const mute = document.querySelector<HTMLButtonElement>('#mute')!;
-      const printer = mountPrinter(stage, tear, document.querySelector<HTMLButtonElement>('#clear-pile')!);
-      stage.addEventListener('livmo:intro-pull', event => printer.introPull((event as CustomEvent<IntroPull>).detail));
-      const status = document.querySelector('.demo > #status')!;
-      mute.onclick = () => {
-        const muted = printer.toggle();
-        mute.setAttribute('aria-pressed', String(muted));
-        mute.title = muted ? 'Unmute printer' : 'Mute printer';
-      };
-      tear.onclick = printer.tear;
-      stage.addEventListener('livmo:tear', () => {
-        status.textContent = 'Label strip torn off.';
-      });
-      let count = 0;
-      const print = document.querySelector<HTMLButtonElement>('[data-livmo-phone] button')!;
-      stage.addEventListener('livmo:printed', () => {
-        print.disabled = false;
-        rolls.disabled = false;
-      });
-      window.addEventListener('livmo:print', (event) => {
-        const { text, intro } = (event as CustomEvent<{text: string, intro?: boolean}>).detail;
-        const roll = !rolls.hidden && rolls.querySelector('[value=left]:checked') ? 'left' : 'right';
-        if (!printer.print(text, roll, intro)) return;
-        rolls.disabled = true;
-        print.disabled = true;
-        status.textContent = `Virtual label ${++count} sent to ${rolls.hidden ? 'printer' : `${roll} roll`}: ${text}`;
-      });
-      window.addEventListener('pagehide', event => {
-        if (!event.persisted) printer.destroy();
-      });
-    </script>
-  </body>
-</html>

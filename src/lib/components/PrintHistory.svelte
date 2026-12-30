@@ -1,8 +1,11 @@
 <script lang="ts">
+  import type { EditorEngine, VirtualPrinter } from '$lib/editor-engine';
   import { onMount } from 'svelte';
   import type { PrintHistoryEntry, PrintHistorySummary } from '$lib/print-history';
 
-  let { canPrint, showRollSelector, refreshKey = 0, onUse, onPrinted }: {
+  let { engine, virtualPrinter, canPrint, showRollSelector, refreshKey = 0, onUse, onPrinted }: {
+    engine: EditorEngine;
+    virtualPrinter?: VirtualPrinter;
     canPrint: boolean;
     showRollSelector: boolean;
     refreshKey?: number;
@@ -11,7 +14,7 @@
   } = $props();
   let recent = $state<PrintHistorySummary[]>([]);
   let entries = $state<PrintHistorySummary[]>([]);
-  let selected = $state<PrintHistoryEntry | null>(null);
+  let selected = $state<(PrintHistoryEntry & { preview?: string }) | null>(null);
   let dialog = $state<HTMLDialogElement | null>(null);
   let mounted = $state(false);
   let recentLoading = $state(true);
@@ -25,9 +28,7 @@
   let detailRequest = 0;
 
   async function historyList(limit: number): Promise<PrintHistorySummary[]> {
-    const response = await fetch(`/api/history?limit=${limit}`);
-    if (!response.ok) throw new Error('History could not be loaded. Try again.');
-    return (await response.json()).entries;
+    return engine.history(limit);
   }
 
   async function refreshRecent() {
@@ -72,10 +73,8 @@
     error = '';
     message = '';
     try {
-      const response = await fetch(`/api/history/${entry.id}`);
-      if (!response.ok) throw new Error('This history entry could not be loaded.');
-      const result = await response.json();
-      if (request === detailRequest) selected = result.entry;
+      const detail = await engine.entry(entry.id);
+      if (request === detailRequest) selected = detail;
     } catch (cause) {
       if (request === detailRequest) error = cause instanceof Error ? cause.message : 'History entry could not be loaded.';
     } finally {
@@ -108,12 +107,13 @@
     error = '';
     message = '';
     try {
-      const response = await fetch(`/api/history/${entry.id}/print`, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ quantity: 1, slot: showRollSelector ? entry.slot : 'Left' })
-      });
-      if (!response.ok) throw new Error('Reprint failed. Check the printer before trying again.');
-      const result = await response.json();
+      const slot = showRollSelector ? entry.slot : 'Left';
+      if (virtualPrinter) {
+        await virtualPrinter.reprint(entry, slot);
+        dialog?.close();
+        return;
+      }
+      const result = await engine.reprint(entry.id, slot);
       message = result.historyWarning ? `1 label submitted. ${result.historyWarning}` : '1 label submitted.';
       onPrinted();
       void refreshRecent();
@@ -184,14 +184,14 @@
         <p class="text-sm text-[var(--text-muted)]">Loading snapshot…</p>
       {:else if selected}
         <h3 class="m-0 break-words text-lg font-bold">{selected.name}</h3>
-        <div class="snapshotFrame"><img class="snapshotImage" src={`/api/history/${selected.id}/preview`} alt="Printed label snapshot" /></div>
+        <div class="snapshotFrame"><img class="snapshotImage" src={selected.preview ?? `/api/history/${selected.id}/preview`} alt="Printed label snapshot" /></div>
         <p class="text-sm whitespace-pre-wrap break-words">{selected.text}</p>
         <p class="text-xs text-[var(--text-muted)]">{printedDate(selected.printedAt)} · {selected.quantity} {selected.quantity === 1 ? 'label' : 'labels'}{#if showRollSelector} · {selected.slot} roll{/if}</p>
         <p class="text-xs text-[var(--text-muted)]">Frozen snapshot. Changes to the original label or template do not change this print.</p>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="historyAction primaryAction" disabled={printing || !canPrint} onclick={reprint}>{printing ? 'Printing…' : 'Reprint 1 label'}</button>
+          <button type="button" class="historyAction primaryAction" disabled={printing || !canPrint} onclick={reprint}>{printing ? 'Printing…' : virtualPrinter ? 'Reprint virtually' : 'Reprint 1 label'}</button>
           <button type="button" class="historyAction" disabled={printing} onclick={useAsNewLabel}>Use as new label</button>
-          <a class="historyAction" href={`/api/history/${selected.id}/pdf`} target="_blank" rel="noreferrer">Original PDF</a>
+          {#if engine.kind === 'server'}<a class="historyAction" href={`/api/history/${selected.id}/pdf`} target="_blank" rel="noreferrer">Original PDF</a>{/if}
         </div>
       {:else}
         <p class="text-sm text-[var(--text-muted)]">Select a print to see its original label.</p>

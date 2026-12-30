@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { PDFDocument } from 'pdf-lib';
 import { resolveFontCss, type RichLine, type RichSegment } from '$lib/label';
-import { escapeXml } from './label-render';
+import { escapeXml } from '../label-render';
 
 const execFileAsync = promisify(execFile);
 const keyFor = (segment: RichSegment) => JSON.stringify([segment.text, segment.fontFamily, segment.bold, segment.italic]);

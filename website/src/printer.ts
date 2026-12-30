@@ -45,7 +45,7 @@ function wordmark(c: Ink) {
   c.restore()
 }
 
-function label(c: Ink, text: string) {
+function label(c: Ink, text: string, image?: CanvasImageSource) {
   const { width, height } = c.canvas
   c.clearRect(0, 0, width, height)
   c.fillStyle = '#dedbd3'
@@ -54,6 +54,15 @@ function label(c: Ink, text: string) {
   c.beginPath()
   c.roundRect(9, 16, width - 18, height - 32, 20)
   c.fill()
+  if (image) {
+    // The editor raster is a clockwise portrait page. The spool feeds
+    // the opposite edge first. Keep the stock backing and rounded corners.
+    c.clip()
+    c.translate(width, height)
+    c.rotate(Math.PI)
+    c.drawImage(image, 0, 0, width, height)
+    return
+  }
   c.fillStyle = '#13151a'
   c.textAlign = 'center'
   c.textBaseline = 'middle'
@@ -95,11 +104,11 @@ export type IntroPull = {
 
 function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render: Strip, describe: (feeds: Feed[]) => void,
   tear: HTMLButtonElement, clear: HTMLButtonElement, hit: (e: PointerEvent) => Pick | undefined,
-  projection: (roll: Roll) => TearView, selected: () => Model, rotate?: (dx: number) => void) {
+  projection: (roll: Roll) => TearView, selected: () => Model, seed: boolean, rotate?: (dx: number) => void) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const pileup = pile(clear, motion)
   const scale = tearView(canvas.getBoundingClientRect().width, p => p).scale
-  pileup.seed(scale, text => artwork(329, 1050, ink => label(ink, text)))
+  if (seed) pileup.seed(scale, text => artwork(329, 1050, ink => label(ink, text)))
   // Single-feed housings share the original right-hand strip. Park the
   // left strip when switching away from the Twin without losing its ink.
   const rolls: Record<Roll, T.CanvasTexture[]> = { right: [], left: [] }
@@ -126,7 +135,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     physicsTime = Math.max(now - 66, physicsTime)
     const free = loaded().flatMap(roll => {
       const strip = resting[roll]
-      return strip && !strip.settled && !(roll === active && frame && pending === undefined) ? [strip] : []
+      return strip && !strip.settled && !(roll === active && batch?.started) ? [strip] : []
     })
     if (!free.length) return
     while (physicsTime < now) {
@@ -139,16 +148,15 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   function describeStock() {
     describe(loaded().map(roll => ({ roll, maps: rolls[roll], travel: 1 })))
   }
-  let pending: string | undefined
+  let batch: { text: string, image?: CanvasImageSource, copies: number, started: number, onRemaining?: (n: number) => void } | undefined
   let frame = 0
   let epoch = 0
   const sound = printerSound(time => { epoch = time })
-  function insert(text: string, instant = false) {
+  function insert({ text, image }: { text: string, image?: CanvasImageSource }) {
     const maps = rolls[active]
     resting[active] = extend(maps.length + 1, resting[active])
     travel = 0
-    if (instant) advanceStock(1)
-    const map = artwork(329, 1050, ink => label(ink, text))
+    const map = artwork(329, 1050, ink => label(ink, text, image))
     map.userData.text = text
     map.anisotropy = 4
     maps.unshift(map)
@@ -179,22 +187,23 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     if (progress === 1) wake()
   }
   function advance() {
+    if (!batch) return
     const elapsed = performance.now() / 1000 - epoch - startup
-    if (elapsed >= 0 && pending !== undefined) {
-      insert(pending)
-      pending = undefined
-      if (motion.matches) {
-        advanceStock(1)
-        draw()
-      }
+    // Use one clock for the entire strip, including frames crossing a seam.
+    while (batch.started < batch.copies && elapsed >= batch.started * cycle) {
+      if (batch.started) advanceStock(1)
+      insert(batch)
+      batch.onRemaining?.(batch.copies - batch.started)
+      batch.started++
     }
-    if (elapsed >= 0 && !motion.matches) {
-      const progress = Math.min(1, elapsed / cycle)
+    if (batch.started && travel < 1) {
+      const progress = motion.matches ? 1 : Math.min(1, elapsed / cycle - (batch.started - 1))
       advanceStock(progress)
       draw(travel)
     }
-    if (elapsed < cycle) frame = requestAnimationFrame(advance)
+    if (elapsed < batch.copies * cycle) frame = requestAnimationFrame(advance)
     else {
+      batch = undefined
       frame = 0
       tear.disabled = !loaded().length
       refreshCursor()
@@ -433,25 +442,8 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       wake()
     }
   }
-  function debugPrint() {
-    const form = document.querySelector<HTMLFormElement>('[data-livmo-phone]')!
-    const text = form.querySelector<HTMLInputElement>('input[type=text]')!.value || 'Hello, world!'
-    cancelAnimationFrame(frame)
-    frame = 0
-    if (pending !== undefined) insert(pending, true)
-    else if (travel < 1) advanceStock(1)
-    pending = undefined
-    finish()
-    stop()
-    active = selected() === 'twin' && form.querySelector('[value=left]:checked') ? 'left' : 'right'
-    for (let i = 0; i < 6; i++) insert(text, true)
-    draw()
-    tear.disabled = false
-    canvas.dispatchEvent(new Event('livmo:printed', { bubbles: true }))
-  }
-  if (import.meta.env.DEV) {
+  if (import.meta.env.DEV && seed) {
     window.addEventListener('livmo:physics-change', tune)
-    window.addEventListener('livmo:debug-print', debugPrint)
   }
   tear.disabled = true
   describeStock()
@@ -485,7 +477,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       draw(travel, paper)
       wake()
     },
-    print(text: string, roll: Roll = 'right', silent = false) {
+    print(text: string, roll: Roll = 'right', silent = false, image?: CanvasImageSource, copies = 1, onRemaining?: (n: number) => void) {
       if (frame) return false
       frame = requestAnimationFrame(advance)
       refreshCursor()
@@ -498,9 +490,15 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       wake()
       epoch = performance.now() / 1000
       tear.disabled = true
-      pending = text
-      if (!silent) sound.print(epoch)
+      batch = { text, image, copies, started: 0, onRemaining }
+      if (!silent) sound.print(epoch, copies)
       return true
+    },
+    stopAfterCurrent() {
+      if (!batch) return
+      batch.copies = Math.max(1, batch.started)
+      batch.onRemaining?.(1)
+      sound.stopAfter(batch.copies)
     },
     toggle: sound.toggle,
     introPull(cursor: IntroPull) {
@@ -528,7 +526,6 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       window.removeEventListener('touchstart', preventPan, true)
       window.removeEventListener('blur', finish)
       if (import.meta.env.DEV) window.removeEventListener('livmo:physics-change', tune)
-      if (import.meta.env.DEV) window.removeEventListener('livmo:debug-print', debugPrint)
       finish()
       pileup.destroy()
       cancelAnimationFrame(animation)
@@ -1003,7 +1000,7 @@ function studio(scene: T.Scene) {
   scene.add(kicker)
 }
 
-export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, clear: HTMLButtonElement) {
+export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, clear: HTMLButtonElement, seed = true) {
   const canvas = document.createElement('canvas')
   canvas.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain'
   canvas.setAttribute('role', 'img')
@@ -1067,7 +1064,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     const strip = spool(canvas, foreground, (...args) => {
       refresh = () => draw(...args)
       refresh()
-    }, describe, tear, clear, hit, projection, () => model)
+    }, describe, tear, clear, hit, projection, () => model, seed)
     beforeSwitch = strip.beforeSwitch
     refreshStock = strip.refreshModel
     switchHousing = () => {
@@ -1230,7 +1227,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
       cancelAnimationFrame(frame)
       render()
     } else redraw()
-  }, describe, tear, clear, hit, projection, () => model, dx => {
+  }, describe, tear, clear, hit, projection, () => model, seed, dx => {
     setYaw(yaw - dx * 4 / canvas.clientWidth)
   })
   refreshCursor = strip.refreshCursor
@@ -1268,4 +1265,41 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
       remove()
     },
   }
+}
+
+// Both pages use the same model picker, keyboard controls, sound and tear button.
+export function setupPrinter(root: HTMLElement, clear: HTMLButtonElement, onModel: (value: string) => void, seed: boolean) {
+  const stage = root.querySelector<HTMLElement>('#printer')!;
+  const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('.model-tabs button'));
+  tabs.forEach((tab, i) => {
+    tab.onclick = () => {
+      if (tab.getAttribute('aria-selected') === 'true') return;
+      for (const item of tabs) {
+        item.setAttribute('aria-selected', String(item === tab));
+        item.tabIndex = item === tab ? 0 : -1;
+      }
+      stage.setAttribute('aria-labelledby', tab.id);
+      onModel(tab.value);
+      printer.selectModel(tab.value);
+    };
+    tab.onkeydown = event => {
+      const next = event.key === 'ArrowRight' ? i + 1 : event.key === 'ArrowLeft' ? i - 1
+        : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
+      if (next === null) return;
+      event.preventDefault();
+      const target = tabs[(next + tabs.length) % tabs.length]!;
+      target.focus();
+      target.click();
+    };
+  });
+  const tear = root.querySelector<HTMLButtonElement>('#tear')!;
+  const mute = root.querySelector<HTMLButtonElement>('#mute')!;
+  const printer = mountPrinter(stage, tear, clear, seed);
+  mute.onclick = () => {
+    const muted = printer.toggle();
+    mute.setAttribute('aria-pressed', String(muted));
+    mute.title = muted ? 'Unmute printer' : 'Mute printer';
+  };
+  tear.onclick = printer.tear;
+  return printer;
 }

@@ -1,4 +1,4 @@
-import { getLabelTextLayout, labelSafeArea, labelStock, resolveFontCss, type LabelInput, type RichSegment } from '$lib/label';
+import { getLabelTextLayout, labelSafeArea, labelStock, resolveFontCss, type LabelInput, type RichSegment } from './label';
 
 export function escapeXml(value: string) {
   return value

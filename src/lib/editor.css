@@ -1,4 +1,5 @@
-@import 'tailwindcss/index.css';
+@import 'tailwindcss/index.css' source(none);
+@source './';
 
 @custom-variant dark (&:is([data-theme='dark'] *));
 

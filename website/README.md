@@ -1,11 +1,31 @@
 # Livmo website
 
-This standalone Astro site builds to `website/dist/`. The printer is a browser
-demo. It never contacts the Livmo server or sends a physical print job.
+This static SvelteKit site builds to `website/dist/`. `/` runs the virtual
+printer only. `/print` uses the same `src/lib/LabelEditor.svelte` and layout
+code as the installed app. It supplies `website/src/browser-engine.ts` in
+place of `src/lib/server-engine.ts`. USB access requires HTTPS or localhost
+and a WebUSB browser. Desktop Chrome on macOS has been tested with a Twin Turbo.
+Windows drivers and Linux device permissions can prevent claiming a printer.
 
-From `website/`, use Bun 1.4.2 and Node.js 24 to match GitHub Actions:
+The browser stores labels, templates and print history in IndexedDB for
+this origin and browser profile. Reprints use the saved raster. No label
+server, account or sync is involved. Use the installed app for PDF archives,
+the REST API, CLI and Tailscale. The USB interface is released between jobs.
+
+Choose **Try a virtual printer** in `/print` to run the same 450-series
+simulation as the home page, even with a USB printer connected. **Print**
+feeds the rendered label onto the selected virtual roll. Pull the paper
+or click **Tear it off**, then **Clear pile** at the bottom. Virtual prints
+and reprints skip USB and print history. **Exit virtual printer** removes
+the simulation and restores the USB controls and roll. Both modes share
+one quantity setting, which resets to one after printing.
+
+From the repository root, use Bun 1.4.2 and Node.js 24 to match GitHub Actions:
 
 ```sh
+bun install --frozen-lockfile
+bun run svelte-kit sync
+cd website
 bun install --frozen-lockfile
 bun run dev
 ```
@@ -62,6 +82,7 @@ paths, the pile at the bottom of the page, and the touch/software fallback in he
 
 ```sh
 bun x playwright-core install chromium --only-shell
+bun tests/hosted.mjs http://localhost:4321
 bun tests/paper.mjs http://localhost:4321
 bun tests/intro.mjs http://localhost:4321
 bun tests/rotation.mjs http://localhost:4321
@@ -77,6 +98,7 @@ bun tests/shake.mjs http://localhost:4321
 bun tests/long-strip.mjs http://localhost:4321
 ```
 
+The hosted test replaces WebUSB with a fake device before loading the page.
 Set `CHROMIUM_PATH` to use an existing Chromium executable instead.
 Run `bun tests/recovery.mjs` without a browser to measure free-end curl and
 recoil after 200 ms and check that starting another feed preserves the old
@@ -104,11 +126,11 @@ disconnect it under **Settings → Builds** before enabling this workflow.
    as a repository secret named `CLOUDFLARE_API_TOKEN` and the Cloudflare
    account ID as a repository variable named `CLOUDFLARE_ACCOUNT_ID`.
    Only the deploy step receives these values.
-3. Push changes to `website/**` or `.github/workflows/website.yml` on `main`,
+3. Push changes to `website/**`, shared `src/lib/**`, the root dependency files or `.github/workflows/website.yml` on `main`,
    or select **Actions → Deploy website → Run workflow** on `main`. Pull
    requests and manual runs on other refs do not deploy.
 
-The workflow installs from `website/bun.lock`, checks and builds Astro, then
+The workflow installs from both Bun lockfiles, checks and builds SvelteKit, then
 deploys `dist/` using the locked Wrangler binary. To validate locally after
 building without publishing, run from `website/`:
 

@@ -4,6 +4,12 @@ Design, save and print labels from a browser or CLI. Livmo runs on a Mac and aut
 
 **Upgrading an existing checkout?** [Back up and migrate first](docs/operations.md#move-from-an-old-checkout). The production launcher uses a different database location from development.
 
+## Print directly from Chrome
+
+Open [Livmo Print](https://livmo.markjaquith.com/print) in desktop Chrome on a Mac connected to your DYMO. Choose **Connect Printer**, grant USB access, then choose the roll on a Twin Turbo and press **Print**. The [hosted editor](website/README.md) stores labels, templates and print snapshots in this browser profile. Clearing site data removes them. They are separate from the installed app’s library.
+
+Use the installed app below for the REST API, CLI, original PDFs and phone printing through Tailscale.
+
 ## Install with Homebrew
 
 ```bash

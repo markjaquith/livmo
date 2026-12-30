@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { dirname, join } from 'node:path';
 import { realpathSync } from 'node:fs';
+import { capabilities, decodeStatus, UnsupportedRollError } from '../dymo';
+export { decodeStatus, UnsupportedRollError } from '../dymo';
 
 const exec = promisify(execFile);
 // Resolve the current symlink once so a release switch cannot mix versions.
@@ -9,29 +11,6 @@ const entry = process.argv[1] ?? '';
 export const usbHelper = /(?:^|\/)build\/index\.js$/.test(entry)
  ? join(dirname(realpathSync(entry)), 'livmo-usb')
  : process.env.LIVMO_BUILD_DIR ? join(process.env.LIVMO_BUILD_DIR, 'livmo-usb') : './native/livmo-usb';
-
-export function decodeStatus(bits: number) {
- if (bits & 0x20) return 'Out of labels';
- if (bits & 0x80) return 'Printer error';
- if ((bits & 0x40) || !(bits & 2)) return 'Busy';
- return 'Idle';
-}
-
-function capabilities(productId: unknown) {
- const model = productId === 32 ? 'DYMO LabelWriter 450'
-  : productId === 33 ? 'DYMO LabelWriter 450 Turbo'
-  : productId === 34 ? 'DYMO LabelWriter 450 Twin Turbo' : null;
- if (!model) throw new Error('Invalid USB product ID');
- const rollCount: 1 | 2 = productId === 34 ? 2 : 1;
- return {model, printer:model.replaceAll(' ', '_'), rollCount,
-  slots:rollCount === 2 ? ['Left', 'Right'] : ['Left']} as const;
-}
-
-export class UnsupportedRollError extends Error {
- constructor() {
-  super('This printer has no Right roll. Use Left or omit the roll selection.');
- }
-}
 
 type Run = (args: string[]) => Promise<{stdout:string; stderr:string}>;
 export function createUsb(run: Run, env: Record<string, string | undefined>) {

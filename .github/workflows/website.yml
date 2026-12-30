@@ -5,6 +5,11 @@ on:
     branches: [main]
     paths:
       - 'website/**'
+      - 'src/lib/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'svelte.config.js'
+      - 'tsconfig.json'
       - '.github/workflows/website.yml'
   workflow_dispatch:
 
@@ -33,6 +38,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: '1.4.2'
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - name: Generate SvelteKit types for the shared editor
+        run: bun run svelte-kit sync
+        working-directory: .
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run build

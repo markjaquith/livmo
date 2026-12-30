@@ -3,22 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview",
-    "check": "astro check"
+    "dev": "vite dev --port 4321",
+    "build": "vite build",
+    "preview": "vite preview --port 4321",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.1",
-    "astro": "^7.5.3",
     "cannon-es": "^0.20.0",
+    "idb": "^8.0.4",
     "three": "^0.188.0"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.12",
     "@types/three": "^0.188.0",
     "playwright-core": "1.63.0",
-    "typescript": "6",
     "wrangler": "^4.177.0"
   }
 }
