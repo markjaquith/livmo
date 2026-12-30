@@ -3,6 +3,35 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      if (/^\/print\/?$/.test(location.pathname)) {
+        let mode;
+        try { mode = localStorage.getItem('livmo-theme'); } catch {}
+        document.documentElement.dataset.theme = mode === 'light' || mode === 'dark'
+          ? mode : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+    </script>
+    <style>
+      html[data-theme="light"] { background: #f7f8fb; color: #17191f; }
+      html[data-theme="dark"] { background: #0f1014; color: #f4f5f8; }
+      .editorLoading {
+        position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+        gap: 12px; padding: 24px; font: 500 14px/1.5 system-ui, sans-serif; text-align: center;
+        background: var(--app-bg, #f7f8fb); color: var(--text, #3f4552);
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme]) .editorLoading { background: #0f1014; color: #d4d8e2; }
+      }
+      html[data-theme="dark"] .editorLoading { background: #0f1014; color: #d4d8e2; }
+      .editorLoading > :is(img, span) { animation: showLoader 140ms ease-out 180ms backwards; }
+      @media (scripting: none) {
+        .editorLoading[role="status"] { display: none; }
+      }
+      @keyframes showLoader { from { opacity: 0; } to { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) {
+        .editorLoading > :is(img, span) { animation-duration: 0s; }
+      }
+    </style>
     <link rel="icon" href="/roll.svg" />
     %sveltekit.head%
   </head>

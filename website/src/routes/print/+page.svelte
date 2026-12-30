@@ -18,8 +18,10 @@
     const labels = await engine.labels();
     return { Editor, engine, data: { labels, selectedLabelId: null, selectedTemplateId: null, newLabel: false } };
   }
-  let library = $state.raw<ReturnType<typeof start>>();
-  onMount(() => { library = start(); });
+  // Keep the prerendered loading indicator mounted while IndexedDB opens.
+  const library = new Promise<Awaited<ReturnType<typeof start>>>(resolve => {
+    onMount(() => { resolve(start()); });
+  });
 </script>
 
 <svelte:head>
@@ -27,10 +29,13 @@
   <meta name="description" content="Design and print DYMO 30252 address labels from a browser over USB." />
 </svelte:head>
 
-{#if library}
-  {#await library}
-    <p class="p-6">Opening your labels…</p>
-  {:then app}
+<noscript><div class="editorLoading">Enable JavaScript to open the label editor.</div></noscript>
+{#await library}
+  <div class="editorLoading" role="status">
+    <img src="/roll.svg" width="48" height="40" alt="Livmo" />
+    <span>Opening your labels…</span>
+  </div>
+{:then app}
     <app.Editor data={app.data} engine={app.engine} {virtualPrinter} tryPrinter={() => simulator.start()}>
       {#snippet printerSelector(disabled: boolean)}
         <ModelTabs disabled={disabled || feeding} />
@@ -42,12 +47,9 @@
     <div class="controls pile-controls">
       <button id="clear-pile" type="button" bind:this={clear} hidden>Clear pile</button>
     </div>
-  {:catch}
-    <p class="p-6">Livmo couldn’t open your labels. Allow browser storage for this site and reload.</p>
-  {/await}
-{:else}
-  <p class="p-6">Enable JavaScript to open the label editor.</p>
-{/if}
+{:catch}
+  <div class="editorLoading" role="alert">Livmo couldn’t open your labels. Allow browser storage for this site and reload.</div>
+{/await}
 
 <style>
   :global(.titleActions .model-tabs) {
