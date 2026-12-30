@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { json } from '@sveltejs/kit';
 
 const execFileAsync = promisify(execFile);
 let cachedFonts: string[] | null = null;
@@ -35,14 +34,14 @@ function parseFontFamilies(stdout: string) {
 }
 
 export async function GET() {
-  if (cachedFonts) return json({ fonts: cachedFonts });
+  if (cachedFonts) return Response.json({ fonts: cachedFonts });
 
   try {
     pendingFonts ??= execFileAsync('system_profiler', ['SPFontsDataType', '-json'], { maxBuffer: 1024 * 1024 * 32 })
       .then(({ stdout }) => (cachedFonts = parseFontFamilies(stdout)))
       .finally(() => { pendingFonts = null; });
-    return json({ fonts: await pendingFonts });
+    return Response.json({ fonts: await pendingFonts });
   } catch (error) {
-    return json({ fonts: [], error: error instanceof Error ? error.message : 'Could not load system fonts.' });
+    return Response.json({ fonts: [], error: error instanceof Error ? error.message : 'Could not load system fonts.' });
   }
 }

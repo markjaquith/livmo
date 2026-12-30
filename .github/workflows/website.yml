@@ -8,7 +8,7 @@ on:
       - 'src/lib/**'
       - 'package.json'
       - 'bun.lock'
-      - 'svelte.config.js'
+      - 'vite.config.ts'
       - 'tsconfig.json'
       - '.github/workflows/website.yml'
   workflow_dispatch:

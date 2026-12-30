@@ -1,15 +1,14 @@
-import { json } from '@sveltejs/kit';
 import { desc } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { labels } from '$lib/server/schema';
-import { normalizeFont, normalizeRichLines, plainTextFromLines } from '$lib/label';
+import { db } from '#lib/server/db.js';
+import { labels } from '#lib/server/schema.js';
+import { normalizeFont, normalizeRichLines, plainTextFromLines } from '#lib/label.js';
 
 function labelKind(value: unknown) {
   return value === 'template' ? 'template' : 'label';
 }
 
 export async function GET() {
-  return json(await db.select().from(labels).orderBy(desc(labels.updatedAt)));
+  return Response.json(await db.select().from(labels).orderBy(desc(labels.updatedAt)));
 }
 
 export async function POST({ request }) {
@@ -20,7 +19,7 @@ export async function POST({ request }) {
   const fontFamily = normalizeFont(body.fontFamily);
   const kind = labelKind(body.kind);
 
-  if (!text) return json({ error: 'Text is required.' }, { status: 400 });
+  if (!text) return Response.json({ error: 'Text is required.' }, { status: 400 });
 
   const now = new Date().toISOString();
   const [label] = await db
@@ -28,5 +27,5 @@ export async function POST({ request }) {
     .values({ kind, name, text, fontFamily, contentJson: JSON.stringify(body.content ?? richLines), createdAt: now, updatedAt: now })
     .returning();
 
-  return json(label, { status: 201 });
+  return Response.json(label, { status: 201 });
 }

@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { desc, eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { labels } from '$lib/server/schema';
+import { db } from '#lib/server/db.js';
+import { labels } from '#lib/server/schema.js';
 
 export async function load({ params }) {
   const selectedLabelId = Number(params.id);

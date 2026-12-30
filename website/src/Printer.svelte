@@ -2,7 +2,7 @@
   import './printer.css';
   import type { Snippet } from 'svelte';
   import ModelTabs from './ModelTabs.svelte';
-  let { locked = false, showTabs = true, children } = $props<{ locked?: boolean; showTabs?: boolean; children?: Snippet }>();
+  let { locked = false, showTabs = true, children }: { locked?: boolean; showTabs?: boolean; children?: Snippet } = $props();
 </script>
 
 <div class="machine">

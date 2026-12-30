@@ -1,9 +1,9 @@
 import { fail } from '@sveltejs/kit';
 import { desc, eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { labels } from '$lib/server/schema';
-import { normalizeFont, normalizeRichLines, plainTextFromLines } from '$lib/label';
-import { printLabel } from '$lib/server/printer';
+import { db } from '#lib/server/db.js';
+import { labels } from '#lib/server/schema.js';
+import { normalizeFont, normalizeRichLines, plainTextFromLines } from '#lib/label.js';
+import { printLabel } from '#lib/server/printer.js';
 
 function parseLines(value: FormDataEntryValue | null) {
   try {

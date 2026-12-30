@@ -1,5 +1,4 @@
-import { json } from '@sveltejs/kit';
-import { printQuantity } from '$lib/label';
+import { printQuantity } from '#lib/label.js';
 import { printRequestError, printSlot, reprintHistory } from './printer';
 import { productionPrintHistory, type PrintHistoryRepository } from './print-history';
 
@@ -9,18 +8,18 @@ function historyId(value: string) {
  return Number.isSafeInteger(id) ? id : undefined;
 }
 const privateHeaders = { 'Cache-Control': 'private, no-store' };
-const missing = () => json({error:'History entry not found.'},{status:404, headers: privateHeaders});
+const missing = () => Response.json({error:'History entry not found.'},{status:404, headers: privateHeaders});
 export function createHistoryHandlers(repository: () => Promise<PrintHistoryRepository> = productionPrintHistory, reprint = reprintHistory) {
  return {
   async list(url: URL) {
    const limit = Number(url.searchParams.get('limit') ?? 200);
-   return json({entries:(await repository()).list(limit)}, { headers: privateHeaders });
+   return Response.json({entries:(await repository()).list(limit)}, { headers: privateHeaders });
   },
   async detail(value: string) {
    const id = historyId(value);
    if (!id) return missing();
    const entry = (await repository()).get(id);
-   return entry ? json({entry}, { headers: privateHeaders }) : missing();
+   return entry ? Response.json({entry}, { headers: privateHeaders }) : missing();
   },
   async artifact(value: string, kind: 'svg' | 'pdf') {
    const id = historyId(value);
@@ -39,13 +38,13 @@ export function createHistoryHandlers(repository: () => Promise<PrintHistoryRepo
    const id = historyId(value);
    if (!id || !(await repository()).get(id)) return missing();
    let body;
-   try {body = await request.json();} catch {return json({error:'Invalid JSON.'},{status:400});}
-   if (!body || typeof body !== 'object' || Array.isArray(body)) return json({error:'Invalid print request.'},{status:400});
+   try {body = await request.json();} catch {return Response.json({error:'Invalid JSON.'},{status:400});}
+   if (!body || typeof body !== 'object' || Array.isArray(body)) return Response.json({error:'Invalid print request.'},{status:400});
    const quantity = printQuantity(body.quantity);
    const slot = printSlot(body.slot);
    const result = await reprint(id,quantity,slot,Boolean(body.dryRun)).catch(printRequestError);
-   if (result && 'error' in result) return json(result, {status:400, headers:privateHeaders});
-   return result ? json({ok:true,quantity,slot,...result}) : missing();
+   if (result && 'error' in result) return Response.json(result, {status:400, headers:privateHeaders});
+   return result ? Response.json({ok:true,quantity,slot,...result}) : missing();
   }
  };
 }

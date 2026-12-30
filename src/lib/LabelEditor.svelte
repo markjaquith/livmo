@@ -11,12 +11,12 @@
   import { BubbleMenu } from '@tiptap/extension-bubble-menu';
   import { TextStyle } from '@tiptap/extension-text-style';
   import FontFamily from '@tiptap/extension-font-family';
-  import { Button } from '$lib/components/ui/button/index.js';
-  import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-  import { cn } from '$lib/utils';
-  import { shellQuote } from '$lib/frontend-command';
-  import PrintHistory from '$lib/components/PrintHistory.svelte';
-  import type { PrintHistoryEntry } from '$lib/print-history';
+  import { Button } from '#lib/components/ui/button/index.js';
+  import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+  import { cn } from '#lib/utils.js';
+  import { shellQuote } from '#lib/frontend-command.js';
+  import PrintHistory from '#lib/components/PrintHistory.svelte';
+  import type { PrintHistoryEntry } from '#lib/print-history.js';
   import {
     extractTemplateVariables,
     hasTemplateValue,
@@ -32,7 +32,7 @@
     type LabelRecord,
     type LabelFitMode,
     type TipTapDoc
-  } from '$lib/label';
+  } from '#lib/label.js';
 
   type ToastKind = 'info' | 'success' | 'error';
   type ToastItem = { id: number; message: string; kind: ToastKind };
@@ -41,14 +41,14 @@
   const printSlotStorageKey = 'livmo-print-slot';
   const printQuantityStorageKey = 'livmo-print-quantity';
 
-  let { data, engine, printerPanel, printerSelector, virtualPrinter, tryPrinter } = $props<{
+  let { data, engine, printerPanel, printerSelector, virtualPrinter, tryPrinter }: {
     engine: EditorEngine;
     printerPanel?: Snippet<[boolean]>;
     printerSelector?: Snippet<[boolean]>;
     tryPrinter?: () => void;
     virtualPrinter?: VirtualPrinter;
     data: { labels: LabelRecord[]; selectedLabelId: number | null; selectedTemplateId: number | null; newLabel: boolean; historyEntry?: PrintHistoryEntry | null }
-  }>();
+  } = $props();
 
   // svelte-ignore state_referenced_locally
   let labels = $state<LabelRecord[]>(data.labels);
@@ -276,13 +276,8 @@
     refreshTemplatePreview();
   }
 
-  function tabOrder(node: HTMLElement, value: number) {
-    node.tabIndex = value;
-    return {
-      update(nextValue: number) {
-        node.tabIndex = nextValue;
-      }
-    };
+  function tabOrder(value: number) {
+    return (node: HTMLElement) => { node.tabIndex = value; };
   }
 
   function updatePreviewScale() {
@@ -853,7 +848,7 @@
   }}
 />
 
-<main class:hosted={engine.kind === 'webusb'} class="shell box-border grid min-h-screen max-w-[100vw] grid-cols-[282px_minmax(420px,1fr)] grid-rows-[auto_1fr] gap-0 overflow-x-hidden p-0 max-[1020px]:grid-cols-1 max-[520px]:p-0">
+<main class={['shell box-border grid min-h-screen max-w-[100vw] grid-cols-[282px_minmax(420px,1fr)] grid-rows-[auto_1fr] gap-0 overflow-x-hidden p-0 max-[1020px]:grid-cols-1 max-[520px]:p-0', { hosted: engine.kind === 'webusb' }]}>
   {#if mobileMenuOpen}
     <button class="mobileBackdrop fixed inset-0 z-[70] hidden rounded-none bg-[rgba(15,23,42,0.36)] p-0 max-[1020px]:block" type="button" aria-label="Close saved labels menu" onclick={() => (mobileMenuOpen = false)}></button>
   {/if}
@@ -1055,8 +1050,8 @@
     {@render printerPanel?.(busy)}
     <section class="richEditor grid gap-3" aria-label="Rich text editor">
       <div class="selectionMenu" bind:this={bubbleMenuElement} aria-label="Selected text formatting">
-        <button class:active={editorVersion >= 0 && editor?.isActive('bold')} type="button" onclick={() => editor?.chain().focus().toggleBold().run()} disabled={!editor} aria-label="Bold">B</button>
-        <button class:active={editorVersion >= 0 && editor?.isActive('italic')} type="button" onclick={() => editor?.chain().focus().toggleItalic().run()} disabled={!editor} aria-label="Italic"><em>I</em></button>
+        <button class={{ active: editorVersion >= 0 && editor?.isActive('bold') }} type="button" onclick={() => editor?.chain().focus().toggleBold().run()} disabled={!editor} aria-label="Bold">B</button>
+        <button class={{ active: editorVersion >= 0 && editor?.isActive('italic') }} type="button" onclick={() => editor?.chain().focus().toggleItalic().run()} disabled={!editor} aria-label="Italic"><em>I</em></button>
         <select value={activeFont} onchange={(event) => setEditorFont(event.currentTarget.value)} disabled={!editor} aria-label="Font family">
           <optgroup label="Curated">
             {#each richTextFonts as font (font.id)}
@@ -1165,19 +1160,19 @@
       {#if showRollSelector}
         <div transition:revealRolls class="slotToggle relative grid h-[68px] w-[142px] grid-cols-2 overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--border-strong),transparent_20%)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--panel-bg),white_10%),var(--panel-subtle))] p-1 text-[var(--text-strong)] shadow-[var(--bottom-control-shadow)] max-[1020px]:h-[58px] max-[1020px]:w-full max-[1020px]:min-w-0 max-[520px]:h-[68px]" role="group" aria-label="Print roll">
           <span class={cn('slotToggleThumb absolute top-1 left-1 h-[calc(100%_-_8px)] w-[calc((100%_-_8px)/2)] rounded-[calc(var(--radius-lg)-4px)] bg-[var(--text-strong)] shadow-[0_10px_22px_rgba(15,23,42,0.16)] transition-transform duration-[180ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]', printSlot === 'Right' && 'translate-x-full')} aria-hidden="true"></span>
-          <button class={cn('relative z-[1] min-w-0 rounded-[calc(var(--radius-lg)-4px)] bg-transparent px-2.5 py-0 text-[13px] font-black uppercase tracking-[0.08em] text-[color-mix(in_srgb,var(--text-muted),transparent_42%)] focus-visible:z-[2] max-[1020px]:min-h-12 max-[520px]:px-1.5 max-[520px]:text-[11px]', printSlot === 'Left' ? 'cursor-default text-[var(--app-bg)] opacity-100' : 'hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[color-mix(in_srgb,var(--text-muted),transparent_18%)]')} type="button" use:tabOrder={120} onclick={() => setPrintSlot('Left')} disabled={busy} aria-pressed={printSlot === 'Left'} title="Use left slot">Left</button>
-          <button class={cn('relative z-[1] min-w-0 rounded-[calc(var(--radius-lg)-4px)] bg-transparent px-2.5 py-0 text-[13px] font-black uppercase tracking-[0.08em] text-[color-mix(in_srgb,var(--text-muted),transparent_42%)] focus-visible:z-[2] max-[1020px]:min-h-12 max-[520px]:px-1.5 max-[520px]:text-[11px]', printSlot === 'Right' ? 'cursor-default text-[var(--app-bg)] opacity-100' : 'hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[color-mix(in_srgb,var(--text-muted),transparent_18%)]')} type="button" use:tabOrder={121} onclick={() => setPrintSlot('Right')} disabled={busy} aria-pressed={printSlot === 'Right'} title="Use right slot">Right</button>
+          <button class={cn('relative z-[1] min-w-0 rounded-[calc(var(--radius-lg)-4px)] bg-transparent px-2.5 py-0 text-[13px] font-black uppercase tracking-[0.08em] text-[color-mix(in_srgb,var(--text-muted),transparent_42%)] focus-visible:z-[2] max-[1020px]:min-h-12 max-[520px]:px-1.5 max-[520px]:text-[11px]', printSlot === 'Left' ? 'cursor-default text-[var(--app-bg)] opacity-100' : 'hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[color-mix(in_srgb,var(--text-muted),transparent_18%)]')} type="button" {@attach tabOrder(120)} onclick={() => setPrintSlot('Left')} disabled={busy} aria-pressed={printSlot === 'Left'} title="Use left slot">Left</button>
+          <button class={cn('relative z-[1] min-w-0 rounded-[calc(var(--radius-lg)-4px)] bg-transparent px-2.5 py-0 text-[13px] font-black uppercase tracking-[0.08em] text-[color-mix(in_srgb,var(--text-muted),transparent_42%)] focus-visible:z-[2] max-[1020px]:min-h-12 max-[520px]:px-1.5 max-[520px]:text-[11px]', printSlot === 'Right' ? 'cursor-default text-[var(--app-bg)] opacity-100' : 'hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[color-mix(in_srgb,var(--text-muted),transparent_18%)]')} type="button" {@attach tabOrder(121)} onclick={() => setPrintSlot('Right')} disabled={busy} aria-pressed={printSlot === 'Right'} title="Use right slot">Right</button>
         </div>
       {/if}
       <div class="quantityStepper max-[1020px]:first:col-span-full grid h-[68px] grid-cols-[34px_72px] grid-rows-[34px_34px] overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--border-strong),transparent_20%)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--panel-bg),white_10%),var(--panel-subtle))] text-[var(--text-strong)] shadow-[var(--bottom-control-shadow)] max-[1020px]:h-[58px] max-[1020px]:grid-cols-[40px_minmax(62px,1fr)] max-[1020px]:grid-rows-[29px_29px] max-[520px]:h-[68px] max-[520px]:grid-cols-[48px_minmax(0,1fr)_48px] max-[520px]:grid-rows-[68px]" role="group" aria-label={`Print quantity ${printQuantity}`}>
-        <button class="quantityButton grid min-w-0 place-items-center rounded-none bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] p-0 text-inherit [&:hover:not(:disabled)]:bg-[color-mix(in_srgb,var(--text-muted),transparent_78%)] disabled:bg-[color-mix(in_srgb,var(--text-muted),transparent_96%)] disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_62%)] disabled:opacity-100 max-[1020px]:min-h-[29px] max-[520px]:col-start-3 max-[520px]:row-start-1 max-[520px]:min-h-0 max-[520px]:border-l max-[520px]:border-[var(--border)] [&_svg]:size-[18px] [&_svg]:fill-current max-[520px]:[&_svg]:rotate-90" type="button" use:tabOrder={110} onclick={() => setPrintQuantity(printQuantity + 1)} disabled={busy || printQuantity >= 99} aria-label="Increase print quantity" title="Increase quantity">
+        <button class="quantityButton grid min-w-0 place-items-center rounded-none bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] p-0 text-inherit [&:hover:not(:disabled)]:bg-[color-mix(in_srgb,var(--text-muted),transparent_78%)] disabled:bg-[color-mix(in_srgb,var(--text-muted),transparent_96%)] disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_62%)] disabled:opacity-100 max-[1020px]:min-h-[29px] max-[520px]:col-start-3 max-[520px]:row-start-1 max-[520px]:min-h-0 max-[520px]:border-l max-[520px]:border-[var(--border)] [&_svg]:size-[18px] [&_svg]:fill-current max-[520px]:[&_svg]:rotate-90" type="button" {@attach tabOrder(110)} onclick={() => setPrintQuantity(printQuantity + 1)} disabled={busy || printQuantity >= 99} aria-label="Increase print quantity" title="Increase quantity">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5H7Z"></path></svg>
         </button>
         <div class="quantityValue col-start-2 row-start-1 row-span-2 grid place-items-center content-center gap-px border-l border-[var(--border)] text-center max-[520px]:row-span-1" role="status" aria-live="polite" aria-atomic="true" aria-label={`Print quantity ${printQuantity}`}>
           <span class="text-[10px] font-extrabold uppercase tracking-[0.12em] opacity-[0.78]">Qty</span>
           <strong class="text-[28px] leading-none max-[1020px]:text-2xl">{printQuantity}</strong>
         </div>
-        <button class="quantityButton grid min-w-0 place-items-center rounded-none border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] p-0 text-inherit [&:hover:not(:disabled)]:bg-[color-mix(in_srgb,var(--text-muted),transparent_78%)] disabled:bg-[color-mix(in_srgb,var(--text-muted),transparent_96%)] disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_62%)] disabled:opacity-100 max-[1020px]:min-h-[29px] max-[520px]:col-start-1 max-[520px]:row-start-1 max-[520px]:min-h-0 max-[520px]:border-t-0 max-[520px]:border-l-0 [&_svg]:size-[18px] [&_svg]:fill-current max-[520px]:[&_svg]:rotate-90" type="button" use:tabOrder={111} onclick={() => setPrintQuantity(printQuantity - 1)} disabled={busy || printQuantity <= 1} aria-label="Decrease print quantity" title="Decrease quantity">
+        <button class="quantityButton grid min-w-0 place-items-center rounded-none border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] p-0 text-inherit [&:hover:not(:disabled)]:bg-[color-mix(in_srgb,var(--text-muted),transparent_78%)] disabled:bg-[color-mix(in_srgb,var(--text-muted),transparent_96%)] disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_62%)] disabled:opacity-100 max-[1020px]:min-h-[29px] max-[520px]:col-start-1 max-[520px]:row-start-1 max-[520px]:min-h-0 max-[520px]:border-t-0 max-[520px]:border-l-0 [&_svg]:size-[18px] [&_svg]:fill-current max-[520px]:[&_svg]:rotate-90" type="button" {@attach tabOrder(111)} onclick={() => setPrintQuantity(printQuantity - 1)} disabled={busy || printQuantity <= 1} aria-label="Decrease print quantity" title="Decrease quantity">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5H7Z"></path></svg>
         </button>
       </div>
@@ -1227,7 +1222,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1ZM19 5H8c-1.1 0-2 .9-2 2v16h13c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2ZM19 21H8V7h11v14Z"></path></svg>
             {/if}
           </Button>
-          <button class="apiToggle absolute right-0 bottom-0 h-[34px] w-1/2 min-w-0 rounded-none border-t border-l border-[var(--border)] bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] px-3 py-0 text-[13px] font-black tracking-[0.08em] text-[var(--text-strong)] hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_78%)]" type="button" use:tabOrder={131} onclick={toggleApiChit} aria-expanded={apiWide || apiCommandMounted} aria-label={apiWide || apiCommandMounted ? 'Contract Print API command' : 'Expand Print API command'} title={apiWide || apiCommandMounted ? 'Collapse' : 'Expand'}>
+          <button class="apiToggle absolute right-0 bottom-0 h-[34px] w-1/2 min-w-0 rounded-none border-t border-l border-[var(--border)] bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] px-3 py-0 text-[13px] font-black tracking-[0.08em] text-[var(--text-strong)] hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_78%)]" type="button" {@attach tabOrder(131)} onclick={toggleApiChit} aria-expanded={apiWide || apiCommandMounted} aria-label={apiWide || apiCommandMounted ? 'Contract Print API command' : 'Expand Print API command'} title={apiWide || apiCommandMounted ? 'Collapse' : 'Expand'}>
             {apiWide || apiCommandMounted ? '«' : '»'}
           </button>
         </div>
@@ -1238,7 +1233,7 @@
 
 </main>
 
-<div class:hosted={engine.kind === 'webusb'} class="toastStack pointer-events-none fixed right-[18px] bottom-[18px] z-50 grid max-h-[calc(100dvh_-_36px)] w-[min(380px,calc(100vw_-_36px))] gap-2.5 overflow-auto max-[1020px]:bottom-[calc(172px_+_env(safe-area-inset-bottom))] max-[760px]:right-3 max-[760px]:bottom-[calc(172px_+_env(safe-area-inset-bottom))] max-[760px]:left-3 max-[760px]:max-h-[min(42dvh,320px)] max-[760px]:w-auto" aria-live="polite" aria-atomic="false">
+<div class={['toastStack pointer-events-none fixed right-[18px] bottom-[18px] z-50 grid max-h-[calc(100dvh_-_36px)] w-[min(380px,calc(100vw_-_36px))] gap-2.5 overflow-auto max-[1020px]:bottom-[calc(172px_+_env(safe-area-inset-bottom))] max-[760px]:right-3 max-[760px]:bottom-[calc(172px_+_env(safe-area-inset-bottom))] max-[760px]:left-3 max-[760px]:max-h-[min(42dvh,320px)] max-[760px]:w-auto', { hosted: engine.kind === 'webusb' }]} aria-live="polite" aria-atomic="false">
   {#each toasts as item (item.id)}
     <div class={cn('toast pointer-events-auto relative grid grid-cols-[4px_minmax(0,1fr)_auto] gap-3 overflow-hidden rounded-[3px] border border-[color-mix(in_srgb,var(--border),transparent_18%)] bg-[linear-gradient(135deg,color-mix(in_srgb,#2f855a,transparent_92%),transparent_46%),var(--toast-bg)] py-[13px] pr-3 pl-0 text-[var(--text-strong)] shadow-[0_18px_50px_rgba(0,0,0,0.2),0_1px_0_rgba(255,255,255,0.18)_inset] backdrop-blur-[16px] max-[760px]:grid-cols-[4px_minmax(0,1fr)_44px] max-[760px]:gap-2.5 max-[760px]:py-[11px]', item.kind === 'error' && 'bg-[linear-gradient(135deg,color-mix(in_srgb,var(--danger),transparent_88%),transparent_48%),var(--toast-bg)]', item.kind === 'info' && 'bg-[linear-gradient(135deg,color-mix(in_srgb,var(--accent),transparent_88%),transparent_48%),var(--toast-bg)]')} role={item.kind === 'error' ? 'alert' : 'status'}>
       <span class={cn('toastAccent block w-1 rounded-r-full bg-[#2f855a]', item.kind === 'error' && 'bg-[var(--danger)]', item.kind === 'info' && 'bg-[var(--accent)]')} aria-hidden="true"></span>

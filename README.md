@@ -23,7 +23,7 @@ Homebrew installs the latest stable release (starting with v0.1.0). For stable u
 
 ## Run from source
 
-Install [Bun](https://bun.sh/), Xcode Command Line Tools (`xcode-select --install`) and the following dependencies. `pkgconf` provides `pkg-config`; the native helper needs libusb 1.0.27+ and macOS Core Graphics. `librsvg` provides `rsvg-convert` for rendering labels with installed fonts.
+Install [Bun](https://bun.sh/) (tested with 1.4.2), Xcode Command Line Tools (`xcode-select --install`) and the following dependencies. For SvelteKit 3 development and checks, use Node.js 22.17+ (CI uses 24). `pkgconf` provides `pkg-config`; the native helper needs libusb 1.0.27+ and macOS Core Graphics. `librsvg` provides `rsvg-convert` for rendering labels with installed fonts.
 
 ```bash
 brew install librsvg libusb pkgconf

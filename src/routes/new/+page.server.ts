@@ -1,8 +1,8 @@
 import { desc } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
-import { productionPrintHistory } from '$lib/server/print-history';
-import { db } from '$lib/server/db';
-import { labels } from '$lib/server/schema';
+import { productionPrintHistory } from '#lib/server/print-history.js';
+import { db } from '#lib/server/db.js';
+import { labels } from '#lib/server/schema.js';
 
 export async function load({ url, setHeaders }) {
   setHeaders({ 'Cache-Control': 'private, no-store' });

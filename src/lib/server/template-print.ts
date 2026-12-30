@@ -9,7 +9,7 @@ import {
   richLinesFromText,
   type TemplateValues,
   type TipTapDoc
-} from '$lib/label';
+} from '#lib/label.js';
 import { printLabel, printRequestError, printSlot, type PrintSlot } from './printer';
 import { labels, type LabelRow } from './schema';
 
@@ -40,7 +40,7 @@ function parseContent(contentJson: string | null, fallbackText: string, fallback
   };
 }
 
-export { printQuantity } from '$lib/label';
+export { printQuantity } from '#lib/label.js';
 
 export { printSlot };
 

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
-  import type { VirtualPrinter, Slot } from '$lib/editor-engine';
-  import { rasterize30252 } from '$lib/webusb';
-  import { capabilities } from '$lib/dymo';
+  import type { VirtualPrinter, Slot } from '../../src/lib/editor-engine.js';
+  import { rasterize30252 } from '../../src/lib/webusb.js';
+  import { capabilities } from '../../src/lib/dymo.js';
   import type { setupPrinter } from './printer';
   import Printer from './Printer.svelte';
 

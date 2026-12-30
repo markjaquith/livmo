@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite';
-import type { PrintHistoryEntry, PrintHistorySummary } from '$lib/print-history';
+import type { PrintHistoryEntry, PrintHistorySummary } from '#lib/print-history.js';
 
 export type ArchiveInput = Omit<PrintHistoryEntry, 'id' | 'printedAt'> & { svg: Uint8Array; pdf: Uint8Array; printedAt?: string };
 export const historyDDL = `CREATE TABLE IF NOT EXISTS print_history (

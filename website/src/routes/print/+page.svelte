@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import '$lib/editor.css';
+  import '../../../../src/lib/editor.css';
   import VirtualPanel from '../../VirtualPanel.svelte';
   import ModelTabs from '../../ModelTabs.svelte';
-  import type { VirtualPrinter } from '$lib/editor-engine';
+  import type { VirtualPrinter } from '../../../../src/lib/editor-engine.js';
 
   let virtualPrinter = $state.raw<VirtualPrinter>();
   let feeding = $state(false);
@@ -12,7 +12,7 @@
 
   async function start() {
     const [{ default: Editor }, { browserEngine }] = await Promise.all([
-      import('$lib/LabelEditor.svelte'), import('../../browser-engine')
+      import('../../../../src/lib/LabelEditor.svelte'), import('../../browser-engine')
     ]);
     const engine = await browserEngine();
     const labels = await engine.labels();

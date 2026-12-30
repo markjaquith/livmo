@@ -3,7 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { PDFDocument } from 'pdf-lib';
-import { resolveFontCss, type RichLine, type RichSegment } from '$lib/label';
+import { resolveFontCss, type RichLine, type RichSegment } from '#lib/label.js';
 import { escapeXml } from '../label-render';
 
 const execFileAsync = promisify(execFile);

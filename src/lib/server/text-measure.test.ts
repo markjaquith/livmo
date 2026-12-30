@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { richLinesFromText } from '$lib/label';
+import { richLinesFromText } from '#lib/label.js';
 import { measurePrintedText } from './text-measure';
 
 test('printer font measurements distinguish glyphs, retain whitespace and clean temporary samples', async () => {

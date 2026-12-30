@@ -1,8 +1,7 @@
-import { json } from '@sveltejs/kit';
 import { desc } from 'drizzle-orm';
-import { extractTemplateVariables } from '$lib/label';
-import { db } from '$lib/server/db';
-import { labels } from '$lib/server/schema';
+import { extractTemplateVariables } from '#lib/label.js';
+import { db } from '#lib/server/db.js';
+import { labels } from '#lib/server/schema.js';
 
 function parseContent(contentJson: string | null) {
   if (!contentJson) return null;
@@ -15,7 +14,7 @@ function parseContent(contentJson: string | null) {
 
 export async function GET() {
   const rows = await db.select().from(labels).orderBy(desc(labels.updatedAt));
-  return json(
+  return Response.json(
     rows
       .map((label) => {
         const content = parseContent(label.contentJson);

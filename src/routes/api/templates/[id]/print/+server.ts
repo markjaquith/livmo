@@ -1,5 +1,4 @@
-import { json } from '@sveltejs/kit';
-import { labelById, printQuantity, printSlot, printTemplate, templateById } from '$lib/server/template-print';
+import { labelById, printQuantity, printSlot, printTemplate, templateById } from '#lib/server/template-print.js';
 
 export async function POST({ params, request, url }) {
   const body = await request.json();
@@ -9,16 +8,16 @@ export async function POST({ params, request, url }) {
   const quantity = printQuantity(body.quantity);
   const slot = printSlot(body.slot ?? url.searchParams.get('slot'));
 
-  if (!Number.isFinite(id) || id <= 0) return json({ error: 'Template not found.' }, { status: 404 });
+  if (!Number.isFinite(id) || id <= 0) return Response.json({ error: 'Template not found.' }, { status: 404 });
 
   const template = await templateById(id);
   if (!template) {
     const label = await labelById(id);
-    if (label) return json({ error: 'Record is not a template.', id, kind: label.kind, name: label.name }, { status: 409 });
-    return json({ error: 'Template not found.' }, { status: 404 });
+    if (label) return Response.json({ error: 'Record is not a template.', id, kind: label.kind, name: label.name }, { status: 409 });
+    return Response.json({ error: 'Template not found.' }, { status: 404 });
   }
 
   const result = await printTemplate(template, values, Boolean(dryRun), quantity, slot);
-  if ('error' in result) return json(result, { status: 400 });
-  return json(result);
+  if ('error' in result) return Response.json(result, { status: 400 });
+  return Response.json(result);
 }

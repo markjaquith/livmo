@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { EditorEngine, VirtualPrinter } from '$lib/editor-engine';
+  import type { EditorEngine, VirtualPrinter } from '#lib/editor-engine.js';
   import { onMount } from 'svelte';
-  import type { PrintHistoryEntry, PrintHistorySummary } from '$lib/print-history';
+  import type { PrintHistoryEntry, PrintHistorySummary } from '#lib/print-history.js';
 
   let { engine, virtualPrinter, canPrint, showRollSelector, refreshKey = 0, onUse, onPrinted }: {
     engine: EditorEngine;
@@ -172,7 +172,7 @@
       {#if loading}<p class="p-3 text-sm text-[var(--text-muted)]">Loading…</p>{/if}
       {#if !loading && !error && entries.length === 0}<p class="p-3 text-sm text-[var(--text-muted)]">No printed labels yet.</p>{/if}
       {#each entries as entry (entry.id)}
-        <button type="button" class="historyEntry" class:active={selected?.id === entry.id} aria-pressed={selected?.id === entry.id} onclick={() => selectEntry(entry)} disabled={printing}>
+        <button type="button" class={['historyEntry', { active: selected?.id === entry.id }]} aria-pressed={selected?.id === entry.id} onclick={() => selectEntry(entry)} disabled={printing}>
           <strong class="truncate">{entry.name}</strong>
           <span class="truncate text-[var(--text-muted)]">{entry.text}</span>
           <span class="text-xs text-[var(--text-muted)]">{printedDate(entry.printedAt)} · {entry.quantity} {entry.quantity === 1 ? 'label' : 'labels'}</span>

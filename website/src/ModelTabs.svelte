@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { disabled = false } = $props<{ disabled?: boolean }>();
+  let { disabled = false }: { disabled?: boolean } = $props();
   const models = [['450', '450'], ['turbo', '450 Turbo'], ['twin', '450 Twin Turbo']] as const;
 </script>
 

@@ -20,13 +20,18 @@ and reprints skip USB and print history. **Exit virtual printer** removes
 the simulation and restores the USB controls and roll. Both modes share
 one quantity setting, which resets to one after printing.
 
-From the repository root, use Bun 1.4.2 and Node.js 24 to match GitHub Actions:
+The website uses the root SvelteKit 3 toolchain and imports the editor from
+`../src/lib`. Run the root sync first so the shared files have Kit's generated
+`$app/tsconfig`. From the repository root, use Bun 1.4.2 and Node.js 24 to
+match GitHub Actions:
 
 ```sh
 bun install --frozen-lockfile
 bun run svelte-kit sync
 cd website
 bun install --frozen-lockfile
+bun run check
+bun run build
 bun run dev
 ```
 

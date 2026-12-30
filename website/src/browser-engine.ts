@@ -1,8 +1,8 @@
 import { openDB, type DBSchema } from 'idb';
-import type { EditorEngine, PrinterStatus } from '$lib/editor-engine';
-import type { LabelRecord } from '$lib/label';
-import type { PrintHistoryEntry, PrintHistorySummary } from '$lib/print-history';
-import { connectWebUSB, rasterize30252 } from '$lib/webusb';
+import type { EditorEngine, PrinterStatus } from '../../src/lib/editor-engine.js';
+import type { LabelRecord } from '../../src/lib/label.js';
+import type { PrintHistoryEntry, PrintHistorySummary } from '../../src/lib/print-history.js';
+import { connectWebUSB, rasterize30252 } from '../../src/lib/webusb.js';
 
 type Snapshot = Omit<PrintHistoryEntry, 'id'> & { preview: string; dots: Uint8Array };
 interface Library extends DBSchema {
