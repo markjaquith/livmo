@@ -10,8 +10,8 @@ const repo = 'https://github.com/markjaquith/livmo';
 import Printer from '../Printer.svelte';
 const tailscale = `${repo}/blob/main/docs/operations.md#tailscale`;
 const shareTitle = 'Livmo — Easy label printing in your browser';
-const shareDescription = 'Design and print labels from your phone or Mac with a DYMO LabelWriter 450, 450 Turbo or 450 Twin Turbo. No DYMO software required.';
-const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450 Twin Turbo prints “Hello, world!” beside the Livmo phone editor.';
+const shareDescription = 'Design, save, and print labels from a browser with a DYMO LabelWriter 450, 450 Turbo, or 450 Twin Turbo. No installation needed.';
+const shareAlt = 'Livmo: Easy label printing. In your browser. A LabelWriter 450 Twin Turbo prints “Hello, world!” beside the Livmo phone editor.';
 </script>
 
 <svelte:head>
@@ -23,7 +23,7 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
     <meta property="og:url" content={site} />
     <meta property="og:title" content={shareTitle} />
     <meta property="og:description" content={shareDescription} />
-    <meta property="og:image" content={new URL('/livmo-og.png', site).href} />
+    <meta property="og:image" content={new URL('/livmo-og.png?v=2', site).href} />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -31,7 +31,7 @@ const shareAlt = 'Livmo: Easy label printing. From your phone. A LabelWriter 450
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={shareTitle} />
     <meta name="twitter:description" content={shareDescription} />
-    <meta name="twitter:image" content={new URL('/livmo-twitter.png', site).href} />
+    <meta name="twitter:image" content={new URL('/livmo-twitter.png?v=2', site).href} />
     <meta name="twitter:image:alt" content={shareAlt} />
 </svelte:head>
     <header>
