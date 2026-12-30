@@ -158,9 +158,14 @@ try {
       el.style.visibility = 'hidden'
     })
     // Cover the page below the paper and handset.
-    await page.locator('#mute').evaluate(el => Object.assign(el.style, {
-      position: 'fixed', zIndex: '4', inset: '0', width: '100vw', height: '100vh',
-    }))
+    const mute = page.locator('#mute')
+    const originalStyle = await mute.evaluate(el => el.style.cssText)
+    const coverPage = () => mute.evaluate(el => {
+      Object.assign(el.style, {
+        position: 'fixed', zIndex: '4', inset: '0', width: '100vw', height: '100vh',
+      })
+    })
+    await coverPage()
     await up()
     const exposed = () => page.evaluate(() => {
       const paper = document.querySelector('.torn-label')
@@ -195,6 +200,12 @@ try {
       const el = document.elementFromPoint(p.x, p.y)
       return el && !document.elementsFromPoint(p.x, p.y).some(item => item.matches('.torn-label'))
     }), corners), 'transparent canvas corners pass hits to the page')
+    // Chrome can retarget a touch to the fullscreen button behind the paper.
+    // Let it return to its normal bounds before choosing the mobile grip.
+    if (mobile) {
+      await mute.evaluate((el, style) => { el.style.cssText = style }, originalStyle)
+      await page.waitForFunction(() => document.querySelector('#mute').getBoundingClientRect().width < innerWidth)
+    }
     const again = await exposed()
     assert.ok(again, 'paper exposed after restoring handset')
     if (!mobile) {
@@ -207,6 +218,7 @@ try {
     await move({ x: viewport.width / 2, y: viewport.height / 2 })
     assert.ok((await loose.boundingBox()).y < viewport.height * .6)
     await up()
+    if (mobile) await coverPage()
     await page.mouse.click(20, 120)
     assert.equal(await page.getAttribute('#mute', 'aria-pressed'), 'false')
     await page.waitForTimeout(2500)
