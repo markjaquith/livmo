@@ -199,8 +199,22 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
   let clock = 0
   let floor = 0
   let width = 0
+  let cancelRefine: (() => void) | undefined
+
+  // Redraw once at 2x after motion stops. Keep the CSS-pixel depth and
+  // picking map intact, and skip unusually large piles to bound memory.
+  function refine() {
+    cancelRefine = undefined
+    if (frame || pieces.some(p => p.canvas.classList.contains('held'))) return
+    if (pieces.reduce((sum, p) => sum + p.canvas.width * p.canvas.height, 0) > 1_000_000) return
+    const detailRaster = depthBuffer()
+    detailRaster.begin(width * 2, Math.ceil(floor) * 2)
+    for (const piece of pieces) piece.refine(detailRaster)
+  }
 
   function wake() {
+    cancelRefine?.()
+    cancelRefine = undefined
     if (!frame) {
       clock = performance.now()
       frame = requestAnimationFrame(tick)
@@ -216,6 +230,15 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
     if (pieces.length) raster.begin(width, Math.ceil(floor))
     for (const p of pieces) if (p.render(now)) active = true
     frame = active ? requestAnimationFrame(tick) : 0
+    if (!active && pieces.length) {
+      if (typeof requestIdleCallback === 'function') {
+        const id = requestIdleCallback(refine)
+        cancelRefine = () => cancelIdleCallback(id)
+      } else {
+        const id = window.setTimeout(refine, 50)
+        cancelRefine = () => clearTimeout(id)
+      }
+    }
   }
   function wakeStack() {
     for (const { body } of pieces) body.wakeUp()
@@ -480,6 +503,16 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
       return !!(recoil && (!recoil.settled || ticks < 18)) || !!(lag.lengthSq() || speed.lengthSq()) ||
         (!motion.matches && !sleeping(body) && held === undefined)
     }
+    function refine(detailRaster: ReturnType<typeof depthBuffer>) {
+      const { x, y, z } = body.position
+      const scale = new Vector3(2, 2, 1)
+      const scaled = rows.map(([a,b]) => [a.clone().multiply(scale), b.clone().multiply(scale)] as const)
+      canvas.width = 4 * w
+      canvas.height = 4 * h
+      detailRaster.draw(ctx, 2 * (Math.round(x) - w), 2 * (Math.round(y) - h), z,
+        scaled, bands, ink, atlas, ctx.createImageData(canvas.width, canvas.height))
+      cached = false
+    }
     function take(e: PointerEvent, band: number | undefined) {
       if (!e.isPrimary || e.button || held !== undefined) return
       canvas.setPointerCapture(e.pointerId)
@@ -514,13 +547,15 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
       sim.contain(body, motion.matches)
       if (motion.matches) body.sleep()
     } else if (!event) drop()
-    return { body, canvas, take, render, move, drop, remove() {
+    return { body, canvas, take, render, refine, move, drop, remove() {
       window.removeEventListener('blur', blur)
       sim.world.removeBody(body)
       canvas.remove()
     } }
   }
   function empty() {
+    cancelRefine?.()
+    cancelRefine = undefined
     pieces.splice(0).forEach(p => p.remove())
     clear.hidden = true
     cancelAnimationFrame(frame)

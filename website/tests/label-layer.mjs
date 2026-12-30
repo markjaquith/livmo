@@ -75,7 +75,8 @@ try {
       }, { point, image: png.toString('base64') })
       assert.ok(expected ? coverage > 45 : coverage < 5, `${label}: ${coverage}/81 non-marker pixels`)
     }
-    const control = { x: at(.56, 0).x, y: mobile ? box.y + box.height + 22 : (await center('#tear')).y }
+    // Sample the strip over the mobile tear marker or the desktop mute button.
+    const control = mobile ? { x: at(.59, 0).x, y: box.y + box.height + 22 } : await center('#mute')
     // On phones the controls now sit beside the handset, outside the pull path.
     if (mobile) await page.locator('#tear').evaluate((el, point) => {
       Object.assign(el.style, { position: 'fixed', left: `${point.x - 40}px`, top: `${point.y - 22}px`, zIndex: 4 })
@@ -140,7 +141,10 @@ try {
       const point = await center(selector)
       if (point.y > viewport.height) continue
       await move(point)
-      await visible(point, selector === '#tear', `held paper overlapping ${selector}`)
+      // The grip is on the trailing edge. Sample just inside it,
+      // still within the button and away from the edge of the paper.
+      const sample = { ...point, y: point.y - 8 }
+      await visible(sample, selector === '#tear', `held paper overlapping ${selector}`)
     }
     await page.locator('#clear-pile').evaluate(el => el.removeAttribute('style'))
     const held = { x: viewport.width / 2, y: viewport.height * .42 }
