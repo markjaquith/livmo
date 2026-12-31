@@ -33,6 +33,18 @@ const migrations = [
       stock_id TEXT NOT NULL
     );
     INSERT INTO roll_stock VALUES ('Left','30252'), ('Right','30252');`);
+  },
+  function addPrintRequests(sqlite: Database) {
+    sqlite.exec(`
+      CREATE TABLE print_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        key_hash TEXT NOT NULL UNIQUE,
+        fingerprint TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        success_json TEXT
+      );
+      CREATE INDEX print_requests_expiry ON print_requests(expires_at);
+    `);
   }
 ];
 

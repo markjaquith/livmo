@@ -1,4 +1,4 @@
-import type { RequestHandler } from '@sveltejs/kit';
+import { idempotentPrint } from '#lib/server/print-idempotency.js';
 import { handlePrint } from '#lib/server/print-http.js';
 
-export const POST: RequestHandler = ({request,url}) => handlePrint(request,url);
+export const POST = idempotentPrint(({request,url}) => handlePrint(request,url));

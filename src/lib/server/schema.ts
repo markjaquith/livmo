@@ -1,4 +1,12 @@
-import { blob, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { blob, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+
+export const printRequests = sqliteTable('print_requests', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  keyHash: text('key_hash').notNull().unique(),
+  fingerprint: text('fingerprint').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+  successJson: text('success_json')
+}, table => [index('print_requests_expiry').on(table.expiresAt)]);
 
 export const rollStock = sqliteTable('roll_stock', {
   slot: text('slot', { enum: ['Left', 'Right'] }).primaryKey(),
