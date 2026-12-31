@@ -29,7 +29,9 @@
   let error = $state('');
   let message = $state('');
   let recentRequest = 0;
+  let listRequest = 0;
   let detailRequest = 0;
+  let confirmUse: (() => boolean) | undefined;
 
   async function historyList(limit: number): Promise<PrintHistorySummary[]> {
     return engine.history(limit);
@@ -62,6 +64,7 @@
       window.clearInterval(interval);
       window.removeEventListener('focus', refreshRecent);
       recentRequest += 1;
+      listRequest += 1;
       detailRequest += 1;
     };
   });
@@ -86,22 +89,30 @@
     }
   }
 
-  async function openHistory(entry?: PrintHistorySummary) {
+  async function loadEntries(summaries?: PrintHistorySummary[], refresh = false) {
+    const request = ++listRequest;
+    loading = !refresh && !summaries;
+    try {
+      const result = summaries ?? await historyList(200);
+      if (request === listRequest) entries = result;
+    } catch (cause) {
+      // Keep the current list after a successful delete or reprint.
+      if (!refresh && request === listRequest) error = cause instanceof Error ? cause.message : 'History could not be loaded.';
+    } finally {
+      if (request === listRequest) loading = false;
+    }
+  }
+
+  export async function openHistory(entry?: PrintHistorySummary, summaries?: PrintHistorySummary[], allowReplacement?: () => boolean) {
+    confirmUse = allowReplacement;
     detailRequest += 1;
     detailLoading = false;
     selected = null;
     error = '';
     message = '';
-    loading = true;
     dialog?.showModal();
     if (entry) void selectEntry(entry);
-    try {
-      entries = await historyList(200);
-    } catch (cause) {
-      error = cause instanceof Error ? cause.message : 'History could not be loaded.';
-    } finally {
-      loading = false;
-    }
+    await loadEntries(summaries);
   }
 
   async function deletePrint(entry: PrintHistorySummary) {
@@ -114,9 +125,7 @@
       entries = entries.filter(item => item.id !== entry.id);
       recent = recent.filter(item => item.id !== entry.id);
       void refreshRecent();
-      if (dialog?.open && entries.length === 199) {
-        try { entries = await historyList(200); } catch { /* Keep the updated list. */ }
-      }
+      if (dialog?.open && (loading || entries.length === 199)) await loadEntries(undefined, true);
     } catch (cause) {
       const failure = cause instanceof Error ? cause.message : 'Could not delete this print.';
       if (dialog?.open) error = failure;
@@ -129,6 +138,7 @@
   async function reprint() {
     if (!selected || printing || !canPrint) return;
     const entry = selected;
+    const request = listRequest;
     printing = true;
     error = '';
     message = '';
@@ -136,17 +146,17 @@
       const slot = showRollSelector ? entry.slot : 'Left';
       if (virtualPrinter) {
         await virtualPrinter.reprint(entry, slot);
-        dialog?.close();
+        if (request === listRequest) dialog?.close();
         return;
       }
       const result = await engine.reprint(entry.id, slot);
-      message = result.historyWarning ? `1 label submitted. ${result.historyWarning}` : '1 label submitted.';
+      if (request === listRequest) message = result.historyWarning ? `1 label submitted. ${result.historyWarning}` : '1 label submitted.';
       onPrinted();
       void refreshRecent();
       // A refresh failure must never be reported as a failed print/retry prompt.
-      try { entries = await historyList(200); } catch { /* Recents reports refresh errors separately. */ }
+      if (request === listRequest) await loadEntries(undefined, true);
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : 'Reprint failed.';
+      if (request === listRequest) error = cause instanceof Error ? cause.message : 'Reprint failed.';
     } finally {
       printing = false;
     }
@@ -154,6 +164,7 @@
 
   async function useAsNewLabel() {
     if (!selected || printing) return;
+    if (confirmUse && !confirmUse()) return;
     try {
       await onUse(selected);
       dialog?.close();
