@@ -1,16 +1,34 @@
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, realpathSync } from 'node:fs';
+import { mkdirSync, realpathSync, statSync } from 'node:fs';
 import { createServer, type RequestListener } from 'node:http';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildDir, loadConfig } from './config';
 import { requestOrigin } from './request';
 
+export function checkDataPermissions(dataDir: string, dbPath: string, warn = console.warn) {
+  for (const path of [dataDir, dbPath, `${dbPath}-wal`, `${dbPath}-shm`, `${dbPath}-journal`]) {
+    try {
+      // Follow custom symlinks and tolerate missing or transient SQLite files.
+      const stat = statSync(path, { throwIfNoEntry: false });
+      if (!stat || !(stat.mode & 0o077)) continue;
+      const mode = (stat.mode & 0o7777).toString(8).padStart(4, '0');
+      const recommended = path === dataDir ? '0700' : '0600';
+      warn(`Livmo warning: ${JSON.stringify(path)} has group or other permissions (${mode}). ` +
+        `Review sharing; recommended private mode: ${recommended}. Permissions unchanged.`);
+    } catch (error) {
+      warn(`Livmo warning: could not check permissions for ${JSON.stringify(path)} ` +
+        `(${(error as NodeJS.ErrnoException).code}).`);
+    }
+  }
+}
+
 export async function serve(): Promise<void> {
   const { host, port, dataDir, dbPath, tailscale } = loadConfig();
   const build = realpathSync(buildDir());
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  checkDataPermissions(dataDir, dbPath);
   const upstream = `http://${host}:${port}`;
   const token = tailscale.enabled ? randomBytes(32).toString('hex') : undefined;
 

@@ -1,7 +1,7 @@
 import { dev } from '$app/env';
 import type { Handle } from '@sveltejs/kit/hooks';
 
-export const handle: Handle = ({ event, resolve }) => {
+const validateAndResolve: Handle = ({ event, resolve }) => {
   // The launcher checks every request (including static files) before adapter-node.
   const platform = event.platform as { req?: Record<symbol, boolean> } | undefined;
   if (platform?.req?.[Symbol.for('livmo.validated')]) return resolve(event);
@@ -22,4 +22,14 @@ export const handle: Handle = ({ event, resolve }) => {
     return new Response('Forbidden', { status: 403 });
   }
   return resolve(event);
+};
+
+export const handle: Handle = async (input) => {
+  const response = await validateAndResolve(input);
+  const { route, isDataRequest, url } = input.event;
+  // Leave static assets alone, but cover unmatched API and page data requests.
+  if (route.id !== null || isDataRequest || url.pathname.startsWith('/api/')) {
+    response.headers.set('cache-control', 'private, no-store');
+  }
+  return response;
 };
