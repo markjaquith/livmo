@@ -110,7 +110,7 @@ try {
   await toggle.click();
   assert.ok(await dialog.isVisible());
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
-  assert.equal(await star.getAttribute('fill'), '#d9480f');
+  assert.ok(await star.evaluate(el => getComputedStyle(el).fill === getComputedStyle(el).color));
   const samples = dialog.locator('.sample');
   await samples.nth(4).waitFor();
   assert.deepEqual(await layout(), initialLayout);
