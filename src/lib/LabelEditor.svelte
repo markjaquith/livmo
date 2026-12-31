@@ -2,10 +2,10 @@
   import type { EditorEngine, PrinterStatus, VirtualPrinter } from './editor-engine';
   import type { Snippet } from 'svelte';
   import { cubicOut } from 'svelte/easing';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { beforeNavigate, goto } from '$app/navigation';
   import { Editor, Extension, type JSONContent } from '@tiptap/core';
-  import { Plugin, PluginKey } from '@tiptap/pm/state';
+  import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
   import { Decoration, DecorationSet } from '@tiptap/pm/view';
   import StarterKit from '@tiptap/starter-kit';
   import { BubbleMenu } from '@tiptap/extension-bubble-menu';
@@ -71,7 +71,7 @@
   let selectedId = $state<number | null>(null);
   let selectedKind = $state<'label' | 'template' | null>(null);
   let name = $state('');
-  let content = $state<TipTapDoc>(
+  let content = $state.raw<TipTapDoc>(
     tiptapDocFromLines([
       {
         text: 'DYMO LabelWriter',
@@ -227,80 +227,104 @@
     editor.commands.setMeta('bubbleMenu', 'updatePosition');
   }
 
+  type TemplatePreview = {
+    decorations: DecorationSet;
+    widgets: { from: number; to: number; element: HTMLElement }[];
+  };
+  const templatePreviewKey = new PluginKey<TemplatePreview>('templatePreview');
+
   function createTemplatePreviewExtension() {
-    const key = new PluginKey('templatePreview');
     const measureContext = document.createElement('canvas').getContext('2d');
     return Extension.create({
       name: 'templatePreview',
       addProseMirrorPlugins() {
         return [
-          new Plugin({
-            key,
+          new Plugin<TemplatePreview>({
+            key: templatePreviewKey,
             props: {
-              decorations(state) {
-                const decorations: Decoration[] = [];
-                // Browser fonts can be wider than the printer's approximate
-                // metrics, especially for proportional/custom bold fonts.
-                const browserLayout = getLabelTextLayout({ content: renderedContent, fitMode, stockId }, measureContext ? (segment) => {
-                  measureContext.font = `${segment.italic ? 'italic' : 'normal'} ${segment.bold ? '700' : '400'} 100px ${resolveFontCss(segment.fontFamily)}`;
-                  return measureContext.measureText(segment.text).width / 100;
-                } : undefined);
-                let paragraphIndex = 0;
-                let currentLineStyle: Partial<CSSStyleDeclaration> = {};
-                state.doc.descendants((node, position) => {
-                  if (node.type.name === 'paragraph') {
-                    const line = browserLayout.lines[paragraphIndex];
-                    paragraphIndex += 1;
-                    if (line) {
-                      const scale = previewWidth / labelStock.widthPt;
-                      currentLineStyle = {
-                        fontSize: `${line.fontSize * scale}px`,
-                        lineHeight: `${line.lineHeight * scale}px`
-                      };
-                      decorations.push(
-                        Decoration.node(position, position + node.nodeSize, {
-                          style: `font-size: ${currentLineStyle.fontSize}; line-height: ${currentLineStyle.lineHeight};`
-                        })
-                      );
-                    }
-                  }
-                  if (!node.isText) return;
-                  for (const match of String(node.text ?? '').matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)) {
-                    const variable = match[1];
-                    const value = templateValues[variable];
-                    if (!hasTemplateValue(templateValues, variable)) continue;
-                    const from = position + match.index!;
-                    const to = from + match[0].length;
-                    const element = document.createElement('span');
-                    element.className = 'templateValuePreview';
-                    const selected = state.selection.from === from && state.selection.to === to;
-                    element.classList.toggle('selectedVariable', selected);
-                    // Map this occurrence back to its source range, even when the
-                    // replacement is longer or the same key appears twice.
-                    element.onmousedown = event => {
-                      if (event.button !== 0) return;
-                      event.preventDefault();
-                      event.stopPropagation();
-                      selectVariable(from, to);
-                    };
-                    element.onclick = () => selectVariable(from, to);
-                    Object.assign(element.style, currentLineStyle);
-                    element.textContent = value;
-                    decorations.push(Decoration.widget(from, element, { side: -1, marks: node.marks }));
-                    decorations.push(Decoration.inline(from, to, { class: 'templatePlaceholderPreview' }));
-                  }
-                });
-                return DecorationSet.create(state.doc, decorations);
+              decorations: state => templatePreviewKey.getState(state)?.decorations
+            },
+            state: {
+              init: (_, state) => buildPreview(state),
+              apply(transaction, previous, _oldState, state) {
+                return transaction.docChanged || transaction.getMeta(templatePreviewKey)
+                  ? buildPreview(state)
+                  : previous;
               }
-            }
+            },
+            view: () => ({
+              update({ state }) {
+                // The bubble menu anchors to the selected occurrence, even for repeated keys.
+                for (const { from, to, element } of templatePreviewKey.getState(state)?.widgets ?? []) {
+                  element.classList.toggle('selectedVariable', state.selection.from === from && state.selection.to === to);
+                }
+              }
+            })
           })
         ];
       }
     });
+
+    function buildPreview(state: EditorState): TemplatePreview {
+      const decorations: Decoration[] = [];
+      const widgets: TemplatePreview['widgets'] = [];
+      // The view updates before Tiptap's onUpdate copies the document into Svelte.
+      const doc = state.doc.toJSON();
+      const preview = Object.values(templateValues).some(value => value.trim())
+        ? renderTemplateContent(doc, templateValues)
+        : doc;
+      const browserLayout = getLabelTextLayout({ content: preview, fitMode, stockId }, measureContext ? (segment) => {
+        measureContext.font = `${segment.italic ? 'italic' : 'normal'} ${segment.bold ? '700' : '400'} 100px ${resolveFontCss(segment.fontFamily)}`;
+        return measureContext.measureText(segment.text).width / 100;
+      } : undefined);
+      const scale = previewWidth / labelStock.widthPt;
+      let paragraphIndex = 0;
+      let currentLineStyle: Partial<CSSStyleDeclaration> = {};
+      state.doc.descendants((node, position) => {
+        if (node.type.name === 'paragraph') {
+          // The layout omits empty paragraphs.
+          if (!node.textContent) return false;
+          const line = browserLayout.lines[paragraphIndex++];
+          if (line) {
+            currentLineStyle = {
+              fontSize: `${line.fontSize * scale}px`,
+              lineHeight: `${line.lineHeight * scale}px`
+            };
+            decorations.push(
+              Decoration.node(position, position + node.nodeSize, {
+                style: `font-size: ${currentLineStyle.fontSize}; line-height: ${currentLineStyle.lineHeight};`
+              })
+            );
+          }
+        }
+        if (!node.isText) return;
+        for (const match of String(node.text ?? '').matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)) {
+          const variable = match[1];
+          if (!hasTemplateValue(templateValues, variable)) continue;
+          const from = position + match.index!;
+          const to = from + match[0].length;
+          const element = document.createElement('span');
+          element.className = 'templateValuePreview';
+          element.onmousedown = event => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            event.stopPropagation();
+            selectVariable(from, to);
+          };
+          element.onclick = () => selectVariable(from, to);
+          Object.assign(element.style, currentLineStyle);
+          element.textContent = templateValues[variable];
+          widgets.push({ from, to, element });
+          decorations.push(Decoration.widget(from, element, { side: -1, marks: node.marks }));
+          decorations.push(Decoration.inline(from, to, { class: 'templatePlaceholderPreview' }));
+        }
+      });
+      return { decorations: DecorationSet.create(state.doc, decorations), widgets };
+    }
   }
 
   function refreshTemplatePreview() {
-    editor?.view.dispatch(editor.state.tr.setMeta('templatePreview', true));
+    editor?.view.dispatch(editor.state.tr.setMeta(templatePreviewKey, true));
   }
 
   function focusVariableInput() {
@@ -314,17 +338,15 @@
 
   function setTemplateValue(variable: string, value: string) {
     templateValues[variable] = value;
-    refreshTemplatePreview();
   }
 
   function setFitMode(nextMode: LabelFitMode) {
     fitMode = nextMode;
-    refreshTemplatePreview();
   }
 
   function resetTemplateValues() {
+    if (!Object.values(templateValues).some(Boolean)) return;
     templateValues = Object.fromEntries(templateVariables.map((variable) => [variable, '']));
-    refreshTemplatePreview();
   }
 
   function tabOrder(value: number) {
@@ -363,13 +385,15 @@
     if (currentKeys !== nextKeys) templateValues = nextValues;
   });
 
+  $effect(updatePreviewScale);
+
   $effect(() => {
-    templateVariables;
-    templateValues;
-    previewTextLayout;
+    // Document changes are handled by the plugin. Only external inputs need a dispatch.
+    Object.values(templateValues);
+    fitMode;
+    stockId;
     previewScale;
-    refreshTemplatePreview();
-    updatePreviewScale();
+    untrack(refreshTemplatePreview);
   });
 
   function applyThemeMode(nextMode: 'light' | 'dark' | 'system') {
