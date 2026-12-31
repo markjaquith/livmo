@@ -81,6 +81,7 @@ hostname = "livmo"
 
 - Config: `$XDG_CONFIG_HOME/livmo/config.toml` (default `~/.config/livmo/config.toml`). `LIVMO_CONFIG` selects an existing file.
 - Data: `$XDG_DATA_HOME/livmo` (default `~/.local/share/livmo`). `LIVMO_DATA_DIR` overrides `dataDir`. Check `dbPath` in `config show` before [backup or restore](docs/operations.md#backup-and-restore).
+- If startup warns about shared database permissions, see [Data privacy](docs/privacy.md) before changing them.
 - Build: `build/` in the checkout. `LIVMO_BUILD_DIR` selects another build for the CLI and `bun run start`. Use absolute paths for environment overrides.
 - The launcher requires IPv4 loopback and sets the database path to `labels.sqlite` inside the data directory. Legacy `HOST`, `PORT` and `LABEL_DB_PATH` do not configure it. Local processes can read labels and submit jobs without a password. Use a trusted Mac; avoid port forwarding or publishing the HTTP endpoint.
 
@@ -162,6 +163,8 @@ curl -X POST http://127.0.0.1:9595/api/print \
 Setting `dryRun` to `false` submits a physical job on the left roll by default.
 
 ### Preventing duplicate submissions
+
+The installed editor generates a new key each time you choose **Print** or **Reprint** for a live job. Clicking again starts a separate job. If the connection drops, check history and printer output before clicking again. The hosted WebUSB editor sends jobs directly to the printer and has no server-side retry protection.
 
 The installed server accepts an optional `Idempotency-Key` header on `POST /api/print`, `/api/templates/print`, `/api/templates/:id/print` and `/api/history/:id/print`. Generate a fresh random UUID for each intended action. Keys are case-sensitive and must contain 1–128 ASCII letters, digits, `.`, `_`, `:` or `-`. Without a key, each request runs independently.
 
