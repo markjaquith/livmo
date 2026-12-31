@@ -97,6 +97,29 @@ try {
   const layout = () => Promise.all([dialog, search, select, apply].map(item => item.boundingBox()));
   const initialLayout = await layout();
   assert.ok(initialLayout[0].width >= 1000);
+  const group = page.getByLabel('Filter Google Fonts');
+  const options = () => select.locator('option:not(:disabled)').allTextContents();
+  const all = await options();
+  const categories = [];
+  for (const name of ['Popular', 'Trending', 'Sans Serif', 'Serif', 'Display', 'Handwriting', 'Monospace']) {
+    await group.selectOption(name);
+    const names = await options();
+    if (name === 'Popular' || name === 'Trending') {
+      assert.equal(new Set(names).size, 100);
+      assert.ok(names.every(family => all.includes(family)));
+    } else {
+      assert.ok(names.length);
+      categories.push(...names);
+    }
+  }
+  assert.deepEqual(categories.sort(), [...all].sort());
+  await search.fill('Lobster');
+  assert.ok(await select.isDisabled());
+  await group.selectOption('Display');
+  assert.equal(await select.inputValue(), 'Lobster');
+  await search.clear();
+  await group.selectOption('All');
+  assert.deepEqual(await layout(), initialLayout);
   assert.deepEqual(requests, []);
   await search.fill('no such family');
   assert.ok(await apply.isDisabled());

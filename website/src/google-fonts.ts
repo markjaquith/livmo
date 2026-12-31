@@ -1,9 +1,10 @@
 import { richLinesFromInput, type LabelInput, type RichSegment } from '../../src/lib/label';
 import { rasterize30252 } from '../../src/lib/webusb';
-import catalog from './google-fonts.json';
+import { catalog, groups } from './google-fonts.json';
 
 // Stable, CSS-safe TipTap mark, distinct even if the same family is installed.
 export const families = Object.keys(catalog);
+export const fontGroups: Record<string, string[]> = { All: families, ...groups };
 const prefix = 'LivmoGoogle_';
 export const isGoogleFont = (id: string) => id.startsWith(prefix);
 export const alias = (family: string) => prefix + family.replaceAll(' ', '_');

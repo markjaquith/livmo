@@ -3,7 +3,7 @@
   import type { Editor } from '@tiptap/core';
   import { Button } from '../../src/lib/components/ui/button/index.js';
   import type { RichLine } from '../../src/lib/label';
-  import { alias, families, googleFamily, isGoogleFont, prepareFonts } from './google-fonts';
+  import { alias, families, fontGroups, googleFamily, isGoogleFont, prepareFonts } from './google-fonts';
 
   let { editor, lines, refresh, favorites = $bindable() }: {
     editor: Editor; lines: RichLine[]; refresh: () => void; favorites: string[];
@@ -13,7 +13,8 @@
   let opened = $state(false);
   let query = $state('');
   let filter = $derived(query.trim().toLowerCase());
-  let matches = $derived(families.filter(name => name.toLowerCase().includes(filter)));
+  let group = $state('All');
+  let matches = $derived((fontGroups[group] ?? families).filter(name => name.toLowerCase().includes(filter)));
   let choice = $state('');
   const storageKey = 'livmo-google-favorites';
   const saved = $derived(favorites.includes(choice));
@@ -101,6 +102,11 @@
     else void load();
   }
 
+  function changeGroup(next: string) {
+    group = next;
+    if (!matches.includes(choice)) choose(filter ? matches[0] ?? '' : '', true);
+  }
+
   function open() {
     const { from, to } = editor.state.selection;
     selection = { from, to };
@@ -108,6 +114,7 @@
     bold = editor.isActive('bold');
     italic = editor.isActive('italic');
     query = '';
+    group = 'All';
     choose(googleFamily(editor.getAttributes('textStyle').fontFamily) ?? '');
     opened = true;
     dialog.showModal();
@@ -178,8 +185,23 @@
         </svg>
       </button>
     </header>
-    <input bind:this={searchInput} type="search" aria-label="Search Google Fonts" placeholder="Search by family name"
-      value={query} oninput={event => { query = event.currentTarget.value; choose(filter ? matches[0] ?? '' : '', true); }} />
+    {#snippet chevron()}
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M3 5.5L8 10.5L13 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    {/snippet}
+    <div class="filters">
+      <input bind:this={searchInput} type="search" aria-label="Search Google Fonts" placeholder="Search fonts"
+        value={query} oninput={event => { query = event.currentTarget.value; choose(filter ? matches[0] ?? '' : '', true); }} />
+      <div class="family">
+        <select aria-label="Filter Google Fonts" value={group} onchange={event => changeGroup(event.currentTarget.value)}>
+          {#each Object.keys(fontGroups) as name (name)}
+            <option value={name}>{name}</option>
+          {/each}
+        </select>
+        {@render chevron()}
+      </div>
+    </div>
     <span role="status">{matches.length} {matches.length === 1 ? 'family' : 'families'}</span>
     <div class="family">
       <select aria-label="Google font family" value={choice} disabled={!matches.length}
@@ -189,9 +211,7 @@
           <option value={name}>{name}</option>
         {/each}
       </select>
-      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
-        <path d="M3 5.5L8 10.5L13 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
+      {@render chevron()}
     </div>
     <div class="previews" role="status">
       {#if preview}
@@ -272,6 +292,8 @@
     background: var(--text-muted);
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 5L15 15M15 5L5 15' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat;
   }
+  .filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .filters input { min-width: 0; }
   .family { position: relative; display: flex; align-items: center; }
   .family select { appearance: none; width: 100%; padding-right: 40px; }
   .family svg { position: absolute; right: 10px; pointer-events: none; }
