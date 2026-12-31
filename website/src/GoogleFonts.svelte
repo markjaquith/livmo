@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import type { Editor } from '@tiptap/core';
+  import { Button } from '../../src/lib/components/ui/button/index.js';
   import type { RichLine } from '../../src/lib/label';
   import { alias, families, googleFamily, isGoogleFont, prepareFonts } from './google-fonts';
 
@@ -181,10 +182,10 @@
     {/if}
     {#if storageError}<p role="alert">{storageError}</p>{/if}
     <div class="actions">
-      <button type="button" disabled={!preview} onclick={apply}>Apply</button>
-      <button type="button" disabled={!choice} onclick={toggleFavorite} title={saved ? 'Remove from My Fonts' : 'Add to My Fonts'}>
+      <Button class="shadow-[var(--control-shadow)] disabled:shadow-none" size="lg" disabled={!preview} onclick={apply}>Apply</Button>
+      <Button class="shadow-[var(--control-shadow)] disabled:shadow-none" size="lg" variant="outline" disabled={!choice} onclick={toggleFavorite} title={saved ? 'Remove from My Fonts' : 'Add to My Fonts'}>
         {saved ? 'Remove' : 'Add'}
-      </button>
+      </Button>
     </div>
   </form>
 </dialog>
@@ -238,7 +239,7 @@
   .trigger { min-height: 32px; font-size: 13px; }
   .labels { display: grid; gap: 10px; font-size: clamp(20px, 2.75vw, 30px); line-height: 1.3; }
   .sample { padding: 10px 12px; background: white; color: #111827; border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .actions button { flex: 1; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .actions :global([data-slot="button"]) { min-height: 44px; }
   [role=alert] { font-size: 14px; }
 </style>
