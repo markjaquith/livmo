@@ -167,7 +167,7 @@
     </div>
     <div class="previews" role="status">
       {#if preview}
-        <div class="labels" style:font-family={preview}>
+        <div class="specimens" style:font-family={preview}>
           {#each specimens as run (run.name)}
             <div class="sample" dir="auto" style:font-weight={run.bold ? 700 : 400}
               style:font-style={run.italic ? 'italic' : 'normal'}>{run.text}</div>
@@ -210,7 +210,16 @@
   }
   form { display: flex; flex-direction: column; gap: 12px; padding: 18px; box-sizing: border-box; height: 100%; }
   form > * { flex-shrink: 0; }
-  .previews { flex: 1 1 0; min-height: 6rem; overflow: auto; scrollbar-gutter: stable; }
+  .previews {
+    flex: 1 1 0;
+    min-height: 6rem;
+    overflow: auto;
+    scrollbar-gutter: stable;
+    padding: 16px 12px;
+    background: white;
+    color: #111827;
+    border-radius: 6px;
+  }
   header { display: flex; align-items: center; justify-content: space-between; }
   .close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; margin: -10px -10px -6px 0; background: transparent; border-color: transparent; }
   h2 { font-size: 20px; font-weight: 700; }
@@ -239,8 +248,8 @@
   button:disabled { opacity: .5; cursor: default; }
   button:enabled:hover { border-color: var(--text-muted); }
   .trigger { min-height: 32px; font-size: 13px; }
-  .labels { display: grid; gap: 10px; font-size: clamp(20px, 2.75vw, 30px); line-height: 1.3; }
-  .sample { padding: 10px 12px; background: white; color: #111827; border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .specimens { display: grid; gap: 16px; font-size: clamp(20px, 2.75vw, 30px); line-height: 1.3; }
+  .sample { white-space: pre-wrap; overflow-wrap: anywhere; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
   .actions :global([data-slot="button"]) { min-width: 88px; min-height: 44px; }
   [role=alert] { font-size: 14px; }
