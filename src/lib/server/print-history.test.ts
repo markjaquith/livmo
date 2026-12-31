@@ -15,7 +15,7 @@ describe('immutable print archive', () => {
   const current = repo.pending({...input, stockId:'custom'});
   repo.submitted(legacy);
   repo.submitted(current);
-  const summary = {name:'Old template', text:'Hello Ada', quantity:3, slot:'Right', printedAt, sourceKind:'template'};
+  const summary = {name:'Old template', text:'Hello Ada', quantity:3, slot:'Right', printedAt, sourceKind:'template'} as const;
   expect(repo.list()).toStrictEqual([{...summary, id:current, stockId:'custom'}, {...summary, id:legacy}]);
   expect(repo.get(current)?.source).toEqual(input.source);
   db.close();
