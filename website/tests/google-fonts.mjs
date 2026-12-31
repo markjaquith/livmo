@@ -62,15 +62,25 @@ try {
   const print = page.locator('.printButton');
   await page.goto(url);
   await edit.fill('Private WWW label');
+  const dialog = page.getByRole('dialog', { name: 'Google Fonts' });
+  await button('Google Fonts…').click();
+  await button('Close Google Fonts').click();
+  await dialog.waitFor({ state: 'hidden' });
+  await button('Google Fonts…').click();
+  await search.fill('Roboto');
+  await page.mouse.click(8, 8);
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await edit.innerText(), 'Private WWW label');
   await edit.selectText();
   await button('Google Fonts…').click();
   assert.ok(await select.locator('option').count() > 1900);
+  assert.deepEqual(requests, []);
+  await search.fill('no such family');
+  assert.ok(await apply.isDisabled());
   await search.fill('lObSTer');
   assert.equal(await select.inputValue(), 'Lobster');
   await button('Add to My Fonts').click();
   await button('Remove from My Fonts').waitFor();
-  assert.deepEqual(requests, []);
-  await search.press('Enter');
   await page.locator('dialog[open] .sample span').waitFor();
   assert.equal(requests.length, 2);
   assert.ok(requests.every(r => !/private|www|label|text=/i.test(r)));
@@ -176,7 +186,6 @@ try {
   await page.setViewportSize({ width: 360, height: 760 });
   await button('Google Fonts…').click();
   await search.fill('Lobster');
-  await button('Preview').click();
   await apply.click();
   await page.getByPlaceholder('Untitled label').fill('Font template');
   await button('Save as Template').click();
@@ -196,9 +205,7 @@ try {
     if (!await button(name).evaluate(el => el.classList.contains('active'))) await button(name).click();
   }
   await button('Google Fonts…').click();
-  await search.fill('Roboto');
   await select.selectOption('Roboto');
-  await button('Preview').click();
   await apply.click();
   assert.equal(await edit.locator('[style*="LivmoGoogle_Roboto"]').innerText(), 'One');
   assert.ok(requests.some(url => url.endsWith('Roboto:ital,wght@1,700')), JSON.stringify([requests, await edit.innerHTML()]));

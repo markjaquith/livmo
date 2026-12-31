@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import type { Editor } from '@tiptap/core';
   import type { RichLine } from '../../src/lib/label';
   import { alias, families, googleFamily, isGoogleFont, prepareFonts } from './google-fonts';
@@ -18,6 +18,13 @@
   let storageError = $state('');
 
   onMount(() => {
+    // The form fills the dialog, so only backdrop clicks target the dialog itself.
+    let startedOutside = false;
+    dialog.onpointerdown = event => { startedOutside = event.target === dialog; };
+    dialog.onclick = event => {
+      if (startedOutside && event.target === dialog) dialog.close();
+      startedOutside = false;
+    };
     try {
       const stored = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
       if (Array.isArray(stored)) {
@@ -67,11 +74,21 @@
     return () => { current = false; };
   });
 
-  function choose(name: string) {
+  let previewTimer: ReturnType<typeof setTimeout> | undefined;
+  function cancelPreview() {
+    clearTimeout(previewTimer);
     attempt++;
+  }
+  onDestroy(cancelPreview);
+
+  function choose(name: string, searching = false) {
+    cancelPreview();
     choice = name;
     preview = error = storageError = '';
-    loading = false;
+    loading = !!name;
+    if (!name) return;
+    if (searching) previewTimer = setTimeout(load, 250);
+    else void load();
   }
 
   function open() {
@@ -81,7 +98,7 @@
     bold = editor.isActive('bold');
     italic = editor.isActive('italic');
     query = '';
-    choose(googleFamily(editor.getAttributes('textStyle').fontFamily) ?? families[0]);
+    choose(googleFamily(editor.getAttributes('textStyle').fontFamily) ?? '');
     opened = true;
     dialog.showModal();
   }
@@ -111,15 +128,18 @@
 {#if labelError}
   <span role="alert">{labelError} <button type="button" onclick={() => retry++}>Retry</button></span>
 {/if}
-<dialog bind:this={dialog} aria-labelledby="google-title" onclose={() => opened = false}>
-  <form onsubmit={event => { event.preventDefault(); if (choice && !loading) load(); }}>
-    <h2 id="google-title">Google Fonts</h2>
-    <p>Preview loads the font from Google. Your text stays in this browser.</p>
+<dialog bind:this={dialog} aria-labelledby="google-title" onclose={() => { opened = false; cancelPreview(); }}>
+  <form onsubmit={event => event.preventDefault()}>
+    <header>
+      <h2 id="google-title">Google Fonts</h2>
+      <button type="button" class="close" aria-label="Close Google Fonts" onclick={() => dialog.close()}>×</button>
+    </header>
     <input type="search" aria-label="Search Google Fonts" placeholder="Search by family name"
-      value={query} oninput={event => { query = event.currentTarget.value; choose(matches[0] ?? ''); }} />
+      value={query} oninput={event => { query = event.currentTarget.value; choose(filter ? matches[0] ?? '' : '', true); }} />
     <span role="status">{matches.length} {matches.length === 1 ? 'family' : 'families'}</span>
     <select aria-label="Google font family" value={choice} disabled={!matches.length}
       onchange={event => choose(event.currentTarget.value)}>
+      {#if !choice}<option value="" disabled>{matches.length ? 'Choose a family' : 'No matches'}</option>{/if}
       {#each opened ? matches : [] as name (name)}
         <option value={name}>{name}</option>
       {/each}
@@ -131,8 +151,10 @@
     <div class="sample" role="status">
       {#if preview}
         <span style:font-family={preview} style:font-weight={bold ? 700 : 400} style:font-style={italic ? 'italic' : 'normal'}>{sample}</span>
+      {:else if error}
+        {error} <button type="button" onclick={load}>Retry</button>
       {:else}
-        {loading ? 'Loading…' : error || 'Choose a family and press Preview.'}
+        {loading ? 'Loading…' : matches.length ? 'Choose a family to preview it.' : 'No matching families.'}
       {/if}
     </div>
     {#if selection.from === selection.to}
@@ -140,7 +162,6 @@
     {/if}
     <div class="actions">
       <button type="button" onclick={() => dialog.close()}>Cancel</button>
-      <button type="submit" disabled={loading || !choice}>Preview</button>
       <button type="button" disabled={!preview} onclick={apply}>Apply</button>
     </div>
   </form>
@@ -149,6 +170,7 @@
 <style>
   dialog {
     margin: auto;
+    padding: 0;
     width: min(26rem, 94vw);
     max-height: 90dvh;
     border: 1px solid var(--border);
@@ -159,6 +181,8 @@
   }
   dialog::backdrop { background: rgb(0 0 0 / 48%); }
   form { display: grid; gap: 12px; padding: 18px; grid-template-columns: minmax(0, 1fr); }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  .close { width: 44px; margin: -10px -10px -6px 0; background: transparent; border-color: transparent; font-size: 26px; line-height: 1; }
   h2 { font-size: 20px; font-weight: 700; }
   button, input, select {
     border: 1px solid var(--border);
