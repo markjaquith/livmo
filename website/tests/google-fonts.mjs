@@ -124,8 +124,22 @@ try {
   assert.ok(await samples.evaluateAll(nodes => nodes.slice(1).every(el => {
     const range = document.createRange();
     range.selectNodeContents(el);
-    return getComputedStyle(el).fontSize === '30px' && range.getClientRects().length === 1;
+    return parseFloat(getComputedStyle(el).fontSize) >= 30 && range.getClientRects().length === 1;
   })));
+  const preview = dialog.locator('.previews');
+  assert.ok(await preview.evaluate(el => {
+    const last = el.querySelector('.sample:last-child');
+    const remaining = el.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom;
+    return Math.abs(remaining - parseFloat(getComputedStyle(el).paddingBottom)) < 1 && el.scrollHeight === el.clientHeight;
+  }));
+  if (live) {
+    const fitted = await samples.first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+    assert.ok(fitted > 30);
+    await page.setViewportSize({ width: 1400, height: 620 });
+    await page.waitForFunction(size => parseFloat(getComputedStyle(document.querySelector('.sample')).fontSize) < size, fitted);
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.waitForFunction(size => parseFloat(getComputedStyle(document.querySelector('.sample')).fontSize) === size, fitted);
+  }
   assert.equal(requests.length, 2);
   assert.ok(requests.every(r => !/private|www|label|text=/i.test(r)));
   if (!live) assert.equal(requests[1], 'https://fonts.gstatic.com/s/1.woff2');

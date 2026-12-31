@@ -130,6 +130,34 @@
     }
   }
 
+  function fitPreview(grid: HTMLElement) {
+    const rows = Array.from(grid.children);
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry?.contentRect.height) return;
+      const { height } = entry.contentRect;
+      // Preserve the original wrap count for each row, including multiline labels.
+      grid.style.removeProperty('font-size');
+      const style = getComputedStyle(grid);
+      const lineHeight = parseFloat(style.lineHeight);
+      const lines = rows.map(row => Math.round(row.getBoundingClientRect().height / lineHeight));
+      let low = Math.floor(parseFloat(style.fontSize));
+      let high = Math.floor(height / rows.length);
+      // Measure the actual loaded faces. All probes finish before the next paint.
+      while (low < high) {
+        const size = Math.ceil((low + high) / 2);
+        grid.style.fontSize = `${size}px`;
+        const step = parseFloat(style.lineHeight);
+        const fits = grid.getBoundingClientRect().height <= height + 0.5 &&
+          rows.every((row, i) => Math.round(row.getBoundingClientRect().height / step) <= lines[i]!);
+        if (fits) low = size;
+        else high = size - 1;
+      }
+      grid.style.fontSize = `${low}px`;
+    });
+    observer.observe(grid.parentElement!);
+    return () => observer.disconnect();
+  }
+
   function apply() {
     dialog.close();
     editor.chain().focus().setTextSelection(selection).setFontFamily(preview).run();
@@ -167,7 +195,7 @@
     </div>
     <div class="previews" role="status">
       {#if preview}
-        <div class="specimens" style:font-family={preview}>
+        <div class="specimens" style:font-family={preview} {@attach fitPreview}>
           {#each specimens as run (run.name)}
             <div class="sample" dir="auto" style:font-weight={run.bold ? 700 : 400}
               style:font-style={run.italic ? 'italic' : 'normal'}>{run.text}</div>
@@ -251,7 +279,7 @@
   button:disabled { opacity: .5; cursor: default; }
   button:enabled:hover { border-color: var(--text-muted); }
   .trigger { min-height: 32px; font-size: 13px; }
-  .specimens { display: grid; gap: 16px; font-size: clamp(20px, 2.75vw, 30px); line-height: 1.3; }
+  .specimens { display: grid; min-height: 100%; align-content: space-between; gap: 16px; font-size: clamp(20px, 2.75vw, 30px); line-height: 1.3; }
   .sample { white-space: pre-wrap; overflow-wrap: anywhere; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
   .actions :global([data-slot="button"]) { min-width: 88px; min-height: 44px; }
