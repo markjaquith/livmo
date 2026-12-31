@@ -20,6 +20,7 @@
   import type { PrintHistoryEntry } from '#lib/print-history.js';
   import {
     extractTemplateVariables,
+    renderTemplateText,
     hasTemplateValue,
     getLabelTextLayout,
     parseStoredRichLines,
@@ -46,7 +47,7 @@
     printerPanel?: Snippet<[boolean]>;
     printerSelector?: Snippet<[boolean]>;
     fontPicker?: Snippet<[Editor, RichLine[], () => void]>;
-    openFontPicker?: () => void;
+    openFontPicker?: (sample: string) => void;
     myFonts?: { id: string; label: string }[];
     tryPrinter?: () => void;
     virtualPrinter?: VirtualPrinter;
@@ -197,6 +198,16 @@
     return Number.isFinite(value) ? value : 24;
   });
 
+  function selectVariable(from: number, to: number) {
+    if (!editor?.isEditable) return;
+    formattingDismissed = false;
+    editor.commands.setTextSelection({ from, to });
+    editor.view.focus();
+    // Reopen even when Escape left this same range selected.
+    editor.commands.setMeta('bubbleMenu', 'show');
+    editor.commands.setMeta('bubbleMenu', 'updatePosition');
+  }
+
   function createTemplatePreviewExtension() {
     const key = new PluginKey('templatePreview');
     const measureContext = document.createElement('canvas').getContext('2d');
@@ -235,15 +246,6 @@
                     }
                   }
                   if (!node.isText) return;
-                  const textStyle = node.marks.reduce(
-                    (style, mark) => {
-                      if (mark.type.name === 'bold') style.fontWeight = '700';
-                      if (mark.type.name === 'italic') style.fontStyle = 'italic';
-                      if (mark.type.name === 'textStyle' && typeof mark.attrs.fontFamily === 'string') style.fontFamily = mark.attrs.fontFamily;
-                      return style;
-                    },
-                    {} as Partial<CSSStyleDeclaration>
-                  );
                   for (const match of String(node.text ?? '').matchAll(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g)) {
                     const variable = match[1];
                     const value = templateValues[variable];
@@ -252,9 +254,20 @@
                     const to = from + match[0].length;
                     const element = document.createElement('span');
                     element.className = 'templateValuePreview';
-                    Object.assign(element.style, textStyle, currentLineStyle);
+                    const selected = state.selection.from === from && state.selection.to === to;
+                    element.classList.toggle('selectedVariable', selected);
+                    // Map this occurrence back to its source range, even when the
+                    // replacement is longer or the same key appears twice.
+                    element.onmousedown = event => {
+                      if (event.button !== 0) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      selectVariable(from, to);
+                    };
+                    element.onclick = () => selectVariable(from, to);
+                    Object.assign(element.style, currentLineStyle);
                     element.textContent = value;
-                    decorations.push(Decoration.widget(from, element, { side: -1 }));
+                    decorations.push(Decoration.widget(from, element, { side: -1, marks: node.marks }));
                     decorations.push(Decoration.inline(from, to, { class: 'templatePlaceholderPreview' }));
                   }
                 });
@@ -587,6 +600,7 @@
           BubbleMenu.configure({
             element: bubbleMenuElement,
             appendTo: () => document.body,
+            getReferencedVirtualElement: () => editorElement?.querySelector<HTMLElement>('.selectedVariable') ?? null,
             shouldShow: ({ editor: currentEditor, element, state, from, to }) => {
               if (formattingDismissed) return false;
               const menuHasFocus = element.contains(document.activeElement);
@@ -1158,7 +1172,11 @@
           oninput={(event) => setEditorTextFontSize(Number(event.currentTarget.value))}
         />
         {#if openFontPicker}
-          <button class="googleFonts" type="button" aria-haspopup="dialog" onclick={openFontPicker}>Google Fonts…</button>
+          <button class="googleFonts" type="button" aria-haspopup="dialog" onclick={() => {
+            if (!editor) return;
+            const { doc, selection } = editor.state;
+            openFontPicker?.(renderTemplateText(doc.textBetween(selection.from, selection.to, '\n'), templateValues));
+          }}>Google Fonts…</button>
         {/if}
       </div>
     </section>
@@ -1436,6 +1454,12 @@
 
   .rotatedText :global(.templateValuePreview) {
     color: #111827;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .rotatedText :global(.ProseMirror-focused .selectedVariable) {
+    background: #bdd9ff;
   }
 
   :global(.titleSaveButton:focus-visible),

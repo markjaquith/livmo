@@ -287,7 +287,7 @@ export function hasTemplateValue(values: TemplateValues, key: string) {
   return value !== undefined && value !== null && String(value).trim().length > 0;
 }
 
-function renderTemplateText(text: string, values: TemplateValues) {
+export function renderTemplateText(text: string, values: TemplateValues) {
   return text.replace(/\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g, (placeholder, key: string) => {
     return hasTemplateValue(values, key) ? String(values[key]) : placeholder;
   });

@@ -41,7 +41,7 @@
     <span>Opening your labels…</span>
   </div>
 {:then app}
-    <app.Editor data={app.data} engine={app.engine} {virtualPrinter} {myFonts} tryPrinter={() => simulator.start()} openFontPicker={() => googleFonts.open()}>
+    <app.Editor data={app.data} engine={app.engine} {virtualPrinter} {myFonts} tryPrinter={() => simulator.start()} openFontPicker={sample => googleFonts.open(sample)}>
       {#snippet fontPicker(editor, lines, refresh)}
         <GoogleFonts bind:this={googleFonts} {editor} {lines} {refresh} bind:favorites />
       {/snippet}

@@ -127,10 +127,10 @@
     if (next) choose(next);
   }
 
-  export function open() {
+  export function open(selectedText: string) {
     const { from, to } = editor.state.selection;
     selection = { from, to };
-    sample = editor.state.doc.textBetween(from, to, '\n').trim() || editor.getText({ blockSeparator: '\n' }).trim();
+    sample = selectedText.trim();
     bold = italic = uppercase = false;
     query = '';
     group = 'All';

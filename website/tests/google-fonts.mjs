@@ -288,8 +288,9 @@ try {
   await picker.selectOption('Helvetica');
   await googleOption.waitFor({ state: 'detached' });
   await edit.fill('Hello {{name}}');
-  await edit.selectText();
   await page.setViewportSize({ width: 360, height: 760 });
+  await page.getByLabel('Value for name').fill('The New Yorker');
+  await page.locator('.templateValuePreview').click();
   await button('Google Fonts…').waitFor();
   const toolbar = await page.locator('.selectionMenu').boundingBox();
   assert.ok(toolbar.x >= 0 && toolbar.x + toolbar.width <= 360);
@@ -297,6 +298,7 @@ try {
   const mobileLayout = await layout();
   await search.fill('Lobster');
   await samples.first().waitFor();
+  assert.equal(await samples.first().innerText(), 'The New Yorker');
   assert.deepEqual(await layout(), mobileLayout);
   await apply.click();
   await page.getByPlaceholder('Untitled label').fill('Font template');
@@ -306,6 +308,7 @@ try {
   await page.getByLabel('Value for name').fill('Sam');
   await page.waitForFunction(() => [...document.fonts].some(f => f.family === 'LivmoGoogle_Lobster' && f.status === 'loaded'));
   assert.match(await page.locator('.templateValuePreview').evaluate(el => getComputedStyle(el).fontFamily), /LivmoGoogle_Lobster/);
+  assert.equal(await edit.locator('[style*="LivmoGoogle_Lobster"]').first().evaluate(el => el.textContent.includes('Hello')), false);
   await page.setViewportSize({ width: 1400, height: 900 });
   await edit.fill('One Two');
   await edit.press('Home');
