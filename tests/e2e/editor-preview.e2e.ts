@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+test.use({ viewport: { width: 1800, height: 1200 } });
+
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/printer/status', route => route.fulfill({ json: {
     ok: true, status: 'Idle', jobCount: 0, model: 'LabelWriter 450 Twin Turbo',
@@ -53,21 +55,25 @@ test('repeated variables keep their widgets while selection moves between occurr
 });
 
 test('widget size follows value, fit, stock and zoom after an empty paragraph', async ({ page }) => {
-  await page.setViewportSize({ width: 1800, height: 1200 });
   await page.keyboard.press('Enter');
   await page.keyboard.insertText('Code {{id}}');
   const field = page.getByLabel('Value for id');
   await field.fill('A');
   const widget = page.locator('.templateValuePreview');
-  const size = () => widget.evaluate(el => parseFloat(el.style.fontSize));
+  await expect(page.locator('.tiptapProse p').last()).toHaveAttribute('style', /font-size:/);
+  const size = () => widget.evaluate(el => parseFloat(getComputedStyle(el).fontSize));
   const initial = await size();
   const measurements = await recordMeasurements(page);
   const value = 'W'.repeat(24);
   await field.fill(value);
   await expect(widget).toHaveText(value);
   expect(await measurements()).toEqual([`Code ${value}`]);
+  const beforeResize = await size();
+  expect(beforeResize).toBeLessThan(initial);
+  await page.setViewportSize({ width: 1700, height: 1100 });
+  await expect.poll(size).toBeLessThan(beforeResize);
+  expect(await measurements()).toEqual([]);
   const fitted = await size();
-  expect(fitted).toBeLessThan(initial);
   const fit = page.locator('.fitControls select');
   await fit.selectOption('none');
   await expect.poll(size).toBeGreaterThan(fitted);
