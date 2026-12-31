@@ -1511,6 +1511,15 @@
     .titleInput { margin-left: calc(-1 * var(--title-inset)); }
     .topBar :global(.trigger.headerControl) { position: static; }
     .topBar :global(.headerControl) { height: 32px; }
+
+    /* Let the editor size the grid even when both sidebar lists are full. */
+    .savedPanel {
+      contain: size;
+      overflow-y: auto;
+    }
+
+    /* Keep one row accessible in each list on short screens. */
+    .savedList { min-height: 70px; }
   }
 
   .topBar :global(.headerControl:is(:hover, :focus-visible, [aria-expanded=true])) {
