@@ -16,6 +16,17 @@
   import { cn } from '#lib/utils.js';
   import { shellQuote } from '#lib/frontend-command.js';
   import PrintHistory from '#lib/components/PrintHistory.svelte';
+  import CommandPalette, { type Command } from '#lib/components/CommandPalette.svelte';
+  import Copy from '@lucide/svelte/icons/copy';
+  import FilePlus from '@lucide/svelte/icons/file-plus';
+  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+  import Monitor from '@lucide/svelte/icons/monitor';
+  import Moon from '@lucide/svelte/icons/moon';
+  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+  import Save from '@lucide/svelte/icons/save';
+  import Scaling from '@lucide/svelte/icons/scaling';
+  import Scroll from '@lucide/svelte/icons/scroll';
+  import Sun from '@lucide/svelte/icons/sun';
   import RowDelete from '#lib/components/RowDelete.svelte';
   import { stock, stocks } from './label-stock';
   import type { PrintHistoryEntry } from '#lib/print-history.js';
@@ -84,6 +95,7 @@
   let virtualSlot = $state<'Left' | 'Right'>('Left');
   let printSlot = $derived(virtualPrinter ? (virtualPrinter.status.rollCount === 2 ? virtualSlot : 'Left') : physicalSlot);
   let historyVersion = $state(0);
+  let printHistory: PrintHistory;
   let busy = $state(false);
   let printing = $state(false);
   let toasts = $state<ToastItem[]>([]);
@@ -125,6 +137,7 @@
   let appliedRouteKey = '';
   let documentContext = 0;
   let documentRevision = 0;
+  let cleanRevision = 0;
   const showDryRun = import.meta.env.MODE === 'test' || import.meta.env.VITE_SHOW_DRY_RUN === 'true';
   const apiAnimationMs = 250;
   const TextStyleWithSize = TextStyle.extend({
@@ -533,6 +546,7 @@
 
   function clearLabelEditor() {
     documentContext += 1;
+    cleanRevision = documentRevision;
     templateValues = {};
     selectedId = null;
     selectedKind = null;
@@ -689,6 +703,7 @@
 
   function selectLabel(label: LabelRecord) {
     documentContext += 1;
+    cleanRevision = documentRevision;
     if (selectedId !== label.id || selectedKind !== label.kind) templateValues = {};
     selectedId = label.id;
     selectedKind = label.kind;
@@ -709,6 +724,61 @@
     mobileMenuOpen = false;
     await navigate(`/${label.kind}/${label.id}`);
   }
+
+  function allowReplacement() {
+    if (busy || printing) {
+      toast('Wait for the current operation to finish.', 'info');
+      return false;
+    }
+    const dirty = cleanRevision !== documentRevision || Object.values(templateValues).some(Boolean);
+    return !dirty || window.confirm('Discard unsaved edits and template values?');
+  }
+
+  function paletteSave(save: () => Promise<void>) {
+    if (busy || printing) return;
+    if (selectedId === null && Object.values(templateValues).some(Boolean) &&
+      !window.confirm('Save the document and clear the temporary template values?')) return;
+    void save();
+  }
+
+  let commands = $derived.by(() => {
+    const actions: Command[] = [];
+    function add(id: string, title: string, icon: Command['icon'], run: Command['run'], hint = '') {
+      actions.push({ group: 'Actions', id, title, icon, run, hint });
+    }
+    if (!busy && !printing) {
+      add('new', 'New label', FilePlus, () => { if (allowReplacement()) void newLabel(); });
+      if (hasLabelName && text.trim()) {
+        if (selectedKind !== 'template') add('save', 'Save label', Save, () => paletteSave(saveLabel));
+        // Converting a saved label in place requires the explicit editor button.
+        if (selectedKind !== 'label') {
+          add('save-template', selectedTemplate ? 'Save template' : 'Save as template', LayoutTemplate, () => paletteSave(saveTemplate));
+        }
+      }
+      if (templateVariables.some((variable) => templateValues[variable])) {
+        add('reset-variables', 'Reset variables', RotateCcw, resetTemplateValues);
+      }
+      if (showRollSelector) {
+        for (const slot of ['Left', 'Right'] as const) {
+          add(slot, `Use ${slot.toLowerCase()} roll`, Scroll, () => setPrintSlot(slot), printSlot === slot ? 'Current' : '');
+        }
+      }
+      if (!virtualPrinter || virtualPrinter.status.ok) {
+        const roll = showRollSelector ? ` for ${printSlot.toLowerCase()} roll` : '';
+        for (const item of stocks) {
+          add(`stock-${item.id}`, `Label size${roll}: ${item.name} ${item.size}`, Scroll, () => assignStock(item.id), stockId === item.id ? 'Current' : '');
+        }
+      }
+    }
+    if (engine.kind === 'server' && selectedLabelCurl) add('copy', 'Copy API command', Copy, copyCurlCommand, 'curl');
+    for (const [mode, icon] of [['light', Sun], ['dark', Moon], ['system', Monitor]] as const) {
+      add(mode, `Use ${mode} theme`, icon, () => applyThemeMode(mode), themeMode === mode ? 'Current' : '');
+    }
+    for (const [mode, title] of [['auto', 'Auto fit'], ['shrink', 'Shrink to fit'], ['none', 'Disable fit']] as const) {
+      add(mode, title, Scaling, () => setFitMode(mode), fitMode === mode ? 'Current' : '');
+    }
+    return actions;
+  });
 
   async function useHistoryLabel(entry: PrintHistoryEntry) {
     mobileMenuOpen = false;
@@ -809,6 +879,7 @@
         persistSelection();
         // Adopt the ID even after edits, but avoid a route remount losing them.
         if (revision === documentRevision) {
+          cleanRevision = revision;
           name = saved.name;
           // The editor already holds this save; route data must not reload it.
           appliedRouteKey = `${saved.id}::false`;
@@ -851,6 +922,7 @@
         persistSelection();
         // Adopt the ID even after edits, but avoid a route remount losing them.
         if (revision === documentRevision) {
+          cleanRevision = revision;
           name = saved.name;
           appliedRouteKey = `:${saved.id}:false`;
           await navigate(`/template/${saved.id}`);
@@ -954,12 +1026,16 @@
       return;
     }
     if (event.defaultPrevented || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'p') return;
+    if (!event.ctrlKey && !event.metaKey) return;
+    if (document.querySelector('dialog[open], [role="dialog"], [role="alertdialog"]')) {
+      event.preventDefault();
+      return;
+    }
     const mac = /Mac|iPhone|iPad/.test(navigator.platform);
     if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
 
     event.preventDefault();
-    // Never print the underlying draft while reviewing history or another dialog.
-    if (event.repeat || event.isComposing || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+    if (event.repeat || event.isComposing) return;
     void printCurrentLabel();
   }}
 />
@@ -982,7 +1058,7 @@
       <strong class="text-[15px] text-[var(--text-strong)]">Livmo</strong>
     </div>
 
-    <PrintHistory {engine} {virtualPrinter} canPrint={canPrint && !busy} {showRollSelector} refreshKey={historyVersion} onUse={useHistoryLabel} onPrinted={() => { historyVersion += 1; setPrintQuantity(1); }} />
+    <PrintHistory bind:this={printHistory} {engine} {virtualPrinter} canPrint={canPrint && !busy} {showRollSelector} refreshKey={historyVersion} onUse={useHistoryLabel} onPrinted={() => { historyVersion += 1; setPrintQuantity(1); }} />
 
     <div class="sidebarHeader mb-3 flex items-center justify-between gap-2.5">
       <h2 class="m-0 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--text-muted)]">Saved labels</h2>
@@ -1084,9 +1160,9 @@
   </section>
 
   <section class="editorPanel relative col-start-2 row-start-1 row-span-2 flex min-w-0 flex-col gap-4 overflow-x-hidden rounded-none border-l border-[var(--border)] bg-[var(--panel-bg)] p-7 max-[1020px]:col-auto max-[1020px]:row-auto max-[1020px]:border-l-0 max-[1020px]:pb-[calc(184px_+_env(safe-area-inset-bottom))] max-[760px]:p-[22px] max-[760px]:pb-[calc(184px_+_env(safe-area-inset-bottom))] max-[520px]:min-h-[100dvh] max-[520px]:rounded-none max-[520px]:px-4 max-[520px]:pt-[18px] max-[520px]:pb-[calc(184px_+_env(safe-area-inset-bottom))]" aria-label="Label editor">
-    <div class="topBar flex w-full min-w-0 items-start justify-between gap-[18px] max-[1020px]:gap-3">
+    <div class="topBar flex w-full min-w-0 items-start justify-between gap-[18px] max-[1020px]:flex-col max-[1020px]:gap-3">
       <Button
-        class="mobileMenuButton hidden border border-[var(--border)] bg-[var(--panel-subtle)] text-[var(--text-strong)] shadow-[var(--control-shadow)] max-[1020px]:inline-flex max-[1020px]:size-11 max-[1020px]:flex-none [&_svg]:size-[21px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[2.2] [&_svg]:[stroke-linecap:round]"
+        class="mobileMenuButton hidden border border-[var(--border)] bg-[var(--panel-subtle)] text-[var(--text-strong)] shadow-[var(--control-shadow)] max-[1020px]:absolute max-[1020px]:right-7 max-[1020px]:top-7 max-[1020px]:inline-flex max-[1020px]:size-11 max-[1020px]:flex-none max-[760px]:right-[22px] max-[760px]:top-[22px] max-[520px]:right-[18px] max-[520px]:top-[18px] [&_svg]:size-[21px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[2.2] [&_svg]:[stroke-linecap:round]"
         type="button"
         variant="outline"
         size="icon"
@@ -1097,7 +1173,7 @@
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
       </Button>
-      <div class="titleBlock flex min-w-0 flex-1 flex-col items-start gap-2">
+      <div class="titleBlock flex min-w-0 flex-1 flex-col items-start gap-2 max-[1020px]:w-full max-[1020px]:max-w-full max-[1020px]:[&_.titleInput]:w-[calc(100%-108px)]">
         <input
           class="titleInput box-border w-full max-w-[600px] min-w-0 rounded-[3px] border border-transparent bg-transparent px-2 pt-1 pb-2 text-[clamp(26px,4vw,42px)] leading-[1.18] font-extrabold tracking-[-0.01em] text-[var(--text-strong)] outline-none transition-[background,border-color] duration-[120ms] placeholder:text-[color-mix(in_srgb,var(--text-muted),transparent_24%)] hover:border-[var(--border)] hover:bg-[var(--panel-subtle)] focus:border-[var(--border)] focus:bg-[var(--panel-subtle)] max-[1020px]:pr-2"
           bind:value={name}
@@ -1125,11 +1201,14 @@
           {/if}
         </div>
       </div>
+      <CommandPalette actions={commands} library={labels} {engine}
+        onOpen={(label) => { if (allowReplacement()) void openLabel(label); }}
+        onInspect={(entry, entries) => printHistory.openHistory(entry, entries, allowReplacement)} />
       <div class="themeTopControl flex-none max-[1020px]:hidden">
         <DropdownMenu.Root bind:open={themeMenuOpen}>
         <DropdownMenu.Trigger>
           {#snippet child({ props })}
-            <Button {...props} class="themeTrigger flex items-center gap-2 border border-[var(--border)] bg-[var(--panel-subtle)] px-2.5 py-2 text-xs text-[var(--text)] shadow-[var(--control-shadow)] hover:bg-[var(--panel-subtle)] hover:text-[var(--text-strong)] aria-expanded:border-[var(--border-strong)] aria-expanded:bg-[var(--panel-bg)] aria-expanded:text-[var(--text-strong)] aria-expanded:shadow-[var(--control-shadow)] max-[520px]:w-full max-[520px]:min-w-0 max-[520px]:justify-center [&_svg]:size-[15px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]" type="button" variant="outline" size="sm">
+            <button {...props} class="themeTrigger headerControl [&_svg]:size-[17px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[1.8] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]" type="button">
               {#if themeMode === 'light'}
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>
               {:else if themeMode === 'dark'}
@@ -1138,7 +1217,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2"></rect><path d="M9 20h6M12 16v4"></path></svg>
               {/if}
               <span>{themeMode === 'light' ? 'Light' : themeMode === 'dark' ? 'Dark' : 'System'}</span>
-            </Button>
+            </button>
           {/snippet}
         </DropdownMenu.Trigger>
         <DropdownMenu.Content class="themeMenuList min-w-[142px]! rounded-[3px] border border-[var(--border)] bg-[var(--toast-bg)] p-[5px] shadow-[0_24px_70px_rgba(0,0,0,0.28),0_1px_0_rgba(255,255,255,0.16)_inset] backdrop-blur-[16px]" align="end">
@@ -1396,6 +1475,41 @@
 </div>
 
 <style>
+  .titleInput {
+    margin-left: calc(-0.5rem - 1px);
+  }
+
+  .topBar :global(.headerControl) {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 9px;
+    border: 1px solid color-mix(in srgb, var(--foreground) 16%, var(--card));
+    border-radius: 6px;
+    background: var(--muted);
+    color: var(--foreground);
+    box-shadow: 0 1px 2px #0001;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  @media (width > 1020px) {
+    .topBar :global(.headerControl) { height: 32px; }
+  }
+
+  .topBar :global(.headerControl:is(:hover, :focus-visible, [aria-expanded=true])) {
+    border-color: color-mix(in srgb, var(--foreground) 36%, var(--card));
+    background: var(--card);
+  }
+
+  .topBar :global(.headerControl:focus-visible) {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
+
   :global(button.previewMeta) {
     position: relative;
     display: flex;
