@@ -30,12 +30,12 @@
   import RowDelete from '#lib/components/RowDelete.svelte';
   import { stock, stocks } from './label-stock';
   import type { PrintHistoryEntry } from '#lib/print-history.js';
+  import { libraryEntry, parseStoredContent } from '#lib/label-library.js';
   import {
     extractTemplateVariables,
     renderTemplateText,
     hasTemplateValue,
     getLabelTextLayout,
-    parseStoredRichLines,
     plainTextFromLines,
     renderTemplateContent,
     resolveFontCss,
@@ -185,12 +185,13 @@
         `clip-path: inset(0 0 0 ${remaining * 100}% round var(--radius-lg))`
     };
   }
-  let savedLabels = $derived(labels.filter((label) => label.kind === 'label'));
-  let templateLabels = $derived(labels.filter((label) => label.kind === 'template'));
-  let selectedTemplate = $derived(labels.find((label) => label.id === selectedId && selectedKind === 'template' && label.kind === 'template'));
+  let library = $derived(labels.map(libraryEntry));
+  let savedLabels = $derived(library.filter(({ label }) => label.kind === 'label'));
+  let templateLabels = $derived(library.filter(({ label }) => label.kind === 'template'));
+  let selectedTemplate = $derived(selectedKind === 'template' ? templateLabels.find(({ label }) => label.id === selectedId) : undefined);
   let selectedLabelCurl = $derived.by(() => {
     if (!selectedTemplate || !appOrigin) return '';
-    const variables = extractTemplateVariables(parseStoredContent(selectedTemplate));
+    const { label, variables } = selectedTemplate;
     const payload = {
       slot: printSlot,
       stockId,
@@ -199,7 +200,7 @@
     if (variables.length > 0) {
       Object.assign(payload, { values: Object.fromEntries(variables.map((variable) => [variable, hasTemplateValue(templateValues, variable) ? templateValues[variable] : `<${variable}>`])) });
     }
-    return `curl -X POST ${shellQuote(`${appOrigin}/api/templates/${selectedTemplate.id}/print`)} -H ${shellQuote('content-type: application/json')} -d ${shellQuote(JSON.stringify(payload))}`;
+    return `curl -X POST ${shellQuote(`${appOrigin}/api/templates/${label.id}/print`)} -H ${shellQuote('content-type: application/json')} -d ${shellQuote(JSON.stringify(payload))}`;
   });
   let additionalFonts = $derived.by(() => {
     const curated = new Set<string>(richTextFonts.map((font) => font.id));
@@ -525,18 +526,6 @@
     } catch {
       // Permission checks may be unsupported. Keep the manual action available.
     }
-  }
-
-  function parseStoredContent(label: LabelRecord) {
-    if (label.contentJson) {
-      try {
-        const parsed = JSON.parse(label.contentJson) as TipTapDoc;
-        if (parsed && parsed.type === 'doc') return parsed;
-      } catch {
-        // Fall back to the legacy line format below.
-      }
-    }
-    return tiptapDocFromLines(parseStoredRichLines(label.contentJson, label.text, label.fontFamily));
   }
 
   function setEditorContent(nextContent: TipTapDoc) {
@@ -1071,11 +1060,11 @@
       <p class="empty px-2 text-[13px] text-[var(--text-muted)]">No saved labels yet.</p>
     {:else}
       <div class="savedList grid max-h-[min(280px,calc(50vh_-_120px))] gap-0.5 overflow-auto max-[1020px]:max-h-60">
-        {#each savedLabels as label (label.id)}
+        {#each savedLabels as { label, preview } (label.id)}
           <div class={cn('savedRow group flex items-center gap-1 rounded-[3px] border border-transparent bg-transparent text-[var(--text)] hover:bg-[var(--panel-subtle)] focus-within:bg-[var(--panel-subtle)]', label.id === selectedId && selectedKind === 'label' && 'border-[var(--border)] bg-[var(--panel-bg)] text-[var(--text-strong)]')}>
             <button class="savedRowMain grid min-w-0 flex-1 gap-1 bg-transparent px-2.5 py-[9px] text-left text-inherit max-[760px]:min-h-11" type="button" onclick={() => openLabel(label)}>
               <strong>{label.name}</strong>
-              <span class="truncate text-[13px] text-[var(--text-muted)]">{label.text}</span>
+              <span class="truncate text-[13px] text-[var(--text-muted)]">{preview}</span>
             </button>
             <RowDelete label={`Delete ${label.name}`} disabled={busy} onclick={() => deleteLabelById(label.id)} />
           </div>
@@ -1090,11 +1079,11 @@
       <p class="empty px-2 text-[13px] text-[var(--text-muted)]">No templates yet.</p>
     {:else}
       <div class="savedList compactList grid max-h-[min(280px,calc(50vh_-_120px))] gap-0.5 overflow-auto max-[1020px]:max-h-60">
-        {#each templateLabels as label (label.id)}
+        {#each templateLabels as { label, preview } (label.id)}
           <div class={cn('savedRow group flex items-center gap-1 rounded-[3px] border border-transparent bg-transparent text-[var(--text)] hover:bg-[var(--panel-subtle)] focus-within:bg-[var(--panel-subtle)]', label.id === selectedId && selectedKind === 'template' && 'border-[var(--border)] bg-[var(--panel-bg)] text-[var(--text-strong)]')}>
             <button class="savedRowMain grid min-w-0 flex-1 gap-1 bg-transparent px-2.5 py-[9px] text-left text-inherit max-[760px]:min-h-11" type="button" onclick={() => openLabel(label)}>
               <strong>{label.name}</strong>
-              <span class="truncate text-[13px] text-[var(--text-muted)]">{extractTemplateVariables(parseStoredContent(label)).map((variable) => `{{${variable}}}`).join(' ') || label.text}</span>
+              <span class="truncate text-[13px] text-[var(--text-muted)]">{preview}</span>
             </button>
             <RowDelete label={`Delete ${label.name}`} disabled={busy} onclick={() => deleteLabelById(label.id)} />
           </div>
@@ -1201,7 +1190,7 @@
           {/if}
         </div>
       </div>
-      <CommandPalette actions={commands} library={labels} {engine}
+      <CommandPalette actions={commands} {library} {engine}
         onOpen={(label) => { if (allowReplacement()) void openLabel(label); }}
         onInspect={(entry, entries) => printHistory.openHistory(entry, entries, allowReplacement)} />
       <div class="themeTopControl flex-none max-[1020px]:hidden">
