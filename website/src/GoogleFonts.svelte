@@ -9,6 +9,7 @@
     editor: Editor; lines: RichLine[]; refresh: () => void; favorites: string[];
   } = $props();
   let dialog: HTMLDialogElement;
+  let searchInput: HTMLInputElement;
   let opened = $state(false);
   let query = $state('');
   let filter = $derived(query.trim().toLowerCase());
@@ -110,6 +111,7 @@
     choose(googleFamily(editor.getAttributes('textStyle').fontFamily) ?? '');
     opened = true;
     dialog.showModal();
+    searchInput.focus();
   }
 
   async function load() {
@@ -148,7 +150,7 @@
         </svg>
       </button>
     </header>
-    <input type="search" aria-label="Search Google Fonts" placeholder="Search by family name"
+    <input bind:this={searchInput} type="search" aria-label="Search Google Fonts" placeholder="Search by family name"
       value={query} oninput={event => { query = event.currentTarget.value; choose(filter ? matches[0] ?? '' : '', true); }} />
     <span role="status">{matches.length} {matches.length === 1 ? 'family' : 'families'}</span>
     <div class="family">

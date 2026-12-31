@@ -75,6 +75,7 @@ try {
   await page.waitForFunction(() => document.activeElement.matches('.tiptapProse'));
   const dialog = page.getByRole('dialog', { name: 'Google Fonts' });
   await button('Google Fonts…').click();
+  assert.ok(await search.evaluate(input => document.activeElement === input));
   const close = button('Close Google Fonts');
   assert.ok(await close.evaluate(button => {
     const box = button.getBoundingClientRect();
@@ -85,7 +86,8 @@ try {
   await close.click();
   await dialog.waitFor({ state: 'hidden' });
   await button('Google Fonts…').click();
-  await search.fill('Roboto');
+  await page.keyboard.type('Roboto');
+  assert.equal(await search.inputValue(), 'Roboto');
   await page.mouse.click(8, 8);
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await edit.innerText(), 'Private WWW label');
