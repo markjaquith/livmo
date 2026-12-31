@@ -64,10 +64,11 @@ test('font size buttons stay put until the pointer leaves both the bar and label
   await expect(more).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(bar).toBeHidden();
+  await expect(editor).toBeFocused();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 360, height: 760 });
   await editor.fill('Mobile');
-  await editor.selectText();
+  await editor.press('ControlOrMeta+a');
   await expect(bar).toBeVisible();
   const mobile = (await bar.boundingBox())!;
   expect(mobile.x).toBeGreaterThanOrEqual(0);
