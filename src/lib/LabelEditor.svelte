@@ -1690,6 +1690,20 @@
     z-index: 60;
   }
 
+  :global(html[data-theme='dark']) .selectionMenu {
+    --border: #586577;
+    --panel-subtle: #465365;
+    background: #343e4e;
+    border-color: #8290a4;
+    box-shadow: 0 2px 6px #0005, 0 14px 32px #0006;
+  }
+
+  :global(html[data-theme='dark']) .selectionMenu button.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
   .selectionMenu button,
   .selectionMenu select,
   .selectionMenu input {

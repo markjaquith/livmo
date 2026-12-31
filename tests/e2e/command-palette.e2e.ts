@@ -304,6 +304,20 @@ test('desktop Search and theme controls align and share styling in both themes',
     const focused = await measure(search);
     await theme.focus();
     expect(await measure(theme)).toEqual(focused);
+
+    await theme.click();
+    const items = page.locator('.themeMenuList [role=menuitem]');
+    const ink = await page.locator('body').evaluate(el => getComputedStyle(el).color);
+    const checkIcon = async (item: Locator) => {
+      await expect(item).toBeFocused();
+      await expect(item).toHaveCSS('color', ink);
+      await expect(item.locator('svg')).toHaveCSS('stroke', ink);
+    };
+    await items.nth(1).hover();
+    await checkIcon(items.nth(1));
+    await page.keyboard.press('ArrowDown');
+    await checkIcon(items.nth(2));
+    await page.keyboard.press('Escape');
   }
 });
 
