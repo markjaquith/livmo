@@ -7,7 +7,9 @@ test('history HTTP contract returns summaries, immutable detail and safe frozen 
  const db = new Database(':memory:'); const repo = createPrintHistoryRepository(db);
  const id = repo.pending({name:'Snapshot',text:'Ada',content:{type:'doc'},fitMode:'auto',quantity:1,slot:'Left',sourceKind:'label',source:{kind:'label',id:null,name:'Snapshot',content:{type:'doc'},values:{}},svg:Buffer.from('<svg/>'),pdf:Buffer.from('%PDF-original')}); repo.submitted(id);
  let printed: unknown[] = [];
- const handlers = createHistoryHandlers(async () => repo, async (...args) => {printed=args;return {dryRun:false,command:[],pdfPath:'test',svgPath:'test',stdout:'',stderr:''};});
+ const handlers = createHistoryHandlers(async () => ({
+  ...repo, artifacts() { throw new Error('HTTP must not load both artifacts'); }
+ }), async (...args) => {printed=args;return {dryRun:false,command:[],pdfPath:'test',svgPath:'test',stdout:'',stderr:''};});
  const listResponse = await handlers.list(new URL('http://localhost/api/history?limit=2'));
  expect(listResponse.headers.get('Cache-Control')).toBe('private, no-store');
  expect(await listResponse.json()).toMatchObject({entries:[{id,name:'Snapshot'}]});

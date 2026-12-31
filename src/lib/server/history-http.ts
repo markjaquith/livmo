@@ -29,9 +29,9 @@ export function createHistoryHandlers(repository: () => Promise<PrintHistoryRepo
   async artifact(value: string, kind: 'svg' | 'pdf') {
    const id = historyId(value);
    if (!id) return missing();
-   const artifact = (await repository()).artifacts(id);
+   const artifact = (await repository()).artifact(id, kind);
    if (!artifact) return missing();
-   return new Response(new Uint8Array(artifact[kind]), {headers:{
+   return new Response(artifact, {headers:{
     'Content-Type':kind === 'svg' ? 'image/svg+xml' : 'application/pdf',
     'Content-Disposition':`inline; filename="livmo-history-${id}.${kind}"`,
     'X-Content-Type-Options':'nosniff',

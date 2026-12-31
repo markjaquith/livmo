@@ -17,16 +17,18 @@
   } = $props();
   const cache = hasRecentPrints() ? getRecentPrints() : undefined;
   let recent = $state.raw<PrintHistorySummary[]>(cache?.entries ?? []);
-  let entries = $state<PrintHistorySummary[]>([]);
-  let selected = $state<(PrintHistoryEntry & { preview?: string }) | null>(null);
+  let entries = $state.raw<PrintHistorySummary[]>([]);
+  let selected = $state.raw<(PrintHistoryEntry & { preview?: string }) | null>(null);
   const paper = $derived(selected?.profile ?? stock(selected?.stockId));
   let dialog = $state<HTMLDialogElement | null>(null);
   let mounted = $state(false);
   let recentLoading = $state(cache?.entries === undefined);
   let loading = $state(false);
   let detailLoading = $state(false);
-  let printing = $state(false);
+  let submitting = $state(false);
+  let refreshingList = $state(false);
   let deleting = $state(false);
+  const busy = $derived(submitting || refreshingList || deleting);
   let recentError = $state('');
   let error = $state('');
   let message = $state('');
@@ -35,33 +37,39 @@
   let detailRequest = 0;
   let confirmUse: (() => boolean) | undefined;
 
-  async function historyList(limit: number): Promise<PrintHistorySummary[]> {
-    return engine.history(limit);
-  }
-
   function updateRecent(summaries: PrintHistorySummary[]) {
     recent = summaries;
     if (cache) cache.entries = summaries;
   }
 
-  async function refreshRecent() {
+  async function refreshHistory(includeAll: boolean) {
     if (!mounted) return;
     const request = ++recentRequest;
+    const list = includeAll ? ++listRequest : undefined;
+    if (includeAll) refreshingList = true;
     try {
-      const result = await historyList(2);
+      const result = await engine.history(includeAll ? 200 : 2);
+      if (list === listRequest) entries = result;
       if (request !== recentRequest) return;
-      updateRecent(result);
+      updateRecent(result.slice(0, 2));
       recentError = '';
     } catch (cause) {
       if (request === recentRequest) recentError = cause instanceof Error ? cause.message : 'History could not be loaded.';
     } finally {
+      if (list === listRequest) {
+        loading = false;
+        refreshingList = false;
+      }
       if (request === recentRequest) recentLoading = false;
     }
   }
 
+  const refreshRecent = () => refreshHistory(false);
+
   $effect(() => {
     refreshKey;
-    if (mounted) void refreshRecent();
+    // onPrinted advances refreshKey. Share the resulting list with Recents.
+    if (mounted) void refreshHistory(dialog?.open ?? false);
   });
 
   onMount(() => {
@@ -98,15 +106,15 @@
     }
   }
 
-  async function loadEntries(summaries?: PrintHistorySummary[], refresh = false) {
+  async function loadEntries(summaries?: PrintHistorySummary[]) {
     const request = ++listRequest;
-    loading = !refresh && !summaries;
+    refreshingList = false;
+    loading = !summaries;
     try {
-      const result = summaries ?? await historyList(200);
+      const result = summaries ?? await engine.history(200);
       if (request === listRequest) entries = result;
     } catch (cause) {
-      // Keep the current list after a successful delete or reprint.
-      if (!refresh && request === listRequest) error = cause instanceof Error ? cause.message : 'History could not be loaded.';
+      if (request === listRequest) error = cause instanceof Error ? cause.message : 'History could not be loaded.';
     } finally {
       if (request === listRequest) loading = false;
     }
@@ -125,7 +133,7 @@
   }
 
   async function deletePrint(entry: PrintHistorySummary) {
-    if (deleting || printing || detailLoading) return;
+    if (busy || detailLoading) return;
     deleting = true;
     error = message = '';
     try {
@@ -134,8 +142,8 @@
       if (selected?.id === entry.id) selected = null;
       entries = entries.filter(item => item.id !== entry.id);
       updateRecent(recent.filter(item => item.id !== entry.id));
-      void refreshRecent();
-      if (dialog?.open && (loading || entries.length === 199)) await loadEntries(undefined, true);
+      if (dialog?.open && (loading || entries.length === 199)) await refreshHistory(true);
+      else void refreshRecent();
     } catch (cause) {
       const failure = cause instanceof Error ? cause.message : 'Could not delete this print.';
       if (dialog?.open) error = failure;
@@ -146,34 +154,31 @@
   }
 
   async function reprint() {
-    if (!selected || printing || !canPrint) return;
+    if (!selected || busy || !canPrint) return;
     const entry = selected;
-    const request = listRequest;
-    printing = true;
+    const request = detailRequest;
+    submitting = true;
     error = '';
     message = '';
     try {
       const slot = showRollSelector ? entry.slot : 'Left';
       if (virtualPrinter) {
         await virtualPrinter.reprint(entry, slot);
-        if (request === listRequest) dialog?.close();
+        if (request === detailRequest) dialog?.close();
         return;
       }
       const result = await engine.reprint(entry.id, slot);
-      if (request === listRequest) message = result.historyWarning ? `1 label submitted. ${result.historyWarning}` : '1 label submitted.';
+      if (request === detailRequest) message = result.historyWarning ? `1 label submitted. ${result.historyWarning}` : '1 label submitted.';
       onPrinted();
-      void refreshRecent();
-      // A refresh failure must never be reported as a failed print/retry prompt.
-      if (request === listRequest) await loadEntries(undefined, true);
     } catch (cause) {
-      if (request === listRequest) error = cause instanceof Error ? cause.message : 'Reprint failed.';
+      if (request === detailRequest) error = cause instanceof Error ? cause.message : 'Reprint failed.';
     } finally {
-      printing = false;
+      submitting = false;
     }
   }
 
   async function useAsNewLabel() {
-    if (!selected || printing) return;
+    if (!selected || busy) return;
     if (confirmUse && !confirmUse()) return;
     try {
       await onUse(selected);
@@ -210,7 +215,7 @@
   </div>
 </section>
 
-<dialog bind:this={dialog} aria-label="Print history" class="historyDialog" onclose={() => { detailRequest += 1; detailLoading = false; }}>
+<dialog bind:this={dialog} aria-label="Print history" class="historyDialog" onclose={() => { listRequest += 1; refreshingList = false; detailRequest += 1; detailLoading = false; }}>
   <header class="flex items-center justify-between gap-4 border-b border-[var(--border)] p-4">
     <div><h2 class="m-0 text-lg font-bold">Print history</h2><p class="m-0 mt-1 text-xs text-[var(--text-muted)]">The latest 200 prints, preserved as printed.</p></div>
     <button type="button" class="historyAction" aria-label="Close print history" onclick={() => dialog?.close()}>Close</button>
@@ -223,7 +228,7 @@
       {#if !loading && !error && entries.length === 0}<p class="p-3 text-sm text-[var(--text-muted)]">No printed labels yet.</p>{/if}
       {#each entries as entry (entry.id)}
         <div class="historyRow group">
-          <button type="button" class={['historyEntry', { active: selected?.id === entry.id }]} aria-pressed={selected?.id === entry.id} onclick={() => selectEntry(entry)} disabled={printing || deleting}>
+          <button type="button" class={['historyEntry', { active: selected?.id === entry.id }]} aria-pressed={selected?.id === entry.id} onclick={() => selectEntry(entry)} disabled={busy}>
             <strong class="truncate">{entry.name}</strong>
             <span class="truncate text-[var(--text-muted)]">{entry.text}</span>
             <span class="text-xs text-[var(--text-muted)]">{printedDate(entry.printedAt)} · {entry.quantity} {entry.quantity === 1 ? 'label' : 'labels'}</span>
@@ -243,8 +248,8 @@
         <p class="text-xs text-[var(--text-muted)]">{printedDate(selected.printedAt)} · {selected.quantity} {selected.quantity === 1 ? 'label' : 'labels'}{#if showRollSelector} · {selected.slot} roll{/if}</p>
         <p class="text-xs text-[var(--text-muted)]">Frozen snapshot. Changes to the original label or template do not change this print.</p>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="historyAction primaryAction" disabled={printing || deleting || !canPrint} onclick={reprint}>{printing ? 'Printing…' : virtualPrinter ? 'Reprint virtually' : 'Reprint 1 label'}</button>
-          <button type="button" class="historyAction" disabled={printing || deleting} onclick={useAsNewLabel}>Use as new label</button>
+          <button type="button" class="historyAction primaryAction" disabled={busy || !canPrint} onclick={reprint}>{submitting ? 'Printing…' : virtualPrinter ? 'Reprint virtually' : 'Reprint 1 label'}</button>
+          <button type="button" class="historyAction" disabled={busy} onclick={useAsNewLabel}>Use as new label</button>
           {#if engine.kind === 'server'}<a class="historyAction" href={`/api/history/${selected.id}/pdf`} target="_blank" rel="noreferrer">Original PDF</a>{/if}
         </div>
       {:else}
@@ -255,7 +260,7 @@
 </dialog>
 
 {#snippet trash(entry: PrintHistorySummary)}
-  <RowDelete label={`Delete ${entry.name} from print history`} disabled={printing || deleting || detailLoading}
+  <RowDelete label={`Delete ${entry.name} from print history`} disabled={busy || detailLoading}
     onclick={() => deletePrint(entry)} />
 {/snippet}
 
