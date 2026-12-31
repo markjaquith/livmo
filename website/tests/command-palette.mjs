@@ -61,16 +61,17 @@ try {
     await page.waitForSelector('.printButton:enabled');
     await editor.focus();
 
-    const palette = page.getByRole('dialog');
-    const search = palette.locator('input');
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
+    const search = palette.getByRole('combobox', { name: 'Search commands and labels' });
+    const option = name => palette.getByRole('option', { name });
     await page.keyboard.press(`${modifier}+k`);
     await search.waitFor();
     assert.ok(await search.evaluate(input => input === document.activeElement));
     const serverOnly = /\b(?:curl|api|dry run|server|copy (?:label |template )?(?:url|link))\b/i;
-    assert.doesNotMatch(await palette.innerText(), serverOnly);
+    assert.equal(await option(serverOnly).count(), 0);
     await search.fill('juniper');
-    await palette.getByText(/Juniper archive/).first().waitFor();
-    assert.doesNotMatch(await palette.innerText(), /Orchard|Recent one|Recent two/);
+    await option(/^History: Juniper archive,/).waitFor();
+    assert.equal(await option(/Orchard|Recent one|Recent two/).count(), 0);
 
     // Observe cancellation after all key handlers, even if the palette stops propagation.
     await page.evaluate(() => {
@@ -87,19 +88,28 @@ try {
 
     await page.keyboard.press(`${modifier}+k`);
     await search.fill('orchard');
-    const matches = palette.getByText(/^Orchard (North|South)$/);
+    const orchard = /^Labels: (Orchard (?:North|South)),/;
+    const matches = option(orchard);
     await matches.nth(1).waitFor();
-    const second = await matches.nth(1).innerText();
-    assert.doesNotMatch(await palette.innerText(), /Juniper/);
+    const second = (await matches.nth(1).getAttribute('aria-label')).match(orchard)[1];
+    assert.equal(await option(/Juniper/).count(), 0);
     await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
+    assert.equal(await matches.nth(1).getAttribute('aria-selected'), 'true');
+    await Promise.all([
+      page.waitForEvent('dialog').then(async dialog => {
+        assert.equal(dialog.type(), 'confirm');
+        assert.equal(dialog.message(), 'Discard unsaved edits and template values?');
+        await dialog.accept();
+      }),
+      page.keyboard.press('Enter')
+    ]);
     await palette.waitFor({ state: 'hidden' });
     await editor.getByText(`Parcel for ${second}`, { exact: true }).waitFor();
     assert.equal(page.url(), url);
     // A selected saved label can expose additional actions in the installed app.
     await page.keyboard.press(`${modifier}+k`);
     await search.waitFor();
-    assert.doesNotMatch(await palette.innerText(), serverOnly);
+    assert.equal(await option(serverOnly).count(), 0);
     assert.equal(await page.evaluate(() => window.jobs), 0);
     assert.deepEqual(errors, []);
     await page.close();
