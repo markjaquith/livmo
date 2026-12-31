@@ -278,7 +278,6 @@
         measureContext.font = `${segment.italic ? 'italic' : 'normal'} ${segment.bold ? '700' : '400'} 100px ${resolveFontCss(segment.fontFamily)}`;
         return measureContext.measureText(segment.text).width / 100;
       } : undefined);
-      const scale = previewWidth / labelStock.widthPt;
       let paragraphIndex = 0;
       let currentLineStyle: Partial<CSSStyleDeclaration> = {};
       state.doc.descendants((node, position) => {
@@ -287,9 +286,10 @@
           if (!node.textContent) return false;
           const line = browserLayout.lines[paragraphIndex++];
           if (line) {
+            // CSS scales the measured point sizes as the preview resizes.
             currentLineStyle = {
-              fontSize: `${line.fontSize * scale}px`,
-              lineHeight: `${line.lineHeight * scale}px`
+              fontSize: `calc(${line.fontSize} * var(--preview-point))`,
+              lineHeight: `calc(${line.lineHeight} * var(--preview-point))`
             };
             decorations.push(
               Decoration.node(position, position + node.nodeSize, {
@@ -393,7 +393,6 @@
     Object.values(templateValues);
     fitMode;
     stockId;
-    previewScale;
     untrack(refreshTemplatePreview);
   });
 
@@ -1352,6 +1351,7 @@
           class="labelPreview absolute top-1/2 left-1/2 origin-center -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[14px] border border-[#111827] bg-white shadow-[0_20px_60px_var(--label-shadow)]"
           style:width={`${previewHeight}px`}
           style:height={`${previewWidth}px`}
+          style:--preview-point={`${previewWidth / labelStock.widthPt}px`}
           style:--font-size={`${fontSize * (previewWidth / labelStock.widthPt)}px`}
           style:--line-height={`${lineHeight}px`}
           style:--safe-left={`${safe.left * previewWidth / labelStock.widthPt}px`}
