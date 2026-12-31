@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
-import { catalog, groups } from '../src/google-fonts.json';
+import { catalog, groups } from '../../src/lib/google-fonts.json';
 
 const url = new URL('/print', process.argv[2] ?? 'http://127.0.0.1:4321').href;
 const live = process.env.LIVE_FONTS === '1';

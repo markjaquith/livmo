@@ -1,6 +1,7 @@
 <script lang="ts">
   import { stock } from '../label-stock';
   import RowDelete from './RowDelete.svelte';
+  import ModalDialog from './ModalDialog.svelte';
   import type { EditorEngine, VirtualPrinter } from '#lib/editor-engine.js';
   import { onMount } from 'svelte';
   import { getRecentPrints, hasRecentPrints } from '#lib/recent-prints.js';
@@ -215,10 +216,11 @@
   </div>
 </section>
 
-<dialog bind:this={dialog} aria-label="Print history" class="historyDialog" onclose={() => { listRequest += 1; refreshingList = false; detailRequest += 1; detailLoading = false; }}>
+<ModalDialog bind:dialog variant="history" label="Print history" closeLabel="Close print history" onclose={() => { listRequest += 1; refreshingList = false; detailRequest += 1; detailLoading = false; }}>
+  {#snippet children(closeButton)}
   <header class="flex items-center justify-between gap-4 border-b border-[var(--border)] p-4">
     <div><h2 class="m-0 text-lg font-bold">Print history</h2><p class="m-0 mt-1 text-xs text-[var(--text-muted)]">The latest 200 prints, preserved as printed.</p></div>
-    <button type="button" class="historyAction" aria-label="Close print history" onclick={() => dialog?.close()}>Close</button>
+    {@render closeButton()}
   </header>
   {#if error}<p role="alert" class="mx-4 text-sm text-[var(--danger)]">{error}</p>{/if}
   {#if message}<p role="status" class="mx-4 text-sm">{message}</p>{/if}
@@ -257,7 +259,8 @@
       {/if}
     </section>
   </div>
-</dialog>
+  {/snippet}
+</ModalDialog>
 
 {#snippet trash(entry: PrintHistorySummary)}
   <RowDelete label={`Delete ${entry.name} from print history`} disabled={busy || detailLoading}
@@ -265,9 +268,6 @@
 {/snippet}
 
 <style>
-  .historyDialog { margin: auto; width: min(920px, calc(100vw - 32px)); height: min(85dvh, 680px); padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-bg); color: var(--text-strong); box-shadow: 0 24px 80px #0005; }
-  .historyDialog[open] { display: flex; flex-direction: column; }
-  .historyDialog::backdrop { background: #10182888; }
   .historyBody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: minmax(0, 1fr); }
   .historyList { overflow: auto; padding: 8px; border-right: 1px solid var(--border); }
   .historyEntry { display: grid; width: 100%; min-width: 0; gap: 5px; padding: 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); text-align: left; font-size: 13px; }

@@ -1,5 +1,57 @@
 import { expect, test } from '@playwright/test';
 
+test('formatting controls stay open during use and dismiss on a background click', async ({ page }) => {
+  await page.goto('/new');
+  const editor = page.locator('.tiptapProse');
+  await editor.fill('Select this');
+  const menu = page.locator('.selectionMenu');
+  await editor.selectText();
+  await expect(menu).toBeVisible();
+  await menu.getByRole('spinbutton', { name: 'Font size' }).focus();
+  await expect(menu).toBeVisible();
+  await page.locator('.editPreview').click({ position: { x: 4, y: 4 } });
+  await expect(menu).toBeHidden();
+  await editor.click();
+  await editor.selectText();
+  await expect(menu).toBeVisible();
+  await editor.press('ArrowRight');
+  await expect(menu).toBeHidden();
+});
+
+test('font size buttons stay put until the pointer leaves both the bar and label', async ({ page }) => {
+  await page.goto('/new');
+  const editor = page.locator('.tiptapProse');
+  await expect(editor).toBeVisible();
+  await page.getByRole('combobox', { name: /^Fit/ }).selectOption('none');
+  await editor.fill('Aa');
+  await editor.selectText();
+  const bar = page.locator('.selectionMenu');
+  const size = bar.getByRole('spinbutton');
+  const more = bar.getByRole('button', { name: 'Increase font size' });
+  const less = bar.getByRole('button', { name: 'Decrease font size' });
+  await more.hover();
+  const start = (await more.boundingBox())!;
+  for (let i = 0; i < 4; i++) await page.mouse.click(start.x + 12, start.y + 12);
+  await expect(size).toHaveValue('28');
+  await less.click();
+  await expect(size).toHaveValue('27');
+  // Floating UI has calculated a new position while the visible bar is pinned.
+  await expect.poll(() => bar.evaluate(el => Math.abs(parseFloat(el.style.top) - el.getBoundingClientRect().top))).toBeGreaterThan(1);
+  expect(await more.boundingBox()).toEqual(start);
+  await page.locator('.labelPreview').hover();
+  await size.fill('32');
+  await expect(editor.locator('[data-font-size="32"]')).toBeVisible();
+  expect(await more.boundingBox()).toEqual(start);
+  await page.mouse.move(1, 1);
+  await expect.poll(async () => Math.abs((await more.boundingBox())!.y - start.y)).toBeGreaterThan(1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(bar).toHaveCSS('transition-duration', '0s');
+  await size.fill('5');
+  await expect(less).toBeDisabled();
+  await size.fill('72');
+  await expect(more).toBeDisabled();
+});
+
 test('formatting a filled variable affects only the selected occurrence', async ({ page }) => {
   await page.goto('/new');
   const editor = page.locator('.tiptapProse');

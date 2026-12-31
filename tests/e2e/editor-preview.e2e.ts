@@ -74,7 +74,7 @@ test('widget size follows value, fit, stock and zoom after an empty paragraph', 
   await expect.poll(size).toBeLessThan(beforeResize);
   expect(await measurements()).toEqual([]);
   const fitted = await size();
-  const fit = page.locator('.fitControls select');
+  const fit = page.getByRole('combobox', { name: /^Fit/ });
   await fit.selectOption('none');
   await expect.poll(size).toBeGreaterThan(fitted);
   await fit.selectOption('auto');

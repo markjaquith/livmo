@@ -3,6 +3,8 @@
   import type { Snippet } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { onDestroy, onMount, untrack } from 'svelte';
+  import GoogleFonts from './components/GoogleFonts.svelte';
+  import { alias, googleFamily } from './google-fonts';
   import { beforeNavigate, goto } from '$app/navigation';
   import { Editor, Extension, type JSONContent } from '@tiptap/core';
   import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
@@ -43,7 +45,6 @@
     tiptapDocFromLines,
     type LabelRecord,
     type LabelFitMode,
-    type RichLine,
     type TipTapDoc
   } from '#lib/label.js';
 
@@ -54,13 +55,10 @@
   const printSlotStorageKey = 'livmo-print-slot';
   const printQuantityStorageKey = 'livmo-print-quantity';
 
-  let { data, engine, printerPanel, printerSelector, virtualPrinter, tryPrinter, fontPicker, openFontPicker, myFonts = [] }: {
+  let { data, engine, printerPanel, printerSelector, virtualPrinter, tryPrinter }: {
     engine: EditorEngine;
     printerPanel?: Snippet<[boolean]>;
     printerSelector?: Snippet<[boolean]>;
-    fontPicker?: Snippet<[Editor, RichLine[], () => void]>;
-    openFontPicker?: (sample: string) => void;
-    myFonts?: { id: string; label: string }[];
     tryPrinter?: () => void;
     virtualPrinter?: VirtualPrinter;
     data: { labels: LabelRecord[]; selectedLabelId: number | null; selectedTemplateId: number | null; newLabel: boolean; historyEntry?: PrintHistoryEntry | null }
@@ -211,7 +209,10 @@
     const fontFamily = String(editor?.getAttributes('textStyle').fontFamily ?? 'Helvetica');
     return fontFamily || 'Helvetica';
   });
-  let activeGoogleFamily = $derived(engine.googleFamily?.(activeFont));
+  let googleFonts = $state<GoogleFonts>()!;
+  let favorites = $state.raw<string[]>([]);
+  const myFonts = $derived(favorites.map(name => ({ id: alias(name), label: name })));
+  let activeGoogleFamily = $derived(googleFamily(activeFont));
   let activeTextFontSize = $derived.by(() => {
     editorVersion;
     const value = Number(editor?.getAttributes('textStyle').fontSize ?? 24);
@@ -326,6 +327,21 @@
 
   function refreshTemplatePreview() {
     editor?.view.dispatch(editor.state.tr.setMeta(templatePreviewKey, true));
+  }
+
+  function dismissFormatting() {
+    if (!editor || formattingDismissed) return;
+    formattingDismissed = true;
+    editor.commands.setMeta('bubbleMenu', 'hide');
+  }
+
+  function outsideFormatting(event: PointerEvent | FocusEvent) {
+    if (!editor || editor.state.selection.empty || !(event.target instanceof Node)) return;
+    if (editor.view.dom.contains(event.target) || bubbleMenuElement?.contains(event.target)) return;
+    // The font picker operates on the editor selection while it owns focus.
+    if (event.target instanceof Element && event.target.closest('dialog')) return;
+    editor.commands.setTextSelection(editor.state.selection.to);
+    dismissFormatting();
   }
 
   function focusVariableInput() {
@@ -684,6 +700,7 @@
             },
             updateDelay: 80,
             options: {
+              onHide: releaseFormattingBar,
               placement: 'top',
               offset: 10,
               flip: true,
@@ -724,6 +741,7 @@
   });
 
   onDestroy(() => {
+    releaseFormattingBar();
     documentContext += 1;
     if (curlCopiedTimeout) window.clearTimeout(curlCopiedTimeout);
     clearApiAnimationTimeout();
@@ -839,9 +857,38 @@
     editorVersion += 1;
   }
 
+  // Floating UI keeps updating inline coordinates while the pointer is over the
+  // controls. Hold the visible position, then transition to its latest target.
+  let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+  function releaseFormattingBar() {
+    clearTimeout(releaseTimer);
+    bubbleMenuElement?.removeAttribute('data-pinned');
+  }
+
+  function holdFormattingBar() {
+    clearTimeout(releaseTimer);
+    const bar = bubbleMenuElement;
+    if (!bar?.isConnected || bar.hasAttribute('data-pinned')) return;
+    const style = getComputedStyle(bar);
+    if (style.left === 'auto' || style.top === 'auto') return;
+    bar.style.setProperty('--held-left', style.left);
+    bar.style.setProperty('--held-top', style.top);
+    bar.setAttribute('data-pinned', '');
+  }
+
+  function leaveFormattingArea() {
+    // Allow crossing the gap between the label and the formatting bar.
+    clearTimeout(releaseTimer);
+    releaseTimer = setTimeout(releaseFormattingBar, 120);
+  }
+
   function setEditorTextFontSize(nextSize: number) {
+    if (!Number.isFinite(nextSize)) return;
+    if (bubbleMenuElement?.matches(':hover') || editorElement?.closest('.labelPreview')?.matches(':hover')) {
+      holdFormattingBar();
+    }
     const size = Math.min(Math.max(Math.trunc(nextSize), 5), 72);
-    editor?.chain().focus().setMark('textStyle', { fontSize: size }).run();
+    editor?.commands.setMark('textStyle', { fontSize: size });
     editorVersion += 1;
   }
 
@@ -911,7 +958,7 @@
           cleanRevision = revision;
           name = saved.name;
           // The editor already holds this save; route data must not reload it.
-          appliedRouteKey = `${saved.id}::false`;
+          appliedRouteKey = `${saved.id}::false:`;
           await navigate(`/label/${saved.id}`);
         }
       }
@@ -953,7 +1000,7 @@
         if (revision === documentRevision) {
           cleanRevision = revision;
           name = saved.name;
-          appliedRouteKey = `:${saved.id}:false`;
+          appliedRouteKey = `:${saved.id}:false:`;
           await navigate(`/template/${saved.id}`);
         }
       }
@@ -1030,6 +1077,8 @@
 
   $effect(() => {
     if (data === appliedData) return;
+    // Refresh Recents in place when navigating between library documents.
+    if (appliedData && engine.kind === 'server') historyVersion += 1;
     appliedData = data;
     labels = data.labels;
     applyRouteSelection(data.labels);
@@ -1040,7 +1089,7 @@
   <title>Livmo Labels</title>
 </svelte:head>
 
-<svelte:document onvisibilitychange={syncPrinterPolling} />
+<svelte:document onvisibilitychange={syncPrinterPolling} onpointerdown={outsideFormatting} onfocusin={outsideFormatting} />
 
 <svelte:window
   onkeydown={(event) => {
@@ -1048,8 +1097,7 @@
       const menuFocused = bubbleMenuElement?.contains(document.activeElement);
       if (editor && !editor.state.selection.empty && (editor.isFocused || menuFocused)) {
         // Keep a pending delayed menu update from reopening this selection.
-        formattingDismissed = true;
-        editor.commands.setMeta('bubbleMenu', 'hide');
+        dismissFormatting();
         if (menuFocused) editor.commands.focus();
       } else {
         mobileMenuOpen = false;
@@ -1271,10 +1319,11 @@
 
     {@render printerPanel?.(busy)}
     <section class="richEditor grid gap-3" aria-label="Rich text editor">
-      <div class="selectionMenu" bind:this={bubbleMenuElement} aria-label="Selected text formatting">
+      <div class="selectionMenu" role="group" bind:this={bubbleMenuElement} aria-label="Selected text formatting"
+        onpointerenter={holdFormattingBar} onpointerleave={leaveFormattingArea}>
         <button class={{ active: editorVersion >= 0 && editor?.isActive('bold') }} type="button" onclick={() => editor?.chain().focus().toggleBold().run()} disabled={!editor} aria-label="Bold">B</button>
         <button class={{ active: editorVersion >= 0 && editor?.isActive('italic') }} type="button" onclick={() => editor?.chain().focus().toggleItalic().run()} disabled={!editor} aria-label="Italic"><em>I</em></button>
-        <select class={{ localFonts: !!engine.requestLocalFonts || !!fontPicker }} value={activeFont} onchange={(event) => setEditorFont(event.currentTarget.value)} disabled={!editor} aria-label="Font family">
+        <select class="localFonts" value={activeFont} onchange={(event) => setEditorFont(event.currentTarget.value)} disabled={!editor} aria-label="Font family">
           <optgroup label="Basic">
             {#each richTextFonts as font (font.id)}
               <option value={font.id}>{font.label}</option>
@@ -1298,22 +1347,23 @@
             </optgroup>
           {/if}
         </select>
-        <input
-          type="number"
-          min="5"
-          max="72"
-          step="1"
-          value={activeTextFontSize}
-          disabled={!editor}
-          aria-label="Font size"
-          title="Font size"
-          oninput={(event) => setEditorTextFontSize(Number(event.currentTarget.value))}
-        />
-        {#if openFontPicker}
+        <div class="fontSizeControls">
+          <input type="number" min="5" max="72" step="1" value={activeTextFontSize}
+            disabled={!editor} aria-label="Font size" title="Font size"
+            oninput={({ currentTarget }) => {
+              if (currentTarget.validity.valid) setEditorTextFontSize(currentTarget.valueAsNumber);
+            }}
+            onblur={({ currentTarget }) => currentTarget.value = String(activeTextFontSize)} />
+          <button type="button" aria-label="Decrease font size" disabled={activeTextFontSize <= 5}
+            onmousedown={event => event.preventDefault()} onclick={() => setEditorTextFontSize(activeTextFontSize - 1)}>−</button>
+          <button type="button" aria-label="Increase font size" disabled={activeTextFontSize >= 72}
+            onmousedown={event => event.preventDefault()} onclick={() => setEditorTextFontSize(activeTextFontSize + 1)}>+</button>
+        </div>
+        {#if editor}
           <button class="googleFonts" type="button" aria-haspopup="dialog" onclick={() => {
             if (!editor) return;
             const { doc, selection } = editor.state;
-            openFontPicker?.(renderTemplateText(doc.textBetween(selection.from, selection.to, '\n'), templateValues));
+            googleFonts.open(renderTemplateText(doc.textBetween(selection.from, selection.to, '\n'), templateValues));
           }}>Google Fonts…</button>
         {/if}
       </div>
@@ -1329,7 +1379,7 @@
       <div bind:this={previewToolbar} class="previewToolbar flex w-[min(100%,var(--preview-box-width))] min-w-0 justify-end max-[760px]:mb-[-2px] max-[520px]:mx-[11px] max-[520px]:w-[calc(100vw_-_32px)]">
         <div class="fitControls flex flex-wrap items-center gap-2" aria-label="Label text fitting">
           {#if editor}
-            {@render fontPicker?.(editor, previewTextLayout.lines, refreshTemplatePreview)}
+            <GoogleFonts bind:this={googleFonts} {editor} lines={previewTextLayout.lines} refresh={refreshTemplatePreview} bind:favorites />
           {/if}
           {#if engine.requestLocalFonts && !systemFonts.length}
             <button type="button" class="h-8 rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-2 text-[13px] font-semibold text-[var(--text-strong)] hover:bg-[var(--panel-bg)]" onclick={requestLocalFonts} disabled={requestingFonts}>
@@ -1349,6 +1399,8 @@
       <div class="previewScaleBox relative h-[var(--preview-box-height)] w-[var(--preview-box-width)] flex-none">
         <div
           class="labelPreview absolute top-1/2 left-1/2 origin-center -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[14px] border border-[#111827] bg-white shadow-[0_20px_60px_var(--label-shadow)]"
+          role="group" aria-label="Label preview"
+          onpointerenter={() => clearTimeout(releaseTimer)} onpointerleave={leaveFormattingArea}
           style:width={`${previewHeight}px`}
           style:height={`${previewWidth}px`}
           style:--preview-point={`${previewWidth / labelStock.widthPt}px`}
@@ -1690,6 +1742,15 @@
     z-index: 60;
   }
 
+  .selectionMenu[data-pinned] {
+    left: var(--held-left) !important;
+    top: var(--held-top) !important;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .selectionMenu:not([data-pinned]) { transition: left 180ms ease-out, top 180ms ease-out; }
+  }
+
   :global(html[data-theme='dark']) .selectionMenu {
     --border: #586577;
     --panel-subtle: #465365;
@@ -1737,7 +1798,7 @@
     border-left-color: var(--border);
   }
 
-  @media (max-width: 520px) {
+  @media (max-width: 600px) {
     .selectionMenu:has(.googleFonts) {
       flex-wrap: wrap;
       max-width: min(320px, calc(100vw - 16px));
@@ -1753,12 +1814,33 @@
     }
   }
 
-  .selectionMenu input {
-    width: 58px;
+  .fontSizeControls {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .fontSizeControls button {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-color: var(--border);
+    border-radius: 5px;
+    font: 600 19px/1 system-ui;
+  }
+
+  .fontSizeControls input {
+    appearance: textfield;
+    width: 44px;
     border-left-color: var(--border);
     border-radius: 0;
     font: inherit;
+    text-align: center;
+    padding-inline: 3px;
   }
+
+  .fontSizeControls input::-webkit-inner-spin-button,
+  .fontSizeControls input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 
   .selectionMenu button:hover,
   .selectionMenu select:hover,

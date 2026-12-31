@@ -9,6 +9,8 @@ import type { PrintMetadata } from '#lib/print-history.js';
 import { productionPrintHistory, type ArchiveInput, type PrintHistoryRepository } from './print-history';
 import { renderLabelSvg } from '../label-render';
 import { measurePrintedText } from './text-measure';
+import { GooglePrintError, googlePrintLayout } from './google-print';
+import { isGoogleFont } from '../google-fonts';
 import { stock, defaultStock, StockError, checkStock } from '../label-stock';
 
 const execFileAsync = promisify(execFile);
@@ -25,7 +27,7 @@ export type PrintResult = {
 };
 export type PrintSlot = 'Left' | 'Right';
 export function printRequestError(error: unknown) {
- if (error instanceof UnsupportedRollError || error instanceof StockError) return {error:error.message};
+ if (error instanceof UnsupportedRollError || error instanceof StockError || error instanceof GooglePrintError) return {error:error.message};
  throw error;
 }
 
@@ -120,8 +122,11 @@ export function createPrinter(deps: Dependencies) {
   const source = structuredClone(metadata.source ?? {kind:'label' as const,id:null,name:metadata.name ?? text.slice(0,40),content,values:{}});
   const name = metadata.name?.trim() || source.name || text.slice(0,40) || 'Untitled label';
   return withJobFiles(deps.tempDir ?? tmpdir(), async files => {
-   const measure = await measurePrintedText(lines, dirname(files.svgPath));
-   const svg = Buffer.from(renderLabelSvg({lines, fitMode, stockId: profile.id}, measure));
+   const directory = dirname(files.svgPath);
+   const google = lines.some(line => line.segments.some(s => isGoogleFont(s.fontFamily)))
+     ? await googlePrintLayout(lines, directory) : undefined;
+   const measure = google?.measure ?? await measurePrintedText(lines, directory);
+   const svg = Buffer.from(renderLabelSvg({lines, fitMode, stockId: profile.id}, measure, google?.renderLine));
    writeFileSync(files.svgPath, svg);
    // Each frozen PDF page maps to one physical label.
    await deps.exec('rsvg-convert', ['--format=pdf', '--output', files.pdfPath, ...Array(copies).fill(files.svgPath)]);

@@ -4,7 +4,8 @@ import { normalizeRichFont, richTextFonts, type LabelRecord } from '../../src/li
 import type { PrintHistoryEntry, PrintHistorySummary } from '../../src/lib/print-history.js';
 import { connectWebUSB } from '../../src/lib/webusb.js';
 import { stock, checkStock, type Rolls } from '../../src/lib/label-stock';
-import { googleFamily, isGoogleFont, rasterizeHosted } from './google-fonts';
+import { isGoogleFont } from '../../src/lib/google-fonts';
+import { rasterizeHosted } from './google-fonts';
 
 type Snapshot = Omit<PrintHistoryEntry, 'id'> & { preview: string; dots: Uint8Array };
 interface Library extends DBSchema {
@@ -94,7 +95,6 @@ export async function browserEngine(): Promise<EditorEngine> {
 
   return {
     kind: 'webusb',
-    googleFamily,
     ...localFontAccess(),
     async connect(onDisconnect) {
       const selected = await connectWebUSB();

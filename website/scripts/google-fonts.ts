@@ -23,4 +23,4 @@ function top(rank: 'popularity' | 'trending') {
   return familyMetadataList.toSorted((a, b) => a[rank] - b[rank]).slice(0, 100).map(item => item.family);
 }
 const groups = { Popular: top('popularity'), Trending: top('trending'), ...Object.fromEntries(categories) };
-await Bun.write(new URL('../src/google-fonts.json', import.meta.url), JSON.stringify({ catalog, groups }, null, 2) + '\n');
+await Bun.write(new URL('../../src/lib/google-fonts.json', import.meta.url), JSON.stringify({ catalog, groups }, null, 2) + '\n');

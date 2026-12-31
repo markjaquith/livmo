@@ -2,14 +2,15 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import FontSpecimen from './FontSpecimen.svelte';
   import type { Editor } from '@tiptap/core';
-  import { Button } from '../../src/lib/components/ui/button/index.js';
-  import type { RichLine } from '../../src/lib/label';
-  import { alias, families, fontGroups, googleFamily, isGoogleFont, prepareFonts, standardSample } from './google-fonts';
+  import { Button } from './ui/button/index.js';
+  import ModalDialog from './ModalDialog.svelte';
+  import type { RichLine } from '../label';
+  import { alias, families, fontGroups, googleFamily, isGoogleFont, prepareFonts, standardSample } from '../google-fonts';
 
   let { editor, lines, refresh, favorites = $bindable() }: {
     editor: Editor; lines: RichLine[]; refresh: () => void; favorites: string[];
   } = $props();
-  let dialog: HTMLDialogElement;
+  let dialog = $state<HTMLDialogElement>()!;
   let searchInput: HTMLInputElement;
   let opened = $state(false);
   let query = $state('');
@@ -22,13 +23,6 @@
   let storageError = $state('');
 
   onMount(() => {
-    // The form fills the dialog, so only backdrop clicks target the dialog itself.
-    let startedOutside = false;
-    dialog.onpointerdown = event => { startedOutside = event.target === dialog; };
-    dialog.onclick = event => {
-      if (startedOutside && event.target === dialog) dialog.close();
-      startedOutside = false;
-    };
     try {
       const stored = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
       if (Array.isArray(stored)) {
@@ -193,15 +187,12 @@
 {#if labelError}
   <span role="alert">{labelError} <button type="button" onclick={() => retry++}>Retry</button></span>
 {/if}
-<dialog bind:this={dialog} aria-labelledby="google-title" onclose={() => { opened = false; cancelPreview(); }}>
+<ModalDialog bind:dialog variant="fonts" label="Google Fonts" closeLabel="Close Google Fonts" onclose={() => { opened = false; cancelPreview(); }}>
+  {#snippet children(closeButton)}
   <form onsubmit={event => event.preventDefault()}>
     <header>
       <h2 id="google-title">Google Fonts</h2>
-      <button type="button" class="close" aria-label="Close Google Fonts" onclick={() => dialog.close()}>
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="3">
-          <path d="M4 4L16 16M16 4L4 16" />
-        </svg>
-      </button>
+      {@render closeButton()}
     </header>
     {#snippet chevron()}
       <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -272,24 +263,10 @@
       </Button>
     </div>
   </form>
-</dialog>
+  {/snippet}
+</ModalDialog>
 
 <style>
-  dialog {
-    margin: auto;
-    padding: 0;
-    width: min(64rem, 94vw);
-    height: min(58.8rem, 92dvh);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    color: var(--text-strong);
-    background: var(--panel-bg);
-    font-size: 14px;
-  }
-  dialog::backdrop {
-    background: rgb(0 0 0 / 48%);
-    backdrop-filter: blur(6px);
-  }
   form { display: flex; flex-direction: column; gap: 12px; padding: 18px; box-sizing: border-box; height: 100%; }
   form > * { flex-shrink: 0; }
   .toolbar { display: flex; align-items: center; justify-content: space-between; }
@@ -310,7 +287,6 @@
   [role=option][aria-selected=true] { background: var(--accent-soft); color: var(--text-strong); box-shadow: inset 4px 0 var(--accent); }
   .previews { height: 84px; overflow: auto; background: white; color: #111827; padding: 10px 12px; border-radius: 6px; }
   header { display: flex; align-items: center; justify-content: space-between; }
-  .close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; margin: -10px -10px -6px 0; background: transparent; border-color: transparent; }
   h2 { font-size: 20px; font-weight: 700; }
   button, input, select {
     border: 1px solid var(--border);
@@ -321,7 +297,7 @@
     padding: 0 8px;
     min-height: 44px;
   }
-  dialog :is(input, select, button):focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
+  form :is(input, select, button):focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
   input::-webkit-search-cancel-button {
     appearance: none;
     width: 20px;

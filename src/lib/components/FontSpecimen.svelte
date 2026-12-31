@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browseFace, standardSample } from './google-fonts';
+  import { browseFace, standardSample } from '../google-fonts';
 
   let { family, bold, italic, uppercase }: {
     family: string; bold: boolean; italic: boolean; uppercase: boolean;

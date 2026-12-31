@@ -56,7 +56,7 @@ family, style and font subsets. Livmo matches Unicode ranges in the browser
 and sends neither label text nor the list of installed fonts. Local fonts still
 use the separate permission prompt.
 
-`src/google-fonts.json` contains all family names and available variants from
+`../src/lib/google-fonts.json` contains all family names and available variants from
 [Google Fonts metadata](https://fonts.google.com/metadata/fonts). From
 `website/`, run `bun scripts/google-fonts.ts` to refresh it. Review the diff
 before committing, especially removed families referenced by existing labels.

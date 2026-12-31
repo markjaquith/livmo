@@ -92,7 +92,7 @@ test('trash removes only the chosen print from history and recents without confi
   await expect(dialog.locator('.historyText')).toHaveText('Frozen text 205');
   await expect(trash).toHaveCSS('opacity','1');
   await trash.hover();
-  await expect(trash).toHaveCSS('color','rgb(217, 72, 15)');
+  await expect(trash).toHaveCSS('color','rgb(201, 42, 42)');
   await trash.click();
   await expect(dialog.locator('.historyEntry')).toHaveCount(2);
   await expect(dialog.locator('.snapshotImage')).toHaveCount(0);
@@ -105,19 +105,25 @@ test('trash removes only the chosen print from history and recents without confi
 });
 
 test('Recents keeps the sidebar stable during label and template refreshes', async ({ page, request }) => {
+  let templateId: number;
   for (const kind of ['label', 'template']) {
     const response = await request.post('/api/labels', { data: {
       kind, name: `Recents ${kind}`, text: kind === 'template' ? 'Hello {{name}}' : 'Example'
     } });
     expect(response.ok()).toBeTruthy();
+    if (kind === 'template') templateId = (await response.json()).id;
   }
-  await page.goto('/new');
+  await page.goto(`/template/${templateId!}`);
   const recent = page.locator('.recentPrint');
   const row = (kind: string) => page.locator('.savedRowMain').filter({ hasText: `Recents ${kind}` });
   const top = () => row('label').evaluate(el => el.getBoundingClientRect().top);
   await expect(recent).toHaveCount(2);
   const initial = await top();
   let previous = entries[0].name;
+  await expect(page.locator('.printButton')).toBeEnabled();
+  const controls = await page.evaluateHandle(() => ['.brandIcon', '.quantityStepper', '.printButton'].map(
+    selector => document.querySelector(selector)!
+  ));
   for (const kind of ['label', 'template', 'label']) {
     const pending = page.waitForRequest('**/api/history?limit=2');
     const { promise, resolve } = Promise.withResolvers<void>();
@@ -130,6 +136,9 @@ test('Recents keeps the sidebar stable during label and template refreshes', asy
       await row(kind).click();
       await pending;
       await expect(page).toHaveURL(new RegExp(`/${kind}/\\d+$`));
+      await expect(page.locator('.titleInput')).toHaveValue(`Recents ${kind}`);
+      await expect(page.locator('.printButton')).toBeEnabled();
+      expect(await controls.evaluate(nodes => nodes.every(node => node.isConnected))).toBe(true);
       await expect(recent).toHaveCount(2);
       await expect(recent.first()).toContainText(previous);
       expect(await top()).toBe(initial);
@@ -139,6 +148,27 @@ test('Recents keeps the sidebar stable during label and template refreshes', asy
     await expect(recent.first()).toContainText(name);
     previous = name;
   }
+});
+
+test('history blurs the page, ignores drags out and returns focus on dismissal', async ({ page }) => {
+  await page.goto('/new');
+  await expect(page.locator('.recentPrint')).toHaveCount(2);
+  const trigger = page.getByRole('button', { name: 'All print history' });
+  const dialog = page.getByRole('dialog', { name: 'Print history' });
+  await trigger.click();
+  await expect(dialog.getByRole('button', { name: 'Close print history' }).locator('svg path')).toHaveCount(1);
+  expect(await dialog.evaluate(el => getComputedStyle(el, '::backdrop').backdropFilter)).toBe('blur(6px)');
+  await dialog.hover({ position: { x: 30, y: 20 } });
+  await page.mouse.down();
+  await page.mouse.move(3, 3);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(3, 3);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
 });
 
 test('Recents shows two prints and All shows the newest 200 snapshots', async ({ page }) => {

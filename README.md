@@ -123,7 +123,11 @@ The default is **30252 Address**. Additional sizes are **30321 Large address**, 
 
 `livmo printers` lists assigned sizes. `livmo print text "Example" --roll right --stock 30256` verifies the size before printing. Supply `stockId` as a string to the print or template API for the same check. Omit it to use the assigned size. Dry runs can specify any supported size. Read `rolls` from `GET /api/printer/status`; update an assignment with `PUT /api/printer/rolls` and `{"slot":"Right","previous":"30252","stockId":"30256"}`.
 
-Labels are rendered to SVG and converted to PDF with `rsvg-convert`. Core Graphics rasterizes the frozen pages at 300 dpi, preserving the selected printable area. The native helper sends monochrome rows directly over libusb. Custom fonts must be installed and visible to `rsvg-convert` on the Mac running the app.
+Labels are rendered to SVG and converted to PDF with `rsvg-convert`. Core Graphics rasterizes the frozen pages at 300 dpi, preserving the selected printable area. The native helper sends monochrome rows directly over libusb. Local fonts must be installed and visible to `rsvg-convert` on the Mac running the app.
+
+Select text and choose **Google Fonts…** to browse, preview and apply a family. Favorites are saved in the current browser. Browsing or opening a document that uses Google Fonts can contact `fonts.googleapis.com` and `fonts.gstatic.com`. Google receives the requested families, styles and font subsets. Livmo never sends label text to Google.
+
+For new jobs (including dry runs and API template prints), the installed server also needs access to Google to fetch the selected fonts. It converts the glyphs to outlines for the archived SVG and PDF, without installing fonts on the Mac. An unavailable face or missing glyph stops submission. Frozen reprints work offline.
 
 Auto fit and Shrink to fit measure the installed fonts with that same renderer before sizing the final label. This avoids approximate character-width estimates that can clip wide/bold text such as Avenir Next `CR1220` at the DYMO's nonprintable edge. The existing 0.2-inch layout insets and safety allowance remain; None preserves explicit font sizes. Archived reprints bypass fitting and retain their original frozen PDF.
 

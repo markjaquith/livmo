@@ -3,7 +3,7 @@
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import Search from '@lucide/svelte/icons/search';
   import Tag from '@lucide/svelte/icons/tag';
-  import X from '@lucide/svelte/icons/x';
+  import ModalDialog from './ModalDialog.svelte';
   import { fragments, navigationStep, scopes, searchCommands, type Scope, type SearchItem } from '#lib/command-search.js';
   export type Command = SearchItem & { icon: typeof Search; run: () => void };
 </script>
@@ -23,7 +23,7 @@
     onInspect: (entry: PrintHistorySummary, entries: PrintHistorySummary[]) => void;
   } = $props();
 
-  let dialog: HTMLDialogElement;
+  let dialog = $state<HTMLDialogElement>()!;
   let input: HTMLInputElement;
   let list: HTMLDivElement;
   let shortcut = $state('Ctrl K');
@@ -153,8 +153,8 @@
   <Search size={17} /><span>Search</span><kbd>{shortcut}</kbd>
 </button>
 
-<dialog bind:this={dialog} aria-label="Command palette" oncancel={close}
-  onpointerdown={(event) => { if (event.target === dialog) close(); }}>
+<ModalDialog bind:dialog variant="commands" label="Command palette" closeLabel="Close command palette" onclose={() => { open = dialog.open; }}>
+  {#snippet children(closeButton)}
   <div class="panel">
     <div class="search">
       <Search size={20} />
@@ -163,7 +163,7 @@
         aria-activedescendant={active ? `command-${active.item.id}` : undefined}
         placeholder="Search actions, labels, templates…" autocomplete="off" spellcheck="false"
         oninput={() => activeId = ''} />
-      <button type="button" aria-label="Close command palette" onclick={close}><X size={18} /></button>
+      {@render closeButton()}
     </div>
     <div class="filters" role="group" aria-label="Search scope">
       {#each scopes as name (name)}
@@ -195,10 +195,11 @@
     </div>
     <footer><span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span><span><kbd>Enter</kbd> Select</span><span><kbd>Tab</kbd> Scope</span><span><kbd>Esc</kbd> Close</span></footer>
   </div>
-</dialog>
+  {/snippet}
+</ModalDialog>
 
 <style>
-  .trigger, dialog {
+  .trigger, :global(.commandsDialog) {
     --panel-bg: var(--card);
     --panel-subtle: var(--muted);
     --border: color-mix(in srgb, var(--foreground) 16%, var(--card));
@@ -207,24 +208,22 @@
     --selection: var(--accent-soft);
     -webkit-tap-highlight-color: transparent;
   }
-  dialog button { color: inherit; cursor: pointer; background: transparent; }
-  dialog button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  dialog ::selection { background: var(--foreground); color: var(--card); }
+  :where(.panel) button { color: inherit; cursor: pointer; background: transparent; }
+  .panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .panel ::selection { background: var(--foreground); color: var(--card); }
   kbd, .icon { border: 1px solid var(--border); background: var(--panel-subtle); border-radius: 6px; }
   kbd { padding: 2px 5px; font: 600 11px/1.2 ui-monospace, monospace; color: var(--text-muted); border-bottom-width: 2px; }
   .trigger kbd { background: var(--card); }
-  dialog { margin: min(12dvh, 110px) auto auto; width: min(620px, 96vw); max-width: 96vw; padding: 0; border: 1px solid var(--border); border-radius: 14px; background: var(--panel-bg); color: var(--text-strong); box-shadow: 0 28px 90px #0004; }
-  dialog::backdrop { background: #0006; backdrop-filter: blur(4px); }
   .panel { display: flex; flex-direction: column; max-height: 76dvh; }
   .search, .filters, footer, [role=option] { display: flex; align-items: center; flex-shrink: 0; }
   .search { padding: 12px 14px 8px 20px; gap: 12px; color: var(--text-muted); }
   input { flex: 1; min-width: 0; font-size: 16px; color: var(--text-strong); caret-color: currentColor; outline: none; background: transparent; border: 0; }
   input::placeholder { color: var(--text-muted); }
   .search:focus-within { color: var(--foreground); }
-  .search button, .icon { display: grid; place-items: center; width: 32px; height: 32px; }
+  .icon { display: grid; place-items: center; width: 32px; height: 32px; }
   .filters { padding: 0 14px 10px; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; }
   .filters button { border-radius: 4px; padding: 6px 11px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
-  .filters button:hover, .search button:hover { background: var(--panel-subtle); }
+  .filters button:hover { background: var(--panel-subtle); }
   .filters button[aria-pressed=true] { background: var(--accent); color: var(--accent-foreground); }
   .results { overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; scroll-padding: 32px 0 8px; }
   .heading { position: sticky; top: 0; background: var(--panel-bg); padding: 12px 12px 6px; font: bold 11px/14px system-ui; text-transform: uppercase; letter-spacing: .09em; color: var(--text-muted); }
@@ -247,7 +246,6 @@
     .trigger span, .trigger kbd { display: none; }
   }
   @media (max-width: 520px) {
-    dialog { margin-top: 3dvh; }
     .filters { gap: 0; padding: 0 5px 8px; justify-content: space-between; }
     .filters button { padding: 9px 5px; font-size: 12px; }
     .search { padding: 8px; gap: 6px; }

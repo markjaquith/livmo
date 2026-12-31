@@ -35,7 +35,8 @@ function normalizeBoundarySpaces(segments: RichSegment[]) {
   return normalized;
 }
 
-export function renderLabelSvg(input: LabelInput, measureSegmentWidth?: (segment: RichSegment) => number) {
+export function renderLabelSvg(input: LabelInput, measureSegmentWidth?: (segment: RichSegment) => number,
+  renderLine?: (segments: RichSegment[], size: number, y: number) => string | undefined) {
   const layout = getLabelTextLayout(input, measureSegmentWidth);
   const labelStock = stock(input.stockId);
   const { safe, widthPt, heightPt } = labelStock;
@@ -49,6 +50,8 @@ export function renderLabelSvg(input: LabelInput, measureSegmentWidth?: (segment
       y += line.lineHeight / 2;
       const currentY = y;
       y += line.lineHeight / 2;
+      const outlined = renderLine?.(line.segments, line.fontSize, currentY);
+      if (outlined) return outlined;
       const tspans = normalizeBoundarySpaces(line.segments)
         .map((segment) => {
           return `<tspan font-family="${escapeXml(resolveFontCss(segment.fontFamily))}" font-weight="${segment.bold ? '700' : '400'}" font-style="${segment.italic ? 'italic' : 'normal'}">${escapeXml(segment.text)}</tspan>`;
