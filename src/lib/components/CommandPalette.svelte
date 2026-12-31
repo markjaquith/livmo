@@ -243,7 +243,7 @@
   .heading { position: sticky; top: 0; background: var(--panel-bg); padding: 12px 12px 6px; font: bold 11px/14px system-ui; text-transform: uppercase; letter-spacing: .09em; color: var(--text-muted); }
   [role=option] { width: 100%; gap: 12px; border-radius: 8px; padding: 8px 12px; text-align: left; }
   [aria-selected=true] {
-    border-radius: 0 8px 8px 0;
+    border-radius: 2px 8px 8px 2px;
     background: linear-gradient(to right, var(--foreground) 3px, var(--selection) 3px);
   }
   [aria-selected=true] .icon { color: var(--foreground); background: var(--panel-bg); }

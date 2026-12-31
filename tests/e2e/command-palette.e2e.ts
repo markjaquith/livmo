@@ -249,14 +249,19 @@ test('selected scopes have small corners and results have a straight neutral 3px
   await expect(selected).toHaveCSS('border-radius', '4px');
 
   const result = palette.getByRole('option', { selected: true });
-  await expect(result).toHaveCSS('border-top-left-radius', '0px');
-  await expect(result).toHaveCSS('border-bottom-left-radius', '0px');
-  const foreground = await palette.evaluate(dialog => getComputedStyle(dialog).color);
-  const image = await result.evaluate(option => getComputedStyle(option).backgroundImage);
-  // Both stops must coincide for a sharp edge. Let the browser serialize the theme colors.
-  expect(image).toMatch(/^linear-gradient\((to right|90deg), /);
-  expect(image).toContain(`, ${foreground} 3px,`);
-  expect(image).toMatch(/ 3px\)$/);
+  await expect(result).toHaveCSS('border-radius', '2px 8px 8px 2px');
+  // Have the browser serialize both gradients, including the theme's computed colors.
+  const bar = await palette.evaluate(dialog => {
+    const probe = document.createElement('span');
+    probe.style.backgroundImage = 'linear-gradient(to right, var(--foreground) 3px, var(--selection) 3px)';
+    dialog.append(probe);
+    const image = getComputedStyle(probe).backgroundImage;
+    probe.remove();
+    return image;
+  });
+  expect(bar).not.toBe('none');
+  await expect(result).toHaveCSS('background-image', bar);
+  await expect(result).toHaveCSS('background-size', 'auto');
 });
 
 test('desktop Search and theme controls align and share styling in both themes', async ({ page }) => {
