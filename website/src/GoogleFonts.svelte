@@ -127,7 +127,7 @@
     if (next) choose(next);
   }
 
-  function open() {
+  export function open() {
     const { from, to } = editor.state.selection;
     selection = { from, to };
     sample = editor.state.doc.textBetween(from, to, '\n').trim() || editor.getText({ blockSeparator: '\n' }).trim();
@@ -190,7 +190,6 @@
   }
 </script>
 
-<button type="button" class="trigger" aria-haspopup="dialog" onclick={open}>Google Fonts…</button>
 {#if labelError}
   <span role="alert">{labelError} <button type="button" onclick={() => retry++}>Retry</button></span>
 {/if}
@@ -339,7 +338,6 @@
   button { cursor: pointer; font-size: 14px; font-weight: 600; }
   button:disabled { opacity: .5; cursor: default; }
   button:enabled:hover { border-color: var(--text-muted); }
-  .trigger { min-height: 32px; font-size: 13px; }
   .specimens { display: grid; min-height: 100%; align-content: center; font-size: 20px; line-height: 1.3; }
   .sample { white-space: pre-wrap; overflow-wrap: anywhere; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }

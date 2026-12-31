@@ -42,11 +42,12 @@
   const printSlotStorageKey = 'livmo-print-slot';
   const printQuantityStorageKey = 'livmo-print-quantity';
 
-  let { data, engine, printerPanel, printerSelector, virtualPrinter, tryPrinter, fontPicker, myFonts = [] }: {
+  let { data, engine, printerPanel, printerSelector, virtualPrinter, tryPrinter, fontPicker, openFontPicker, myFonts = [] }: {
     engine: EditorEngine;
     printerPanel?: Snippet<[boolean]>;
     printerSelector?: Snippet<[boolean]>;
     fontPicker?: Snippet<[Editor, RichLine[], () => void]>;
+    openFontPicker?: () => void;
     myFonts?: { id: string; label: string }[];
     tryPrinter?: () => void;
     virtualPrinter?: VirtualPrinter;
@@ -1137,6 +1138,9 @@
           title="Font size"
           oninput={(event) => setEditorTextFontSize(Number(event.currentTarget.value))}
         />
+        {#if openFontPicker}
+          <button class="googleFonts" type="button" aria-haspopup="dialog" onclick={openFontPicker}>Google Fonts…</button>
+        {/if}
       </div>
     </section>
 
@@ -1423,6 +1427,27 @@
 
   .selectionMenu select.localFonts {
     max-width: min(240px, 50vw);
+  }
+
+  .selectionMenu .googleFonts {
+    white-space: nowrap;
+    border-left-color: var(--border);
+  }
+
+  @media (max-width: 520px) {
+    .selectionMenu:has(.googleFonts) {
+      flex-wrap: wrap;
+      max-width: min(320px, calc(100vw - 16px));
+    }
+    .selectionMenu:has(.googleFonts) select {
+      flex: 1;
+      min-width: 0;
+    }
+    .selectionMenu .googleFonts {
+      width: 100%;
+      border-left-color: transparent;
+      border-top-color: var(--border);
+    }
   }
 
   .selectionMenu input {

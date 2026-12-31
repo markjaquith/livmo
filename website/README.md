@@ -25,7 +25,7 @@ one quantity setting, which resets to one after printing.
 
 ### Google Fonts in `/print`
 
-Select text and open **Google Fonts…** beside Fit. Filter by category or
+Select text and open **Google Fonts…** in the formatting popup. Filter by category or
 choose **Popular** or **Trending** for the top 100 families in each ranking
 at the last catalog refresh. Search or scroll within the group. **AA**, **B**
 and **I** change only the sample rows. Select a row or use the arrow keys

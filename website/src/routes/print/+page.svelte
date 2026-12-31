@@ -10,6 +10,7 @@
   let virtualPrinter = $state.raw<VirtualPrinter>();
   let feeding = $state(false);
   let simulator = $state<VirtualPanel>()!;
+  let googleFonts = $state<GoogleFonts>()!;
   let clear = $state<HTMLButtonElement>()!;
   let favorites = $state.raw<string[]>([]);
   const myFonts = $derived(favorites.map(name => ({ id: alias(name), label: name })));
@@ -40,9 +41,9 @@
     <span>Opening your labels…</span>
   </div>
 {:then app}
-    <app.Editor data={app.data} engine={app.engine} {virtualPrinter} {myFonts} tryPrinter={() => simulator.start()}>
+    <app.Editor data={app.data} engine={app.engine} {virtualPrinter} {myFonts} tryPrinter={() => simulator.start()} openFontPicker={() => googleFonts.open()}>
       {#snippet fontPicker(editor, lines, refresh)}
-        <GoogleFonts {editor} {lines} {refresh} bind:favorites />
+        <GoogleFonts bind:this={googleFonts} {editor} {lines} {refresh} bind:favorites />
       {/snippet}
       {#snippet printerSelector(disabled: boolean)}
         <ModelTabs disabled={disabled || feeding} />

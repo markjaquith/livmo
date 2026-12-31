@@ -76,7 +76,8 @@ try {
   await button('Bold').waitFor({ state: 'hidden' });
   await page.waitForFunction(() => document.activeElement.matches('.tiptapProse'));
   const dialog = page.getByRole('dialog', { name: 'Google Fonts' });
-  await button('Google Fonts…').click();
+  await edit.selectText();
+  await page.locator('.selectionMenu').getByRole('button', { name: 'Google Fonts…' }).click();
   assert.ok(await search.evaluate(input => document.activeElement === input));
   const close = button('Close Google Fonts');
   assert.ok(await close.evaluate(button => {
@@ -87,6 +88,7 @@ try {
   }));
   await close.click();
   await dialog.waitFor({ state: 'hidden' });
+  await edit.selectText();
   await button('Google Fonts…').click();
   await page.keyboard.type('Roboto');
   assert.equal(await search.inputValue(), 'Roboto');
@@ -287,6 +289,9 @@ try {
   await edit.fill('Hello {{name}}');
   await edit.selectText();
   await page.setViewportSize({ width: 360, height: 760 });
+  await button('Google Fonts…').waitFor();
+  const toolbar = await page.locator('.selectionMenu').boundingBox();
+  assert.ok(toolbar.x >= 0 && toolbar.x + toolbar.width <= 360);
   await button('Google Fonts…').click();
   const mobileLayout = await layout();
   await search.fill('Lobster');
@@ -328,6 +333,7 @@ try {
   await print.click();
   await page.waitForFunction(() => window.printSvg);
   assert.match(await page.evaluate(() => window.printSvg), /font-family="LivmoGoogle_Roboto" font-weight="700" font-style="italic">One/);
+  await edit.selectText();
   await button('Google Fonts…').click();
   await search.fill('Lobster');
   await select.focus();
