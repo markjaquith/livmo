@@ -21,6 +21,14 @@ Open <http://127.0.0.1:9595/> to make your first label. See the [Homebrew guide]
 
 Homebrew installs the latest stable release (starting with v0.1.0). For stable updates, back up, stop the service, run `brew upgrade livmo` and start it again. If you installed with `--HEAD`, [switch to stable explicitly](docs/operations.md#upgrade-or-uninstall).
 
+## Command palette
+
+In the installed app or the hosted `/print` editor, press **⌘K** or **Ctrl+K** or tap the search icon. Search by name, preview text or action. **Tab** and **Shift+Tab** cycle through All, Actions, Labels, Templates and History. All shows top matches per group. History searches the latest 200 prints.
+
+Use **↓** or **Ctrl+N** for the next result and **↑** or **Ctrl+P** for the previous one. Navigation wraps. Press **Enter** to select or **Esc** to close. Selecting a print opens its frozen snapshot. The palette has no print or delete command.
+
+With the palette closed, **⌘P** on Mac or **Ctrl+P** on Windows and Linux runs **Print** directly.
+
 ## Run from source
 
 Install [Bun](https://bun.sh/) (tested with 1.4.2), Xcode Command Line Tools (`xcode-select --install`) and the following dependencies. For SvelteKit 3 development and checks, use Node.js 22.17+ (CI uses 24). `pkgconf` provides `pkg-config`; the native helper needs libusb 1.0.27+ and macOS Core Graphics. `librsvg` provides `rsvg-convert` for rendering labels with installed fonts.
