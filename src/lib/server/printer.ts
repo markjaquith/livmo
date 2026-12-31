@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { plainTextFromLines, printQuantity, richLinesFromInput, tiptapDocFromLines, type LabelInput } from '#lib/label.js';
@@ -9,7 +9,6 @@ import type { PrintMetadata } from '#lib/print-history.js';
 import { productionPrintHistory, type ArchiveInput, type PrintHistoryRepository } from './print-history';
 import { renderLabelSvg } from '../label-render';
 import { measurePrintedText } from './text-measure';
-import { dirname } from 'node:path';
 import { stock, defaultStock, StockError, checkStock } from '../label-stock';
 
 const execFileAsync = promisify(execFile);
@@ -35,16 +34,57 @@ export function printSlot(value: unknown): PrintSlot {
 }
 
 type Dependencies = {
+ tempDir?: string;
  exec: (command: string, args: string[]) => Promise<{stdout: string; stderr: string}>;
  history: () => Promise<PrintHistoryRepository>;
 };
-function paths() {
- const dir = mkdtempSync(join(tmpdir(), 'livmo-label-'));
- return {svgPath: join(dir, 'label.svg'), pdfPath: join(dir, 'label.pdf')};
+const dryRunLifetime = 60 * 60 * 1000;
+type JobFiles = Pick<PrintResult, 'svgPath' | 'pdfPath'>;
+
+function privateDirectory(path: string) {
+ const stat = lstatSync(path);
+ return stat.isDirectory() && stat.uid === process.getuid!() && !(stat.mode & 0o077);
+}
+
+function cleanJob(dir: string, expiredOnly: boolean) {
+ try {
+  if (!privateDirectory(dirname(dir)) || !privateDirectory(dir)) return;
+  if (expiredOnly) {
+   const marker = lstatSync(join(dir, '.dry-run'));
+   if (!marker.isFile() || Date.now() - marker.mtimeMs < dryRunLifetime) return;
+  }
+  for (const name of ['label.svg', 'label.pdf', '.dry-run']) rmSync(join(dir, name), {force:true});
+  rmdirSync(dir);
+ } catch { /* Never mask an error or invite a retry of an accepted job. */ }
+}
+
+async function withJobFiles(base: string, run: (files: JobFiles) => Promise<PrintResult>) {
+ const root = join(base, `livmo-server-print-${process.getuid!()}`);
+ mkdirSync(root, {recursive:true, mode:0o700});
+ if (!privateDirectory(root)) throw new Error('Expected a private print directory.');
+ // Recover expired previews after a restart. Active jobs have no marker.
+ try {
+  for (const name of readdirSync(root)) {
+   if (/^job-[a-zA-Z0-9]{6}$/.test(name)) cleanJob(join(root, name), true);
+  }
+ } catch { /* A failed sweep must not block printing. */ }
+ const dir = mkdtempSync(join(root, 'job-'));
+ let retained = false;
+ try {
+  const result = await run({svgPath:join(dir, 'label.svg'), pdfPath:join(dir, 'label.pdf')});
+  if (result.dryRun) {
+   writeFileSync(join(dir, '.dry-run'), '', {flag:'wx'});
+   setTimeout(() => cleanJob(dir, true), dryRunLifetime + 1000).unref();
+   retained = true;
+  }
+  return result;
+ } finally {
+  if (!retained) cleanJob(dir, false);
+ }
 }
 
 export function createPrinter(deps: Dependencies) {
- async function submit(archive: ArchiveInput, files: ReturnType<typeof paths>, dryRun: boolean): Promise<PrintResult> {
+ async function submit(archive: ArchiveInput, files: JobFiles, dryRun: boolean): Promise<PrintResult> {
   const args = ['print', archive.slot, files.pdfPath];
   const stockId = stock(archive.stockId).id;
   if (stockId !== defaultStock) args.push(`--stock=${stockId}`);
@@ -79,13 +119,14 @@ export function createPrinter(deps: Dependencies) {
   // Snapshot metadata before the asynchronous renderer, independently of the caller.
   const source = structuredClone(metadata.source ?? {kind:'label' as const,id:null,name:metadata.name ?? text.slice(0,40),content,values:{}});
   const name = metadata.name?.trim() || source.name || text.slice(0,40) || 'Untitled label';
-  const files = paths();
-  const measure = await measurePrintedText(lines, dirname(files.svgPath));
-  const svg = Buffer.from(renderLabelSvg({lines, fitMode, stockId: profile.id}, measure));
-  writeFileSync(files.svgPath, svg);
-  // Each frozen PDF page maps to one physical label.
-  await deps.exec('rsvg-convert', ['--format=pdf', '--output', files.pdfPath, ...Array(copies).fill(files.svgPath)]);
-  return submit({profile,stockId:profile.id,name,text,content,fitMode,quantity:copies,slot:inputSlot,sourceKind:source.kind,source,svg,pdf:readFileSync(files.pdfPath)}, files, dryRun);
+  return withJobFiles(deps.tempDir ?? tmpdir(), async files => {
+   const measure = await measurePrintedText(lines, dirname(files.svgPath));
+   const svg = Buffer.from(renderLabelSvg({lines, fitMode, stockId: profile.id}, measure));
+   writeFileSync(files.svgPath, svg);
+   // Each frozen PDF page maps to one physical label.
+   await deps.exec('rsvg-convert', ['--format=pdf', '--output', files.pdfPath, ...Array(copies).fill(files.svgPath)]);
+   return submit({profile,stockId:profile.id,name,text,content,fitMode,quantity:copies,slot:inputSlot,sourceKind:source.kind,source,svg,pdf:readFileSync(files.pdfPath)}, files, dryRun);
+  });
  }
  async function reprintHistory(id: number, quantity = 1, slot: PrintSlot = 'Left', dryRun = false): Promise<PrintResult | undefined> {
   const history = await deps.history();
@@ -106,12 +147,13 @@ export function createPrinter(deps: Dependencies) {
    }
    pdf = await output.save();
   }
-  const files = paths();
-  writeFileSync(files.svgPath, artifacts.svg);
-  writeFileSync(files.pdfPath, pdf);
   const profile = entry.profile ?? stock(entry.stockId);
   if (profile.version !== stock(profile.id).version) throw new StockError('Archived stock geometry has changed.');
-  return submit({profile,stockId:profile.id,name:entry.name,text:entry.text,content:entry.content,fitMode:entry.fitMode,quantity:copies,slot:printSlot(slot),sourceKind:'history',source:{kind:'history',id,originalSource:entry.source},reprintOfId:id,svg:artifacts.svg,pdf}, files, dryRun);
+  return withJobFiles(deps.tempDir ?? tmpdir(), files => {
+   writeFileSync(files.svgPath, artifacts.svg);
+   writeFileSync(files.pdfPath, pdf);
+   return submit({profile,stockId:profile.id,name:entry.name,text:entry.text,content:entry.content,fitMode:entry.fitMode,quantity:copies,slot:printSlot(slot),sourceKind:'history',source:{kind:'history',id,originalSource:entry.source},reprintOfId:id,svg:artifacts.svg,pdf}, files, dryRun);
+  });
  }
  return { printLabel, reprintHistory };
 }
