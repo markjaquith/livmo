@@ -12,7 +12,7 @@
   let simulator = $state<VirtualPanel>()!;
   let clear = $state<HTMLButtonElement>()!;
   let favorites = $state.raw<string[]>([]);
-  const myFonts = $derived(favorites.map(name => ({ id: alias(name), label: `Google · ${name}` })));
+  const myFonts = $derived(favorites.map(name => ({ id: alias(name), label: name })));
 
   async function start() {
     const [{ default: Editor }, { browserEngine }] = await Promise.all([

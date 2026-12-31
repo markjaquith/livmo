@@ -27,7 +27,7 @@ one quantity setting, which resets to one after printing.
 
 Select text and open **Google Fonts…** beside Fit. Search by family, choose
 a match, then **Apply**. The sample updates automatically when you select
-a family or pause typing. **Favorite** toggles the family under **My Fonts**
+a family or pause typing. **Favorite** toggles the family under **Google Fonts**
 in this browser’s font menu without changing saved labels or closing the
 picker. Search and saving favorites run locally. Preview and
 opening or editing a label that uses Google Fonts can contact

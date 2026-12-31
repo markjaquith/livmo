@@ -147,13 +147,13 @@ try {
   await edit.locator('[style*="LivmoGoogle_Lobster"]').waitFor();
   await edit.selectText();
   const picker = page.getByLabel('Font family', { exact: true });
-  const favorite = picker.locator('optgroup[label="My Fonts"] option[value="LivmoGoogle_Lobster"]');
+  const googleOption = picker.locator('optgroup[label="Google Fonts"] option[value="LivmoGoogle_Lobster"]');
   await picker.waitFor();
   assert.equal(await picker.locator('optgroup[label="Basic"] option').count(), 3);
-  assert.equal(await favorite.count(), 1);
+  assert.equal(await googleOption.count(), 1);
   assert.equal(await picker.locator('option[value="LivmoGoogle_Lobster"]').count(), 1);
   assert.equal(await picker.inputValue(), 'LivmoGoogle_Lobster');
-  assert.equal(await picker.locator('option:checked').innerText(), 'Google · Lobster');
+  assert.equal(await picker.locator('option:checked').innerText(), 'Lobster');
   assert.equal(await picker.locator('option[value="Lobster"]').count(), 1);
   await page.getByPlaceholder('Untitled label').fill('Font example');
   await button('Save').click();
@@ -161,7 +161,7 @@ try {
   await page.reload();
   await edit.locator('[style*="LivmoGoogle_Lobster"]').waitFor();
   await edit.selectText();
-  await favorite.waitFor({ state: 'attached' });
+  await googleOption.waitFor({ state: 'attached' });
   await picker.selectOption('Helvetica');
   await edit.selectText();
   await picker.selectOption('LivmoGoogle_Lobster');
@@ -174,7 +174,9 @@ try {
   assert.equal(await star.getAttribute('fill'), 'none');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'hidden' });
-  assert.equal(await favorite.count(), 0);
+  // Removing a favorite still leaves the current font visible until it changes.
+  await edit.selectText();
+  assert.equal(await googleOption.innerText(), 'Lobster');
   await edit.locator('[style*="LivmoGoogle_Lobster"]').waitFor();
   await button('Connect Printer').click();
   await print.click();
@@ -229,7 +231,6 @@ try {
   offline = true;
   await page.reload();
   await page.getByText(/Couldn’t load Lobster/).first().waitFor();
-  assert.equal(await favorite.count(), 0);
   await button('Connect Printer').click();
   await print.click();
   await page.locator('.toast').filter({ hasText: /Couldn’t load Lobster/ }).waitFor();
@@ -244,6 +245,9 @@ try {
   offline = false;
   await button('Retry').click();
   await button('Retry').waitFor({ state: 'detached' });
+  await edit.selectText();
+  await picker.selectOption('Helvetica');
+  await googleOption.waitFor({ state: 'detached' });
   await edit.fill('Hello {{name}}');
   await edit.selectText();
   await page.setViewportSize({ width: 360, height: 760 });
