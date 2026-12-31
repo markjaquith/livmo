@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import FontSpecimen from './FontSpecimen.svelte';
   import type { Editor } from '@tiptap/core';
   import { Button } from '../../src/lib/components/ui/button/index.js';
   import type { RichLine } from '../../src/lib/label';
-  import { alias, families, fontGroups, googleFamily, isGoogleFont, prepareFonts } from './google-fonts';
+  import { alias, families, fontGroups, googleFamily, isGoogleFont, prepareFonts, standardSample } from './google-fonts';
 
   let { editor, lines, refresh, favorites = $bindable() }: {
     editor: Editor; lines: RichLine[]; refresh: () => void; favorites: string[];
@@ -51,16 +52,16 @@
     }
   }
   let sample = $state('');
-  const standardSample = 'The quick brown fox jumps over the lazy dog. 0123456789';
   let bold = $state(false);
   let italic = $state(false);
-  const specimens = $derived([
-    ...(sample ? [{ text: sample, bold, italic, name: 'Label text' }] : []),
-    { text: standardSample, bold: false, italic: false, name: 'Regular' },
-    { text: standardSample.toUpperCase(), bold: false, italic: false, name: 'Uppercase' },
-    { text: standardSample, bold: true, italic: false, name: 'Bold' },
-    { text: standardSample, bold: false, italic: true, name: 'Italic' }
-  ]);
+  let uppercase = $state(false);
+  let list: HTMLDivElement;
+  let height = $state(0);
+  let scroll = $state(0);
+  const rowHeight = 96;
+  const first = $derived(Math.max(0, Math.floor(scroll / rowHeight) - 1));
+  const visible = $derived(opened ? matches.slice(first, Math.ceil((scroll + height) / rowHeight) + 1) : []);
+  const active = $derived(matches.indexOf(choice));
   let preview = $state('');
   let loading = $state(false);
   let error = $state('');
@@ -97,6 +98,14 @@
     choice = name;
     preview = error = storageError = '';
     loading = !!name;
+    void tick().then(() => {
+      if (!opened || choice !== name) return;
+      const top = active * rowHeight;
+      if (active < 0 || searching) list.scrollTop = 0;
+      else if (top < list.scrollTop) list.scrollTop = top;
+      else if (top + rowHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + rowHeight - list.clientHeight;
+      scroll = list.scrollTop;
+    });
     if (!name) return;
     if (searching) previewTimer = setTimeout(load, 250);
     else void load();
@@ -104,15 +113,17 @@
 
   function changeGroup(next: string) {
     group = next;
-    if (!matches.includes(choice)) choose(filter ? matches[0] ?? '' : '', true);
+    choose(filter ? matches[0] ?? '' : '', true);
   }
 
   function stepFamily(event: KeyboardEvent) {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+    const index = event.key === 'ArrowDown' ? active + 1 : event.key === 'ArrowUp' ? active - 1
+      : event.currentTarget === list && event.key === 'Home' ? 0
+      : event.currentTarget === list && event.key === 'End' ? matches.length - 1 : undefined;
+    if (index === undefined) return;
     event.preventDefault();
-    const index = matches.indexOf(choice);
-    const next = matches[index + (event.key === 'ArrowDown' ? 1 : -1)];
+    const next = matches[index];
     if (next) choose(next);
   }
 
@@ -120,8 +131,7 @@
     const { from, to } = editor.state.selection;
     selection = { from, to };
     sample = editor.state.doc.textBetween(from, to, '\n').trim() || editor.getText({ blockSeparator: '\n' }).trim();
-    bold = editor.isActive('bold');
-    italic = editor.isActive('italic');
+    bold = italic = uppercase = false;
     query = '';
     group = 'All';
     choose(googleFamily(editor.getAttributes('textStyle').fontFamily) ?? '');
@@ -136,8 +146,8 @@
     error = '';
     const fontFamily = alias(choice);
     try {
-      // Fetch styles concurrently; the font cache shares identical faces.
-      await Promise.all(specimens.map(run => prepareFonts([{ ...run, fontFamily }])));
+      await prepareFonts([{ fontFamily, text: sample || standardSample,
+        bold: editor.isActive('bold'), italic: editor.isActive('italic') }]);
       if (id === attempt) preview = fontFamily;
     } catch (reason) {
       if (id === attempt) error = (reason as Error).message;
@@ -157,7 +167,7 @@
       const lineHeight = parseFloat(style.lineHeight);
       const lines = rows.map(row => Math.round(row.getBoundingClientRect().height / lineHeight));
       let low = Math.floor(parseFloat(style.fontSize));
-      let high = Math.floor(height / rows.length);
+      let high = Math.min(42, Math.floor(height / rows.length));
       // Measure the actual loaded faces. All probes finish before the next paint.
       while (low < high) {
         const size = Math.ceil((low + high) / 2);
@@ -200,7 +210,7 @@
       </svg>
     {/snippet}
     <div class="filters">
-      <input bind:this={searchInput} type="search" aria-label="Search Google Fonts" placeholder="Search fonts"
+      <input bind:this={searchInput} type="search" aria-label="Search Google Fonts" placeholder="Search fonts" onkeydown={stepFamily}
         value={query} oninput={event => { query = event.currentTarget.value; choose(filter ? matches[0] ?? '' : '', true); }} />
       <div class="family">
         <select aria-label="Filter Google Fonts" value={group} onchange={event => changeGroup(event.currentTarget.value)}>
@@ -211,29 +221,41 @@
         {@render chevron()}
       </div>
     </div>
-    <span role="status">{matches.length} {matches.length === 1 ? 'family' : 'families'}</span>
-    <div class="family">
-      <select aria-label="Google font family" value={choice} disabled={!matches.length} onkeydown={stepFamily}
-        onchange={event => choose(event.currentTarget.value)}>
-        {#if !choice}<option value="" disabled>{matches.length ? 'Choose a family' : 'No matches'}</option>{/if}
-        {#each opened ? matches : [] as name (name)}
-          <option value={name}>{name}</option>
+    <div class="toolbar">
+      <span role="status">{matches.length} {matches.length === 1 ? 'family' : 'families'}</span>
+      <div role="group" aria-label="Sample style">
+        <Button variant="outline" size="sm" aria-label="Uppercase sample" aria-pressed={uppercase} onclick={() => uppercase = !uppercase}>AA</Button>
+        <Button variant="outline" size="sm" aria-label="Bold sample" aria-pressed={bold} onclick={() => bold = !bold}><strong>B</strong></Button>
+        <Button variant="outline" size="sm" aria-label="Italic sample" aria-pressed={italic} onclick={() => italic = !italic}><em>I</em></Button>
+      </div>
+    </div>
+    <div class="results" bind:this={list} bind:clientHeight={height} onscroll={() => scroll = list.scrollTop}
+      role="listbox" aria-label="Google font family" tabindex="0" onkeydown={stepFamily}
+      aria-activedescendant={active >= first && active < first + visible.length ? `font-${active}` : undefined}>
+      <div class="track" style:height={`${matches.length * rowHeight}px`}>
+        {#each visible as name, i (name)}
+          <div role="option" id={`font-${first+i}`} aria-label={name} aria-selected={choice === name}
+            aria-posinset={first+i+1} aria-setsize={matches.length} tabindex="-1"
+            style:top={`${(first+i)*rowHeight}px`} style:height={`${rowHeight}px`}
+            onclick={() => { list.focus({ preventScroll: true }); choose(name); }}
+            onkeydown={stepFamily}>
+            <FontSpecimen family={name} {bold} {italic} {uppercase} />
+          </div>
+        {:else}
+          {#if !matches.length}No matching families.{/if}
         {/each}
-      </select>
-      {@render chevron()}
+      </div>
     </div>
     <div class="previews" role="status">
       {#if preview}
         <div class="specimens" style:font-family={preview} {@attach fitPreview}>
-          {#each specimens as run (run.name)}
-            <div class="sample" dir="auto" style:font-weight={run.bold ? 700 : 400}
-              style:font-style={run.italic ? 'italic' : 'normal'}>{run.text}</div>
-          {/each}
+          <div class="sample" dir="auto" style:font-weight={editor.isActive('bold') ? 700 : 400}
+            style:font-style={editor.isActive('italic') ? 'italic' : 'normal'}>{sample || standardSample}</div>
         </div>
       {:else if error}
         {error} <button type="button" onclick={load}>Retry</button>
       {:else}
-        {loading ? 'Loading…' : matches.length ? 'Choose a family to preview it.' : 'No matching families.'}
+        {loading ? 'Loading…' : 'Choose a family to preview your label.'}
       {/if}
     </div>
     {#if selection.from === selection.to}
@@ -241,6 +263,7 @@
     {/if}
     {#if storageError}<p role="alert">{storageError}</p>{/if}
     <div class="actions">
+      <span>{choice}</span>
       <Button class="shadow-[var(--control-shadow)] disabled:shadow-none" size="lg" disabled={!preview} onclick={apply}>Apply</Button>
       <Button class="shadow-[var(--control-shadow)] disabled:shadow-none" size="lg" variant="outline" disabled={!choice} aria-pressed={saved} onclick={toggleFavorite} title={saved ? 'Remove from favorites' : 'Add to favorites'}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill={saved ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linejoin="round">
@@ -270,16 +293,23 @@
   }
   form { display: flex; flex-direction: column; gap: 12px; padding: 18px; box-sizing: border-box; height: 100%; }
   form > * { flex-shrink: 0; }
-  .previews {
+  .toolbar { display: flex; align-items: center; justify-content: space-between; }
+  .toolbar :global([aria-pressed=true]) { color: var(--panel-bg); background: var(--text-strong); }
+  .results {
     flex: 1 1 0;
-    min-height: 6rem;
+    min-height: 96px;
     overflow: auto;
+    overscroll-behavior: contain;
     scrollbar-gutter: stable;
-    padding: 16px 12px;
     background: white;
     color: #111827;
     border-radius: 6px;
   }
+  .track { position: relative; }
+  [role=option] { position: absolute; inset-inline: 0; display: grid; align-items: center; padding: 0 14px; cursor: pointer; border-bottom: 1px solid #e5e7eb; }
+  [role=option]:hover { background: #f6f7fa; }
+  [role=option][aria-selected=true] { background: #e8ebf0; box-shadow: inset 4px 0 #374151; }
+  .previews { height: 84px; overflow: auto; background: white; color: #111827; padding: 10px 12px; border-radius: 6px; }
   header { display: flex; align-items: center; justify-content: space-between; }
   .close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; margin: -10px -10px -6px 0; background: transparent; border-color: transparent; }
   h2 { font-size: 20px; font-weight: 700; }
@@ -310,9 +340,10 @@
   button:disabled { opacity: .5; cursor: default; }
   button:enabled:hover { border-color: var(--text-muted); }
   .trigger { min-height: 32px; font-size: 13px; }
-  .specimens { display: grid; min-height: 100%; align-content: space-between; gap: 16px; font-size: clamp(20px, 2.75vw, 30px); line-height: 1.3; }
+  .specimens { display: grid; min-height: 100%; align-content: center; font-size: 20px; line-height: 1.3; }
   .sample { white-space: pre-wrap; overflow-wrap: anywhere; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .actions span { align-self: center; margin-right: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .actions :global([data-slot="button"]) { min-width: 88px; min-height: 44px; }
   [role=alert] { font-size: 14px; }
 </style>

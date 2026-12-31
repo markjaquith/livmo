@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
+import { catalog, groups } from '../src/google-fonts.json';
 
 const url = new URL('/print', process.argv[2] ?? 'http://127.0.0.1:4321').href;
 const live = process.env.LIVE_FONTS === '1';
@@ -62,6 +63,7 @@ try {
   const print = page.locator('.printButton');
   await page.goto(url);
   await edit.fill('Private WWW label');
+  assert.deepEqual(requests, []);
   await edit.selectText();
   await button('Bold').waitFor();
   await page.keyboard.press('Escape');
@@ -93,17 +95,25 @@ try {
   assert.equal(await edit.innerText(), 'Private WWW label');
   await edit.selectText();
   await button('Google Fonts…').click();
-  assert.ok(await select.locator('option').count() > 1900);
+  const rows = select.getByRole('option');
+  const selected = () => select.locator('[aria-selected=true]').getAttribute('aria-label');
+  await rows.first().locator('.sentence').waitFor();
+  assert.ok(await rows.count() < 10);
+  assert.ok(requests.length < 40);
+  await select.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await select.getByRole('option', { name: Object.keys(catalog).at(-1), exact: true }).waitFor();
+  assert.ok(await rows.count() < 10);
   const layout = () => Promise.all([dialog, search, select, apply].map(item => item.boundingBox()));
   const initialLayout = await layout();
   assert.ok(initialLayout[0].width >= 1000);
   const group = page.getByLabel('Filter Google Fonts');
-  const options = () => select.locator('option:not(:disabled)').allTextContents();
-  const all = await options();
+  const all = Object.keys(catalog);
   const categories = [];
   for (const name of ['Popular', 'Trending', 'Sans Serif', 'Serif', 'Display', 'Handwriting', 'Monospace']) {
     await group.selectOption(name);
-    const names = await options();
+    const names = groups[name];
+    await select.getByRole('option', { name: names[0], exact: true }).waitFor();
+    assert.equal(await rows.first().getAttribute('aria-setsize'), String(names.length));
     if (name === 'Popular' || name === 'Trending') {
       assert.equal(new Set(names).size, 100);
       assert.ok(names.every(family => all.includes(family)));
@@ -114,18 +124,19 @@ try {
   }
   assert.deepEqual(categories.sort(), [...all].sort());
   await search.fill('Lobster');
-  assert.ok(await select.isDisabled());
+  assert.equal(await rows.count(), 0);
   await group.selectOption('Display');
-  assert.equal(await select.inputValue(), 'Lobster');
+  assert.equal(await selected(), 'Lobster');
   await search.clear();
   await group.selectOption('All');
   assert.deepEqual(await layout(), initialLayout);
-  assert.deepEqual(requests, []);
+  const labelRequests = () => requests.filter(r => r.includes('googleapis.com') && !r.includes('text='));
+  assert.deepEqual(labelRequests(), []);
   await search.fill('no such family');
   assert.ok(await apply.isDisabled());
   await search.fill('lObSTer');
   assert.deepEqual(await layout(), initialLayout);
-  assert.equal(await select.inputValue(), 'Lobster');
+  assert.equal(await selected(), 'Lobster');
   const toggle = button('Favorite');
   const star = toggle.locator('svg');
   assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
@@ -135,37 +146,39 @@ try {
   assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
   assert.ok(await star.evaluate(el => getComputedStyle(el).fill === getComputedStyle(el).color));
   const samples = dialog.locator('.sample');
-  await samples.nth(4).waitFor();
+  await samples.first().waitFor();
   assert.deepEqual(await layout(), initialLayout);
   const standard = 'The quick brown fox jumps over the lazy dog. 0123456789';
-  assert.deepEqual(await samples.allTextContents(), ['Private WWW label', standard, standard.toUpperCase(), standard, standard]);
-  assert.deepEqual(await samples.evaluateAll(nodes => nodes.slice(1).map(el => {
-    const style = getComputedStyle(el);
-    return [style.fontWeight, style.fontStyle];
-  })), [['400', 'normal'], ['400', 'normal'], ['700', 'normal'], ['400', 'italic']]);
+  assert.deepEqual(await samples.allTextContents(), ['Private WWW label']);
+  const lobster = select.getByRole('option', { name: 'Lobster', exact: true });
+  const sentence = lobster.locator('.sentence');
+  await sentence.waitFor();
+  assert.equal(await sentence.textContent(), standard);
+  assert.ok(await lobster.evaluate(el => {
+    const font = getComputedStyle(el.querySelector('.name')).fontFamily;
+    return font.startsWith('Browse_') && font === getComputedStyle(el.querySelector('.sentence')).fontFamily;
+  }));
+  const beforeUppercase = requests.length;
+  await button('Uppercase sample').click();
+  assert.equal(await sentence.textContent(), standard.toUpperCase());
+  assert.equal(await lobster.locator('.name').textContent(), 'Lobster');
+  assert.equal(requests.length, beforeUppercase);
   assert.ok(await samples.evaluateAll(nodes => nodes.every(el => getComputedStyle(el).fontFamily === 'LivmoGoogle_Lobster')));
-  assert.ok(await samples.evaluateAll(nodes => nodes.slice(1).every(el => {
+  assert.ok(await samples.evaluateAll(nodes => nodes.every(el => {
     const range = document.createRange();
     range.selectNodeContents(el);
     return parseFloat(getComputedStyle(el).fontSize) >= 30 && range.getClientRects().length === 1;
   })));
   const preview = dialog.locator('.previews');
-  assert.ok(await preview.evaluate(el => {
-    const last = el.querySelector('.sample:last-child');
-    const remaining = el.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom;
-    return Math.abs(remaining - parseFloat(getComputedStyle(el).paddingBottom)) < 1 && el.scrollHeight === el.clientHeight;
-  }));
-  if (live) {
-    const fitted = await samples.first().evaluate(el => parseFloat(getComputedStyle(el).fontSize));
-    assert.ok(fitted > 30);
-    await page.setViewportSize({ width: 1400, height: 620 });
-    await page.waitForFunction(size => parseFloat(getComputedStyle(document.querySelector('.sample')).fontSize) < size, fitted);
-    await page.setViewportSize({ width: 1400, height: 900 });
-    await page.waitForFunction(size => parseFloat(getComputedStyle(document.querySelector('.sample')).fontSize) === size, fitted);
+  assert.ok(await preview.evaluate(el => el.scrollHeight === el.clientHeight));
+  assert.equal(labelRequests().length, 1);
+  for (const url of requests) {
+    const params = new URL(url).searchParams;
+    if (!params.has('text')) continue;
+    const name = params.get('family').split(':')[0];
+    assert.ok(Object.hasOwn(catalog, name));
+    assert.equal(params.get('text'), [...new Set(name + standard + standard.toUpperCase())].sort().join(''));
   }
-  assert.equal(requests.length, 2);
-  assert.ok(requests.every(r => !/private|www|label|text=/i.test(r)));
-  if (!live) assert.equal(requests[1], 'https://fonts.gstatic.com/s/1.woff2');
   await apply.click();
   await edit.locator('[style*="LivmoGoogle_Lobster"]').waitFor();
   await edit.selectText();
@@ -250,7 +263,7 @@ try {
   await print.click();
   await page.waitForFunction(() => window.printed, null, { timeout: 30000 });
   await checkPixels();
-  assert.equal(requests.length, 4);
+  assert.equal(labelRequests().length, 2);
   offline = true;
   await page.reload();
   await page.getByText(/Couldn’t load Lobster/).first().waitFor();
@@ -277,7 +290,7 @@ try {
   await button('Google Fonts…').click();
   const mobileLayout = await layout();
   await search.fill('Lobster');
-  await samples.nth(4).waitFor();
+  await samples.first().waitFor();
   assert.deepEqual(await layout(), mobileLayout);
   await apply.click();
   await page.getByPlaceholder('Untitled label').fill('Font template');
@@ -298,11 +311,15 @@ try {
     if (!await button(name).evaluate(el => el.classList.contains('active'))) await button(name).click();
   }
   await button('Google Fonts…').click();
-  await select.selectOption('Roboto');
-  await samples.nth(1).waitFor();
+  await search.fill('Roboto');
+  const roboto = select.getByRole('option', { name: 'Roboto', exact: true });
+  await roboto.click();
+  await samples.first().waitFor();
   assert.equal(await samples.first().textContent(), 'One');
-  for (const variant of ['0,400', '0,700', '1,400', '1,700']) {
-    assert.ok(requests.some(url => url.endsWith(`Roboto:ital,wght@${variant}`)));
+  for (const [toggle, variant] of [['', '0,400'], ['Bold', '0,700'], ['Italic', '1,700'], ['Bold', '1,400']]) {
+    if (toggle) await button(`${toggle} sample`).click();
+    await roboto.locator('.sentence').waitFor();
+    assert.ok(requests.some(url => url.includes(`Roboto:ital,wght@${variant}&text=`)));
   }
   await apply.click();
   assert.equal(await edit.locator('[style*="LivmoGoogle_Roboto"]').innerText(), 'One');
@@ -315,12 +332,12 @@ try {
   await search.fill('Lobster');
   await select.focus();
   await page.keyboard.press('ArrowDown');
-  assert.equal(await select.inputValue(), 'Lobster Two');
+  assert.equal(await selected(), 'Lobster Two');
   await dialog.locator('.specimens[style*="LivmoGoogle_Lobster_Two"]').waitFor();
   await page.keyboard.press('ArrowDown');
-  assert.equal(await select.inputValue(), 'Lobster Two');
+  assert.equal(await selected(), 'Lobster Two');
   await page.keyboard.press('ArrowUp');
-  assert.equal(await select.inputValue(), 'Lobster');
+  assert.equal(await selected(), 'Lobster');
   await samples.first().waitFor();
   assert.equal(await samples.first().evaluate(el => getComputedStyle(el).fontFamily), 'LivmoGoogle_Lobster');
   assert.ok(await select.evaluate(el => el === document.activeElement));

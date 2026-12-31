@@ -30,9 +30,11 @@ function cached<T>(load: (key: string) => Promise<T>) {
   };
 }
 
-async function download(url: string) {
+async function download(url: string, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(15000);
   const response = await fetch(url, {
-    credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(15000)
+    credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout
   });
   if (!response.ok) throw Error(`HTTP ${response.status}`);
   return response;
@@ -40,9 +42,9 @@ async function download(url: string) {
 
 // Parse the CDN's unicode shards without installing its stylesheet. Only family
 // and variant go into the request. Match characters to ranges entirely locally.
-const stylesheet = cached(async key => {
+async function readFaces(key: string, signal?: AbortSignal) {
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(await (await download(`https://fonts.googleapis.com/css2?family=${key}`)).text());
+  sheet.replaceSync(await (await download(`https://fonts.googleapis.com/css2?family=${key}`, signal)).text());
   const faces = [];
   for (const rule of sheet.cssRules) {
     if (!(rule instanceof CSSFontFaceRule)) continue;
@@ -57,7 +59,32 @@ const stylesheet = cached(async key => {
   }
   if (!faces.length) throw Error('Missing face');
   return faces;
-});
+}
+const stylesheet = cached(readFaces);
+
+function familyKey(family: string, v: string) {
+  return `${family.replaceAll(' ', '+')}:ital,wght@${v.endsWith('i') ? 1 : 0},${parseInt(v)}`;
+}
+
+export const standardSample = 'The quick brown fox jumps over the lazy dog. 0123456789';
+
+// Browse faces are temporary and separate from the fonts used to measure and print labels.
+export async function browseFace(family: string, bold: boolean, italic: boolean, signal: AbortSignal) {
+  const v = variant(family, bold, italic);
+  // Only catalog data and the fixed sample can enter the text parameter.
+  const chars = [...new Set(family + standardSample + standardSample.toUpperCase())].sort().join('');
+  const key = `${familyKey(family, v)}&text=${encodeURIComponent(chars)}`;
+  const faces = await readFaces(key, signal);
+  const id = `Browse_${alias(family)}_${v}`;
+  return Promise.all(faces.filter(face => face.ranges.some(([lo, hi]) =>
+    [...chars].some(c => c.codePointAt(0)! >= lo && c.codePointAt(0)! <= hi)
+  )).map(async ({ url, unicodeRange }) => {
+    const bytes = await (await download(url, signal)).arrayBuffer();
+    return new FontFace(id, bytes, {
+      weight: String(parseInt(v)), style: v.endsWith('i') ? 'italic' : 'normal', unicodeRange
+    }).load();
+  }));
+}
 
 const fontData = cached(async url => {
   const bytes = await (await download(url)).arrayBuffer();
@@ -88,7 +115,7 @@ export async function prepareFonts(runs: Run[]) {
       continue;
     }
     const v = variant(family, run.bold, run.italic);
-    const key = `${family.replaceAll(' ', '+')}:ital,wght@${v.endsWith('i') ? 1 : 0},${parseInt(v)}`;
+    const key = familyKey(family, v);
     const request = requests.get(key) ?? { family, variant: v, points: new Set<number>() };
     for (const char of run.text) request.points.add(char.codePointAt(0)!);
     requests.set(key, request);

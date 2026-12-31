@@ -27,15 +27,16 @@ one quantity setting, which resets to one after printing.
 
 Select text and open **Google Fonts…** beside Fit. Filter by category or
 choose **Popular** or **Trending** for the top 100 families in each ranking
-at the last catalog refresh. Search within the selected group, choose
-a match, then **Apply**. The sample updates automatically when you select
-a family or pause typing. **Favorite** toggles the family under **Google Fonts**
+at the last catalog refresh. Search or scroll within the group. **AA**, **B**
+and **I** change only the sample rows. Select a row or use the arrow keys
+to preview your label, then **Apply**. **Favorite** toggles the family under **Google Fonts**
 in this browser’s font menu without changing saved labels or closing the
-picker. Search and saving favorites run locally. Preview and
+picker. Browsing requests font subsets for visible and adjacent rows using
+only catalog names and a fixed sample alphabet. Browsing, previewing and
 opening or editing a label that uses Google Fonts can contact
 `fonts.googleapis.com` and `fonts.gstatic.com`. Google sees the requested
 family, style and font subsets. Livmo matches Unicode ranges in the browser
-and sends neither text nor the list of installed fonts. Local fonts still
+and sends neither label text nor the list of installed fonts. Local fonts still
 use the separate permission prompt.
 
 `src/google-fonts.json` contains all family names and available variants from
