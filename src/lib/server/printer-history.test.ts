@@ -17,7 +17,7 @@ function createPrinter(deps: Parameters<typeof makePrinter>[0]) {
 function setup(reject = false) {
  const db = new Database(':memory:');
  const history = createPrintHistoryRepository(db);
- const jobs: {args: string[]; pdf: Buffer; svg: Buffer}[] = [];
+ const jobs: {args: string[]; pdf: Buffer<ArrayBuffer>; svg: Buffer<ArrayBuffer>}[] = [];
  const exec = async (command: string, args: string[]) => {
   if (command === 'rsvg-convert') {
    const pdf = await PDFDocument.create();
