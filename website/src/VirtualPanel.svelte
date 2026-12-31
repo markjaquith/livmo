@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import type { VirtualPrinter, Slot } from '../../src/lib/editor-engine.js';
-  import { rasterize30252 } from '../../src/lib/webusb.js';
+  import { rasterizeHosted } from './google-fonts';
   import { capabilities } from '../../src/lib/dymo.js';
   import type { setupPrinter } from './printer';
   import Printer from './Printer.svelte';
@@ -30,7 +30,7 @@
         checkedAt: new Date().toISOString(), message: 'Virtual printer'
       },
       async print(job) {
-        const { canvas } = await rasterize30252(job);
+        const { canvas } = await rasterizeHosted(job);
         await feed(canvas, job.text, job.slot, job.quantity);
       },
       async reprint(entry, slot) {

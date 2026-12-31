@@ -1,0 +1,147 @@
+<script lang="ts">
+  import type { Editor } from '@tiptap/core';
+  import type { RichLine } from '../../src/lib/label';
+  import { alias, families, googleFamily, isGoogleFont, prepareFonts } from './google-fonts';
+
+  let { editor, lines, refresh }: { editor: Editor; lines: RichLine[]; refresh: () => void } = $props();
+  let dialog: HTMLDialogElement;
+  let opened = $state(false);
+  let query = $state('');
+  let filter = $derived(query.trim().toLowerCase());
+  let matches = $derived(families.filter(name => name.toLowerCase().includes(filter)));
+  let choice = $state('');
+  let sample = $state('');
+  let bold = $state(false);
+  let italic = $state(false);
+  let preview = $state('');
+  let loading = $state(false);
+  let error = $state('');
+  let labelError = $state('');
+  let retry = $state(0);
+  let selection = $state.raw({ from: 0, to: 0 });
+  let attempt = 0;
+
+  // Reopening, undo, style changes and template substitution can all need new faces.
+  $effect(() => {
+    retry;
+    const runs = lines.flatMap(line => line.segments);
+    let current = true;
+    labelError = '';
+    if (runs.some(run => isGoogleFont(run.fontFamily))) {
+      prepareFonts(runs).then(() => {
+        if (current) refresh();
+      }).catch(reason => {
+        if (current) labelError = reason.message;
+      });
+    }
+    return () => { current = false; };
+  });
+
+  function choose(name: string) {
+    attempt++;
+    choice = name;
+    preview = error = '';
+    loading = false;
+  }
+
+  function open() {
+    const { from, to } = editor.state.selection;
+    selection = { from, to };
+    sample = editor.state.doc.textBetween(from, to, ' ').trim() || 'Label sample 123';
+    bold = editor.isActive('bold');
+    italic = editor.isActive('italic');
+    query = '';
+    choose(googleFamily(editor.getAttributes('textStyle').fontFamily) ?? families[0]);
+    opened = true;
+    dialog.showModal();
+  }
+
+  async function load() {
+    const id = ++attempt;
+    loading = true;
+    error = '';
+    const fontFamily = alias(choice);
+    try {
+      await prepareFonts([{ fontFamily, text: sample, bold, italic }]);
+      if (id === attempt) preview = fontFamily;
+    } catch (reason) {
+      if (id === attempt) error = (reason as Error).message;
+    } finally {
+      if (id === attempt) loading = false;
+    }
+  }
+
+  function apply() {
+    dialog.close();
+    editor.chain().focus().setTextSelection(selection).setFontFamily(preview).run();
+  }
+</script>
+
+<button type="button" class="trigger" aria-haspopup="dialog" onclick={open}>Google Fonts…</button>
+{#if labelError}
+  <span role="alert">{labelError} <button type="button" onclick={() => retry++}>Retry</button></span>
+{/if}
+<dialog bind:this={dialog} aria-labelledby="google-title" onclose={() => opened = false}>
+  <form onsubmit={event => { event.preventDefault(); if (choice && !loading) load(); }}>
+    <h2 id="google-title">Google Fonts</h2>
+    <p>Preview loads the font from Google. Your text stays in this browser.</p>
+    <input type="search" aria-label="Search Google Fonts" placeholder="Search by family name"
+      value={query} oninput={event => { query = event.currentTarget.value; choose(matches[0] ?? ''); }} />
+    <span role="status">{matches.length} {matches.length === 1 ? 'family' : 'families'}</span>
+    <select aria-label="Google font family" value={choice} disabled={!matches.length}
+      onchange={event => choose(event.currentTarget.value)}>
+      {#each opened ? matches : [] as name (name)}
+        <option value={name}>{name}</option>
+      {/each}
+    </select>
+    <div class="sample" role="status">
+      {#if preview}
+        <span style:font-family={preview} style:font-weight={bold ? 700 : 400} style:font-style={italic ? 'italic' : 'normal'}>{sample}</span>
+      {:else}
+        {loading ? 'Loading…' : error || 'Choose a family and press Preview.'}
+      {/if}
+    </div>
+    {#if selection.from === selection.to}
+      <p>Select text first to format it, or apply at the cursor to type in this font.</p>
+    {/if}
+    <div class="actions">
+      <button type="button" onclick={() => dialog.close()}>Cancel</button>
+      <button type="submit" disabled={loading || !choice}>Preview</button>
+      <button type="button" disabled={!preview} onclick={apply}>Apply</button>
+    </div>
+  </form>
+</dialog>
+
+<style>
+  dialog {
+    margin: auto;
+    width: min(26rem, 94vw);
+    max-height: 90dvh;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--text-strong);
+    background: var(--panel-bg);
+    font-size: 14px;
+  }
+  dialog::backdrop { background: rgb(0 0 0 / 48%); }
+  form { display: grid; gap: 12px; padding: 18px; grid-template-columns: minmax(0, 1fr); }
+  h2 { font-size: 20px; font-weight: 700; }
+  button, input, select {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel-subtle);
+    color: var(--text-strong);
+    font-size: 16px;
+    padding: 0 8px;
+    min-height: 44px;
+  }
+  button { cursor: pointer; font-size: 14px; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:enabled:hover { border-color: var(--text-muted); }
+  .trigger { min-height: 32px; font-size: 13px; }
+  .sample { padding: 12px; background: white; color: #111827; border-radius: 6px; min-height: 80px; max-height: 22dvh; overflow: auto; overflow-wrap: anywhere; }
+  .sample span { font-size: 32px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .actions button { flex: 1; }
+  [role=alert] { font-size: 14px; }
+</style>

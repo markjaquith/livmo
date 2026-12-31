@@ -23,6 +23,32 @@ and reprints skip USB and print history. **Exit virtual printer** removes
 the simulation and restores the USB controls and roll. Both modes share
 one quantity setting, which resets to one after printing.
 
+### Google Fonts in `/print`
+
+Select text and open **Google Fonts…** beside Fit. Search by family, choose
+a match, then **Preview** and **Apply**. Search runs locally. Preview and
+opening or editing a label that uses Google Fonts can contact
+`fonts.googleapis.com` and `fonts.gstatic.com`. Google sees the requested
+family, style and font subsets. Livmo matches Unicode ranges in the browser
+and sends neither text nor the list of installed fonts. Local fonts still
+use the separate permission prompt.
+
+`src/google-fonts.json` contains all family names and available variants from
+[Google Fonts metadata](https://fonts.google.com/metadata/fonts). From
+`website/`, run `bun scripts/google-fonts.ts` to refresh it. Review the diff
+before committing, especially removed families referenced by existing labels.
+Saved labels store a family identifier, so designs can change with CDN updates.
+The browser chooses the closest available weight and slant and may synthesize
+missing styles or substitute unsupported glyphs. Each job supports up to 32
+Google font subsets. New jobs require the fonts to load; history reprints
+use frozen pixels even offline.
+
+Against a local preview, run `bun tests/google-fonts.mjs http://localhost:4321`
+from `website/` for mocked Google responses or prefix with `LIVE_FONTS=1`
+to check real CDN files. Both modes mock USB and use a virtual printer.
+
+### Development
+
 The website uses the root SvelteKit 3 toolchain and imports the editor from
 `../src/lib`. Run the root sync first so the shared files have Kit's generated
 `$app/tsconfig`. From the repository root, use Bun 1.4.2 and Node.js 24 to

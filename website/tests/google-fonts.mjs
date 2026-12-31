@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+
+const url = new URL('/print', process.argv[2] ?? 'http://127.0.0.1:4321').href;
+const live = process.env.LIVE_FONTS === '1';
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+try {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page.setDefaultTimeout(10000);
+  const errors = [], requests = [];
+  page.on('pageerror', e => errors.push(e.message));
+  let offline = false;
+  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, route => {
+    const request = route.request();
+    requests.push(request.url());
+    if (request.headers().referer || request.method() !== 'GET') errors.push('Unexpected font request');
+    if (offline && (live || request.url().includes('gstatic'))) return route.abort();
+    if (live) return route.continue();
+    if (request.url().includes('googleapis')) return route.fulfill({
+      contentType: 'text/css',
+      body: ['U+0400-04FF', 'U+0000-00FF'].map((range, i) =>
+        `@font-face{font-family:Lobster;src:url(https://fonts.gstatic.com/s/${i}.woff2);unicode-range:${range}}`).join('')
+    });
+    return route.fulfill({ path: 'node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2' });
+  });
+  await page.addInitScript(() => {
+    navigator.permissions.query = async () => ({ state: 'granted' });
+    window.queryLocalFonts = async () => [{ family: 'Lobster' }, { family: 'PrivateFont' }];
+    window.writes = [];
+    const usb = new EventTarget();
+    usb.requestDevice = async () => ({
+      productId: 34, vendorId: 0x0922,
+      configuration: { interfaces: [{ interfaceNumber: 0, alternate: {
+        interfaceClass: 7, endpoints: ['out','in'].map(direction => ({ type: 'bulk', direction, endpointNumber: 1 }))
+      } }] },
+      async open() { this.opened = true; }, async close() { this.opened = false; },
+      async claimInterface() {}, async releaseInterface() {},
+      async transferIn() { return { status: 'ok', data: new DataView(Uint8Array.of(3).buffer) }; },
+      async transferOut(_, bytes) {
+        window.writes.push([...bytes]);
+        return { status: 'ok', bytesWritten: bytes.length };
+      }
+    });
+    Object.defineProperty(navigator, 'usb', { value: usb });
+    const createURL = URL.createObjectURL;
+    URL.createObjectURL = blob => {
+      if (blob.type === 'image/svg+xml') window.printSvg = blob.text();
+      return createURL(blob);
+    };
+    const put = CanvasRenderingContext2D.prototype.putImageData;
+    CanvasRenderingContext2D.prototype.putImageData = function(data, ...args) {
+      if (data.width === 329 && data.height === 1050) window.printPixels = data.data;
+      return put.call(this, data, ...args);
+    };
+    document.addEventListener('livmo:printed', () => window.printed = true, true);
+  });
+  const button = name => page.getByRole('button', { name, exact: true });
+  const edit = page.locator('.tiptapProse');
+  const search = page.getByLabel('Search Google Fonts');
+  const select = page.getByLabel('Google font family', { exact: true });
+  const apply = button('Apply');
+  const print = page.locator('.printButton');
+  await page.goto(url);
+  await edit.fill('Private WWW label');
+  await edit.selectText();
+  await button('Google Fonts…').click();
+  assert.ok(await select.locator('option').count() > 1900);
+  await search.fill('lObSTer');
+  assert.equal(await select.inputValue(), 'Lobster');
+  assert.deepEqual(requests, []);
+  await search.press('Enter');
+  await page.locator('dialog[open] .sample span').waitFor();
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every(r => !/private|www|label|text=/i.test(r)));
+  if (!live) assert.equal(requests[1], 'https://fonts.gstatic.com/s/1.woff2');
+  await apply.click();
+  await edit.locator('[style*="LivmoGoogle_Lobster"]').waitFor();
+  await edit.selectText();
+  const picker = page.getByLabel('Font family', { exact: true });
+  await picker.waitFor();
+  assert.equal(await picker.inputValue(), 'LivmoGoogle_Lobster');
+  assert.equal(await picker.locator('option:checked').innerText(), 'Google · Lobster');
+  assert.equal(await picker.locator('option[value="Lobster"]').count(), 1);
+  await page.getByPlaceholder('Untitled label').fill('Font example');
+  await button('Save').click();
+  await page.getByText('Font example', { exact: true }).first().waitFor();
+  await page.reload();
+  await edit.locator('[style*="LivmoGoogle_Lobster"]').waitFor();
+  await button('Connect Printer').click();
+  await print.click();
+  await page.locator('.recentPrint').first().waitFor();
+  const bytes = await page.evaluate(() => window.writes.find(write => write.length > 5000));
+  assert.ok(bytes);
+  const fit = await page.evaluate(async () => {
+    const svg = new DOMParser().parseFromString(await window.printSvg, 'image/svg+xml');
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = '400 100px LivmoGoogle_Lobster';
+    const expected = (252 - 2 * 14.4) / (ctx.measureText('Private WWW label').width / 100 * 1.08);
+    return {
+      expected, actual: Number(svg.querySelector('text').getAttribute('font-size')),
+      editor: parseFloat(getComputedStyle(document.querySelector('.tiptapProse p')).fontSize) * 78.96 / 240
+    };
+  });
+  assert.ok(Math.abs(fit.actual - fit.expected) < .01 && Math.abs(fit.editor - fit.expected) < .01, JSON.stringify(fit));
+
+  // Compare the actual thresholded raster with the identical SVG rendered
+  // without its font. Renaming the embedded family rules out a document face.
+  async function checkPixels() {
+    const pixels = await page.evaluate(async () => {
+      const svg = (await window.printSvg).replaceAll('LivmoGoogle_Lobster', 'IsolatedTestFace');
+      async function difference(source) {
+        const image = new Image();
+        image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = 329; canvas.height = 1050;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0, 329, 1050);
+        const data = ctx.getImageData(0, 0, 329, 1050).data;
+        let diff = 0;
+        for (let i = 1; i < data.length; i += 4)
+          if ((data[i] < 128) !== (window.printPixels[i] < 128)) diff++;
+        return diff;
+      }
+      return [await difference(svg), await difference(svg.replace(/<style>.*?<\/style>/s, ''))];
+    });
+    assert.equal(pixels[0], 0);
+    assert.ok(pixels[1] > 1000);
+    console.log(`Embedded ${live ? 'CDN Lobster' : 'mock Archivo'} vs fallback: ${pixels[1]} different dots`);
+  }
+  await checkPixels();
+  await button('Try a virtual printer').click();
+  await page.waitForSelector('#printer canvas');
+  await page.evaluate(() => { window.printSvg = window.printPixels = null; });
+  await print.click();
+  await page.waitForFunction(() => window.printed, null, { timeout: 30000 });
+  await checkPixels();
+  assert.equal(requests.length, 4);
+  offline = true;
+  await page.reload();
+  await page.getByText(/Couldn’t load Lobster/).first().waitFor();
+  await button('Connect Printer').click();
+  await print.click();
+  await page.locator('.toast').filter({ hasText: /Couldn’t load Lobster/ }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes), [[27,65]]);
+  const count = requests.length;
+  await page.locator('.recentPrint').first().click();
+  await button('Reprint 1 label').click();
+  await page.getByText('1 label submitted.', { exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes.find(write => write.length > 5000)), bytes);
+  assert.equal(requests.length, count);
+  await page.keyboard.press('Escape');
+  offline = false;
+  await button('Retry').click();
+  await button('Retry').waitFor({ state: 'detached' });
+  await edit.fill('Hello {{name}}');
+  await edit.selectText();
+  await page.setViewportSize({ width: 360, height: 760 });
+  await button('Google Fonts…').click();
+  await search.fill('Lobster');
+  await button('Preview').click();
+  await apply.click();
+  await page.getByPlaceholder('Untitled label').fill('Font template');
+  await button('Save as Template').click();
+  await page.getByText('Saved template "Font template".', { exact: true }).waitFor();
+  await page.reload();
+  await page.getByLabel('Value for name').fill('Sam');
+  await page.waitForFunction(() => [...document.fonts].some(f => f.family === 'LivmoGoogle_Lobster' && f.status === 'loaded'));
+  assert.match(await page.locator('.templateValuePreview').evaluate(el => getComputedStyle(el).fontFamily), /LivmoGoogle_Lobster/);
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await edit.fill('One Two');
+  await edit.press('Home');
+  await page.keyboard.down('Shift');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.up('Shift');
+  for (const name of ['Bold', 'Italic']) {
+    await button(name).waitFor();
+    if (!await button(name).evaluate(el => el.classList.contains('active'))) await button(name).click();
+  }
+  await button('Google Fonts…').click();
+  await search.fill('Roboto');
+  await select.selectOption('Roboto');
+  await button('Preview').click();
+  await apply.click();
+  assert.equal(await edit.locator('[style*="LivmoGoogle_Roboto"]').innerText(), 'One');
+  assert.ok(requests.some(url => url.endsWith('Roboto:ital,wght@1,700')), JSON.stringify([requests, await edit.innerHTML()]));
+  await button('Connect Printer').click();
+  await print.click();
+  await page.waitForFunction(() => window.printSvg);
+  assert.match(await page.evaluate(() => window.printSvg), /font-family="LivmoGoogle_Roboto" font-weight="700" font-style="italic">One/);
+  assert.deepEqual(errors, []);
+  console.log('Hosted Google Fonts passed');
+} finally {
+  await browser.close();
+}

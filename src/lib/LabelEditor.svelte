@@ -31,6 +31,7 @@
     tiptapDocFromLines,
     type LabelRecord,
     type LabelFitMode,
+    type RichLine,
     type TipTapDoc
   } from '#lib/label.js';
 
@@ -41,10 +42,11 @@
   const printSlotStorageKey = 'livmo-print-slot';
   const printQuantityStorageKey = 'livmo-print-quantity';
 
-  let { data, engine, printerPanel, printerSelector, virtualPrinter, tryPrinter }: {
+  let { data, engine, printerPanel, printerSelector, virtualPrinter, tryPrinter, fontPicker }: {
     engine: EditorEngine;
     printerPanel?: Snippet<[boolean]>;
     printerSelector?: Snippet<[boolean]>;
+    fontPicker?: Snippet<[Editor, RichLine[], () => void]>;
     tryPrinter?: () => void;
     virtualPrinter?: VirtualPrinter;
     data: { labels: LabelRecord[]; selectedLabelId: number | null; selectedTemplateId: number | null; newLabel: boolean; historyEntry?: PrintHistoryEntry | null }
@@ -182,6 +184,7 @@
     const fontFamily = String(editor?.getAttributes('textStyle').fontFamily ?? 'Helvetica');
     return fontFamily || 'Helvetica';
   });
+  let activeGoogleFamily = $derived(engine.googleFamily?.(activeFont));
   let activeTextFontSize = $derived.by(() => {
     editorVersion;
     const value = Number(editor?.getAttributes('textStyle').fontSize ?? 24);
@@ -1084,7 +1087,10 @@
       <div class="selectionMenu" bind:this={bubbleMenuElement} aria-label="Selected text formatting">
         <button class={{ active: editorVersion >= 0 && editor?.isActive('bold') }} type="button" onclick={() => editor?.chain().focus().toggleBold().run()} disabled={!editor} aria-label="Bold">B</button>
         <button class={{ active: editorVersion >= 0 && editor?.isActive('italic') }} type="button" onclick={() => editor?.chain().focus().toggleItalic().run()} disabled={!editor} aria-label="Italic"><em>I</em></button>
-        <select class={{ localFonts: !!engine.requestLocalFonts }} value={activeFont} onchange={(event) => setEditorFont(event.currentTarget.value)} disabled={!editor} aria-label="Font family">
+        <select class={{ localFonts: !!engine.requestLocalFonts || !!fontPicker }} value={activeFont} onchange={(event) => setEditorFont(event.currentTarget.value)} disabled={!editor} aria-label="Font family">
+          {#if activeGoogleFamily}
+            <option value={activeFont}>Google · {activeGoogleFamily}</option>
+          {/if}
           <optgroup label="Curated">
             {#each richTextFonts as font (font.id)}
               <option value={font.id}>{font.label}</option>
@@ -1121,6 +1127,9 @@
     >
       <div class="previewToolbar flex w-[min(100%,760px)] min-w-0 justify-end max-[760px]:mb-[-2px] max-[760px]:w-[min(100%,var(--preview-box-width))] max-[520px]:mx-[11px] max-[520px]:w-[calc(100vw_-_32px)]">
         <div class="fitControls flex flex-wrap items-center gap-2" aria-label="Label text fitting">
+          {#if editor}
+            {@render fontPicker?.(editor, previewTextLayout.lines, refreshTemplatePreview)}
+          {/if}
           {#if engine.requestLocalFonts && !systemFonts.length}
             <button type="button" class="h-8 rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-2 text-[13px] font-semibold text-[var(--text-strong)] hover:bg-[var(--panel-bg)]" onclick={requestLocalFonts} disabled={requestingFonts}>
               Use local fonts…

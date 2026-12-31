@@ -1,6 +1,6 @@
 import { capabilities, decodeStatus, UnsupportedRollError } from './dymo';
 import { resolveFontCss, type LabelInput } from './label';
-import { renderLabelSvg } from './label-render';
+import { escapeXml, renderLabelSvg } from './label-render';
 
 // The subset of WebUSB used by the 450 series. No native modules or server calls.
 type Endpoint = { type: string; direction: string; endpointNumber: number };
@@ -26,7 +26,7 @@ const filters = [32, 33, 34].map(productId => ({ vendorId: 0x0922, productId }))
 
 // Match the 300 dpi portrait page and crop in native/livmo-usb.c.
 const width = 299, height = 963, stride = Math.ceil(width / 8);
-export async function rasterize30252(input: LabelInput) {
+export async function rasterize30252(input: LabelInput, fontCss = '') {
   const canvas = document.createElement('canvas');
   canvas.width = 329;
   canvas.height = 1050;
@@ -36,7 +36,9 @@ export async function rasterize30252(input: LabelInput) {
     return ctx.measureText(segment.text).width / 100;
   });
   const image = new Image();
-  image.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  // Image decoding has its own font set, isolated from document.fonts.
+  const source = fontCss ? svg.replace('</svg>', () => `<style>${escapeXml(fontCss)}</style></svg>`) : svg;
+  image.src = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }));
   try {
     await image.decode();
     ctx.fillStyle = 'white';
