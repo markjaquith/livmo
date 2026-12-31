@@ -12,8 +12,19 @@ this origin and browser profile. Reprints use the saved raster. No label
 server, account or sync is involved. Use the installed app for PDF archives,
 the REST API, CLI and Tailscale. The USB interface is released between jobs.
 
-In the editor, **⌘P** on Mac or **Ctrl+P** on Windows and Linux runs the
-Print button directly, using the selected printer, roll and quantity.
+In `/print`, press **⌘K** or **Ctrl+K** or tap the search icon to open the
+command palette. Search by name, preview text or action. **Tab** and
+**Shift+Tab** cycle through All, Actions, Labels, Templates and History.
+All shows top matches per group. History searches the latest 200 prints
+in this browser profile.
+
+Use **↓** or **Ctrl+N** for the next result and **↑** or **Ctrl+P** for the
+previous one. Navigation wraps. Press **Enter** to select or **Esc** to close.
+Selecting a print opens its frozen snapshot. The palette has no print or
+delete command.
+
+With the palette closed, **⌘P** on Mac or **Ctrl+P** on Windows and Linux
+runs **Print** directly, using the selected printer, roll and quantity.
 
 Choose **Try a virtual printer** in `/print` to run the same 450-series
 simulation as the home page, even with a USB printer connected. **Print**
