@@ -536,16 +536,17 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   }
 }
 
-type Rows = 1 | 2 | 3 | 'viewport'
-type Align = (rows: Rows) => { left: number, top: number, width: number, height: number }
-
-// Leave room above and below the stage for hanging coils. Only the
-// drawing area grows; the printer and paper keep the same projection.
-function canvasRows(feeds: Feed[]): Rows {
-  if (feeds.some(f => f.moving)) return 'viewport'
-  return feeds.some(f => f.maps.length >= 5) ? 3
-    : feeds.some(f => f.paper && f.maps.length > 1) ? 2 : 1
+// Vertical overflow in stage heights. A turn can swing the very same
+// strip far past its original projection, even while it's still feeding.
+class PaperBounds {
+  above = 0
+  below = 0
+  include(y: number) {
+    this.above = Math.max(this.above, -y)
+    this.below = Math.max(this.below, y - 1)
+  }
 }
+type Align = (bounds: PaperBounds, moving: boolean) => { left: number, top: number, width: number, height: number }
 
 function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, align: Align, shape: () => Shape) {
   const c = canvas.getContext('2d')!
@@ -623,7 +624,22 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
     wordmark(c)
     c.restore()
     lettering(c, `LabelWriter ${name}`, 579, 37, 490, '#ddd')
-    const view = align(canvasRows(feeds))
+    const bounds = new PaperBounds()
+    strips.clear()
+    for (const { roll, maps, travel, paper } of feeds) {
+      const length = maps.length - 1 + travel
+      if (roll === 'left' && opening < .85) continue
+      const origin = 500 + (roll === 'left' ? -205 : 205) * opening - 185 + 370 * guideInset
+      const point = curl(length)
+      const tilt = .45 * T.MathUtils.smoothstep(length, 2, 5)
+      const rows = projectStrip(length, paper?.sample ?? ((s, side) => {
+        const { y, z } = point(s)
+        return new T.Vector3(side * stockWidth, y, z)
+      }), p => project(p, tilt, origin))
+      for (const row of rows) for (const p of row) bounds.include(p.y / 800)
+      strips.set(roll, { origin, tilt, rows, order: [], bands: detail(length) })
+    }
+    const view = align(bounds, feeds.some(f => f.moving))
     // Bound the paper buffer on small stages; projection stays in 1000x800 units.
     const ratio = Math.min(1, Math.max(1, canvas.clientWidth) * 2 / 1000)
     const width = Math.ceil(1000 * view.width * ratio)
@@ -636,19 +652,9 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
     ink.clearRect(0, 0, foreground.width, foreground.height)
     ink.scale(width / (1000 * view.width), height / (800 * view.height))
     ink.translate(view.left * 1000, view.top * 800)
-    strips.clear()
-    for (const { roll, maps, travel, paper } of feeds) {
-      const length = maps.length - 1 + travel
-      if (roll === 'left' && opening < .85) continue
-      const origin = 500 + (roll === 'left' ? -205 : 205) * opening - 185 + 370 * guideInset
-      const point = curl(length)
-      const tilt = .45 * T.MathUtils.smoothstep(length, 2, 5)
-      const rows = projectStrip(length, paper?.sample ?? ((s, side) => {
-        const { y, z } = point(s)
-        return new T.Vector3(side * stockWidth, y, z)
-      }), p => project(p, tilt, origin))
-      const order = paint(ink, maps, rows, travel).reverse()
-      strips.set(roll, { origin, tilt, rows, order, bands: detail(length) })
+    for (const { roll, maps, travel } of feeds) {
+      const strip = strips.get(roll)
+      if (strip) strip.order = paint(ink, maps, strip.rows, travel).reverse()
     }
   }
   return { draw, projection, hit }
@@ -966,7 +972,29 @@ function build(scene: T.Scene) {
     const index = panels[roll].findIndex(p => p.sheet === hit.object || p.reverse === hit.object)
     if (index >= 0) return { roll, point: hit.point, u: hit.uv.x, s: index + hit.uv.y }
   }
-  return { feed, pick, backing, stock, select }
+  // Project the uploaded vertices once per roll (the back shares them).
+  // Use the stage camera before applying the foreground's view offset.
+  const matrix = new T.Matrix4()
+  function paperBounds(camera: T.PerspectiveCamera) {
+    const bounds = new PaperBounds()
+    camera.updateMatrixWorld()
+    for (const roll of ['left', 'right'] as const) {
+      const group = stock[roll]
+      if (!group.visible || !panels[roll].length) continue
+      group.updateMatrixWorld()
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(group.matrixWorld)
+      for (const { sheet, geo } of panels[roll]) {
+        if (!sheet.visible) continue
+        const positions = geo.getAttribute('position')
+        for (let i = 0; i < positions.count; i++) {
+          vertex.fromBufferAttribute(positions, i).applyMatrix4(matrix)
+          bounds.include((1 - vertex.y) / 2)
+        }
+      }
+    }
+    return bounds
+  }
+  return { feed, pick, backing, stock, select, paperBounds }
 }
 
 function studio(scene: T.Scene) {
@@ -1041,17 +1069,20 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   foreground.className = 'attached-label'
   foreground.setAttribute('aria-hidden', 'true')
   container.after(foreground)
-  // During a pull and recovery, cover the viewport and the stage. Keep
-  // the extra space asymmetric so it doesn't extend the scroll range.
-  function align(rows: Rows) {
-    foreground.classList.toggle('expanded', rows === 'viewport' || rows === 2)
-    foreground.classList.toggle('coiled', rows === 3)
+  function align(bounds: PaperBounds, moving: boolean) {
+    foreground.classList.toggle('expanded', moving)
     const box = canvas.getBoundingClientRect()
     if (!box.width || !box.height) return { left: 0, top: 0, width: 1, height: 1 }
     const left = Math.max(0, box.left) / box.width
     const right = Math.max(0, document.documentElement.clientWidth - box.right) / box.width
-    const top = rows === 'viewport' ? Math.max(0, box.top) / box.height : (rows - 1) / 2
-    const bottom = rows === 'viewport' ? Math.max(0, innerHeight - box.bottom) / box.height : top
+    // Grow in half-stage steps to avoid reallocating the buffer for every
+    // small movement. Stop at the page edges so paper can't extend layout.
+    const page = document.documentElement.getBoundingClientRect()
+    const pad = (extra: number) => extra > 0 ? Math.ceil(extra * 2 + .02) / 2 : 0
+    const top = moving ? Math.max(0, box.top) / box.height
+      : Math.min(pad(bounds.above), Math.max(0, box.top - page.top) / box.height)
+    const bottom = moving ? Math.max(0, innerHeight - box.bottom) / box.height
+      : Math.min(pad(bounds.below), Math.max(0, Math.max(innerHeight, page.bottom) - box.bottom) / box.height)
     const width = 1 + left + right
     const height = 1 + top + bottom
     foreground.style.left = `${-left * 100}%`
@@ -1102,7 +1133,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   const scene = new T.Scene()
   studio(scene)
   scene.traverse(object => { if (object instanceof T.Light) object.layers.enable(1) })
-  const { feed, pick, backing, stock, select } = build(scene)
+  const { feed, pick, backing, stock, select, paperBounds } = build(scene)
   select(model, shape, true)
   switchHousing = settled => {
     select(model, shape, settled)
@@ -1114,22 +1145,23 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
   let yaw = home
   let frame = 0
   const focus = new T.Vector3(0, 5.6, 0)
-  let rows: Rows = 1
-  let view = { left: 0, top: 0, width: 1, height: 1 }
+  let moving = false
   function sizeForeground() {
-    view = align(rows)
+    const view = align(moving ? new PaperBounds() : paperBounds(camera), moving)
     // Expand the already rounded backing store. Rounding after expansion
     // can shift the housing crop by a pixel at fractional device ratios.
     const width = Math.ceil(canvas.width * view.width), height = Math.ceil(canvas.height * view.height)
     if (foreground.width !== width || foreground.height !== height) {
       renderer.setSize(width, height, false)
     }
+    return view
   }
   let refreshCursor: (() => void) | undefined
   function render() {
     frame = 0
     camera.position.setFromSphericalCoords(65, Math.PI / 2 - .245, yaw).add(focus)
     camera.lookAt(focus)
+    const view = sizeForeground()
     const width = canvas.clientWidth, height = canvas.clientHeight
     camera.setViewOffset(width, height, -width * view.left, -height * view.top,
       width * view.width, height * view.height)
@@ -1172,7 +1204,6 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     // Even assigning the same dimensions clears the housing for a frame.
     if (canvas.width !== Math.floor(width * ratio)) canvas.width = Math.floor(width * ratio)
     if (canvas.height !== Math.floor(height * ratio)) canvas.height = Math.floor(height * ratio)
-    sizeForeground()
     camera.aspect = width / height
     camera.zoom = Math.min(1, camera.aspect / 1.25)
     camera.updateProjectionMatrix()
@@ -1217,10 +1248,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     // A fast pointer can tear before even one expanded render. Hide the
     // old pixels immediately, including when no buffer resize clears them.
     foreground.hidden = !feeds.length
-    const next = canvasRows(feeds)
-    const resized = rows !== next
-    rows = next
-    if (resized || rows === 'viewport') sizeForeground()
+    moving = feeds.some(f => f.moving)
     for (const roll of ['left', 'right'] as const) {
       const current = feeds.find(f => f.roll === roll)
       if (current) feed(current)
@@ -1230,7 +1258,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     // the displayed mesh and camera a step behind the tear simulation.
     // Returning to rest also clears the WebGL buffer when it shrinks.
     // Paint the resting mesh in that same frame.
-    if (feeds.some(f => f.paper) || resized) {
+    if (feeds.some(f => f.paper) || !feeds.length) {
       cancelAnimationFrame(frame)
       render()
     } else redraw()

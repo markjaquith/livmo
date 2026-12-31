@@ -136,7 +136,10 @@ try {
       if (visible(x, 0) || visible(x, height - 1)) throw Error('Paper reaches vertical crop boundary')
     }
     // Wound stock may extend beyond either side of the screen.
-    const y = Math.floor(height / 2)
+    const rect = canvas.getBoundingClientRect()
+    const stage = document.querySelector('#printer').getBoundingClientRect()
+    const centerY = stage.top + stage.height / 2
+    const y = Math.floor((rect.bottom - centerY) * height / rect.height)
     let start = 0, widest = 0, center = 0
     for (let x = 0; x < width; x++) {
       if (!visible(x, y)) start = x + 1
@@ -146,8 +149,7 @@ try {
       }
     }
     if (widest < 6) throw Error('No grabbable paper below the slot')
-    const rect = canvas.getBoundingClientRect()
-    return { x: rect.left + center / width * rect.width, y: rect.top + rect.height / 2 }
+    return { x: rect.left + center / width * rect.width, y: centerY }
   }
   const { x, y } = await grip()
   await page.mouse.move(x, y)
