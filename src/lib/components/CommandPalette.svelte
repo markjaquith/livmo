@@ -11,12 +11,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { EditorEngine } from '#lib/editor-engine.js';
-  import { extractTemplateVariables, parseStoredRichLines, tiptapDocFromLines, type LabelRecord } from '#lib/label.js';
+  import type { LabelRecord } from '#lib/label.js';
+  import type { LibraryEntry } from '#lib/label-library.js';
   import type { PrintHistorySummary } from '#lib/print-history.js';
 
   let { actions, library, engine, onOpen, onInspect }: {
     actions: Command[];
-    library: LabelRecord[];
+    library: LibraryEntry[];
     engine: EditorEngine;
     onOpen: (label: LabelRecord) => void;
     onInspect: (entry: PrintHistorySummary, entries: PrintHistorySummary[]) => void;
@@ -34,26 +35,12 @@
   let historyStatus = $state('');
   let selectedWithEnter = false;
 
-  function preview({ kind, contentJson, text, fontFamily }: LabelRecord) {
-    if (kind === 'label') return text;
-    let doc;
-    if (contentJson) {
-      try {
-        doc = JSON.parse(contentJson);
-      } catch {
-        // Fall back to legacy lines or plain text.
-      }
-    }
-    if (doc?.type !== 'doc') doc = tiptapDocFromLines(parseStoredRichLines(contentJson, text, fontFamily));
-    return extractTemplateVariables(doc).map((key) => `{{${key}}}`).join(' ') || text;
-  }
-
   const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
   let saved = $derived.by((): Command[] => {
     if (!open) return [];
-    return library.map((label) => ({
+    return library.map(({ label, preview }) => ({
       group: label.kind === 'label' ? 'Labels' : 'Templates',
-      id: `${label.kind}-${label.id}`, title: label.name, detail: preview(label),
+      id: `${label.kind}-${label.id}`, title: label.name, detail: preview,
       icon: label.kind === 'label' ? Tag : LayoutTemplate, hint: 'Open',
       run: () => onOpen(label)
     }));
