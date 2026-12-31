@@ -185,8 +185,11 @@
     {#if storageError}<p role="alert">{storageError}</p>{/if}
     <div class="actions">
       <Button class="shadow-[var(--control-shadow)] disabled:shadow-none" size="lg" disabled={!preview} onclick={apply}>Apply</Button>
-      <Button class="shadow-[var(--control-shadow)] disabled:shadow-none" size="lg" variant="outline" disabled={!choice} onclick={toggleFavorite} title={saved ? 'Remove from My Fonts' : 'Add to My Fonts'}>
-        {saved ? 'Remove' : 'Add'}
+      <Button class="shadow-[var(--control-shadow)] disabled:shadow-none" size="lg" variant="outline" disabled={!choice} aria-pressed={saved} onclick={toggleFavorite} title={saved ? 'Remove from My Fonts' : 'Add to My Fonts'}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill={saved ? '#d9480f' : 'none'} stroke={saved ? '#d9480f' : 'currentColor'} stroke-width="2" stroke-linejoin="round">
+          <path d="m12 2 3.1 6.4 7.1 1-5.1 5 1.2 7-6.3-3.3-6.3 3.3 1.2-7-5.1-5 7.1-1Z" />
+        </svg>
+        Favorite
       </Button>
     </div>
   </form>

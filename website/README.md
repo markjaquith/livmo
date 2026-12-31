@@ -27,9 +27,9 @@ one quantity setting, which resets to one after printing.
 
 Select text and open **Google Fonts…** beside Fit. Search by family, choose
 a match, then **Apply**. The sample updates automatically when you select
-a family or pause typing. **Add** saves the family under **My Fonts**
-in this browser’s font menu. **Remove** leaves saved
-labels unchanged. Search and saving favorites run locally. Preview and
+a family or pause typing. **Favorite** toggles the family under **My Fonts**
+in this browser’s font menu without changing saved labels or closing the
+picker. Search and saving favorites run locally. Preview and
 opening or editing a label that uses Google Fonts can contact
 `fonts.googleapis.com` and `fonts.gstatic.com`. Google sees the requested
 family, style and font subsets. Livmo matches Unicode ranges in the browser
