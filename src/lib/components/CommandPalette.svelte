@@ -255,13 +255,11 @@
   p { text-align: center; margin: 18px; font-size: 14px; }
   footer { gap: 18px; padding: 12px 18px; border-top: 1px solid var(--border); }
   footer span:last-child { margin-left: auto; }
-  @media (max-width: 1020px) {
-    .trigger { position: absolute; right: 80px; top: 28px; width: 44px; height: 44px; justify-content: center; }
+  @media (width < 1020px) {
+    .trigger { position: absolute; width: 44px; height: 44px; justify-content: center; }
     .trigger span, .trigger kbd { display: none; }
   }
-  @media (max-width: 760px) { .trigger { right: 74px; top: 22px; } }
   @media (max-width: 520px) {
-    .trigger { right: 70px; top: 18px; }
     dialog { margin-top: 3dvh; }
     .filters { gap: 0; padding: 0 5px 8px; justify-content: space-between; }
     .filters button { padding: 9px 5px; font-size: 12px; }

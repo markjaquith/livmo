@@ -285,10 +285,15 @@ test('desktop Search and theme controls align and share styling in both themes',
     await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
     await expect(page.locator('.tiptapProse')).toBeVisible();
     await page.mouse.move(0, 0);
-    const resting = await measure(search);
-    expect(resting.height).toBe(32);
-    expect(resting.iconCenter).toBe(resting.center);
-    expect(await measure(theme)).toEqual(resting);
+    for (const width of [1020, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(search.getByText('Search', { exact: true })).toBeVisible();
+      await expect(search.locator('kbd')).toBeVisible();
+      const resting = await measure(search);
+      expect(resting.height).toBe(32);
+      expect(resting.iconCenter).toBe(resting.center);
+      expect(await measure(theme)).toEqual(resting);
+    }
     await search.hover();
     const hovered = await measure(search);
     await theme.hover();
