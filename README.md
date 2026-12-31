@@ -157,6 +157,17 @@ curl -X POST http://127.0.0.1:9595/api/print \
 
 Setting `dryRun` to `false` submits a physical job on the left roll by default.
 
+### Preventing duplicate submissions
+
+The installed server accepts an optional `Idempotency-Key` header on `POST /api/print`, `/api/templates/print`, `/api/templates/:id/print` and `/api/history/:id/print`. Generate a fresh random UUID for each intended action. Keys are case-sensitive and must contain 1–128 ASCII letters, digits, `.`, `_`, `:` or `-`. Without a key, each request runs independently.
+
+If a response is lost, **never retry automatically**. Check history and physical output first: an interrupted transfer may have printed some or all copies. To recover a receipt, reuse the same key with the identical path, query string and body bytes, including JSON whitespace, within **48 hours of the first reservation**. All four routes share the same keys across restarts using the same SQLite database. After expiry, database replacement or backup restoration, a repeated request may print again. Expired reservations are removed on the next keyed request.
+
+- A successful replay returns the original quantity, slot, stock ID, dry-run flag and any history ID or warning. It skips printing and stock checks, even after roll changes or deletion of a template or history entry. Deleted entries stay deleted. Dry runs replay the original preview paths without regenerating files.
+- The reservation table stores hashes of the key and request plus a limited success receipt. It omits request content, template metadata, command output and physical job paths. Normal print history is described below.
+- Invalid keys return `400`. Changed requests, in-progress jobs and uncertain outcomes return `409`. Even validation errors consume the reservation. Use a fresh key for a corrected request.
+- A reservation failure returns `503` without starting a new job. If saving the receipt fails after submission, the original success stands and the reservation blocks another submission.
+
 ## Print history
 
 Successful print submissions are archived from this version onward; existing saved labels are not backfilled as prints. Recents shows the last two submissions and All lists the latest 200. Each entry records the quantity printed, so a three-copy job is one history entry with quantity 3. Older archives are retained rather than deleted.

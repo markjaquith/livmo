@@ -16,6 +16,18 @@ function backups(dir: string) {
   return readdirSync(dir).filter(name => name.includes('.backup-')).map(name => join(dir, name));
 }
 
+test('direct initialization creates private database directories and leaves existing ones alone', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'livmo-migration-'));
+  try {
+    const parent = join(dir, 'new');
+    expect(initialize(join(parent, 'labels.sqlite')).status).toBe(0);
+    expect(statSync(parent).mode & 0o777).toBe(0o700);
+    const mode = statSync(dir).mode;
+    expect(initialize(join(dir, 'labels.sqlite')).status).toBe(0);
+    expect(statSync(dir).mode).toBe(mode);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('production initialization adds history without changing legacy saved labels', () => {
   const dir = mkdtempSync(join(tmpdir(), 'livmo-migration-'));
   const path = join(dir, 'legacy.sqlite');
@@ -51,7 +63,7 @@ test('production initialization adds history without changing legacy saved label
     } finally { before.close(); }
     const db = new Database(path, { readonly: true });
     try {
-      expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 2 });
+      expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 3 });
       expect(db.query('SELECT * FROM labels').all()).toEqual([{
         id: 9, name: 'WAL Label', text: '{{text}}', font_family: 'Helvetica-Bold',
         created_at: 'original-created', updated_at: 'original-updated', kind: 'label', content_json: null
@@ -79,6 +91,20 @@ test('version one upgrades both rolls once and preserves subsequent assignments'
   } finally { db.close(); }
 });
 
+test('version two gains reservations without resetting stock assignments', () => {
+  const db = new Database(':memory:');
+  try {
+    db.exec(`CREATE TABLE roll_stock (slot TEXT PRIMARY KEY, stock_id TEXT NOT NULL);
+      INSERT INTO roll_stock VALUES ('Left','30330'), ('Right','30252');
+      PRAGMA user_version = 2`);
+    migrate(db);
+    expect(db.query('SELECT * FROM print_requests').all()).toEqual([]);
+    expect(db.query('SELECT * FROM roll_stock ORDER BY slot').all()).toEqual([
+      {slot:'Left', stock_id:'30330'}, {slot:'Right', stock_id:'30252'}
+    ]);
+  } finally { db.close(); }
+});
+
 test('empty databases and populated memory databases need no backup', () => {
   const dir = mkdtempSync(join(tmpdir(), 'livmo-migration-'));
   const memory = new Database(':memory:');
@@ -90,7 +116,7 @@ test('empty databases and populated memory databases need no backup', () => {
     expect(backups(dir)).toEqual([]);
     memory.exec('CREATE TABLE extra (id INTEGER)');
     migrate(memory);
-    expect(memory.query('PRAGMA user_version').get()).toEqual({ user_version: 2 });
+    expect(memory.query('PRAGMA user_version').get()).toEqual({ user_version: 3 });
   } finally {
     memory.close();
     rmSync(dir, { recursive: true, force: true });

@@ -1,6 +1,7 @@
+import { idempotentPrint } from '#lib/server/print-idempotency.js';
 import { labelById, printQuantity, printSlot, printTemplate, templateById } from '#lib/server/template-print.js';
 
-export async function POST({ params, request, url }) {
+export const POST = idempotentPrint(async ({ params, request, url }) => {
   const body = await request.json();
   const id = Number(params.id);
   const values = body.values ?? {};
@@ -20,4 +21,4 @@ export async function POST({ params, request, url }) {
   const result = await printTemplate(template, values, Boolean(dryRun), quantity, slot, undefined, body.stockId);
   if ('error' in result) return Response.json(result, { status: 400 });
   return Response.json(result);
-}
+});
