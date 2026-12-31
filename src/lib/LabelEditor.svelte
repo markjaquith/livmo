@@ -42,11 +42,12 @@
   const printSlotStorageKey = 'livmo-print-slot';
   const printQuantityStorageKey = 'livmo-print-quantity';
 
-  let { data, engine, printerPanel, printerSelector, virtualPrinter, tryPrinter, fontPicker }: {
+  let { data, engine, printerPanel, printerSelector, virtualPrinter, tryPrinter, fontPicker, myFonts = [] }: {
     engine: EditorEngine;
     printerPanel?: Snippet<[boolean]>;
     printerSelector?: Snippet<[boolean]>;
     fontPicker?: Snippet<[Editor, RichLine[], () => void]>;
+    myFonts?: { id: string; label: string }[];
     tryPrinter?: () => void;
     virtualPrinter?: VirtualPrinter;
     data: { labels: LabelRecord[]; selectedLabelId: number | null; selectedTemplateId: number | null; newLabel: boolean; historyEntry?: PrintHistoryEntry | null }
@@ -1088,14 +1089,21 @@
         <button class={{ active: editorVersion >= 0 && editor?.isActive('bold') }} type="button" onclick={() => editor?.chain().focus().toggleBold().run()} disabled={!editor} aria-label="Bold">B</button>
         <button class={{ active: editorVersion >= 0 && editor?.isActive('italic') }} type="button" onclick={() => editor?.chain().focus().toggleItalic().run()} disabled={!editor} aria-label="Italic"><em>I</em></button>
         <select class={{ localFonts: !!engine.requestLocalFonts || !!fontPicker }} value={activeFont} onchange={(event) => setEditorFont(event.currentTarget.value)} disabled={!editor} aria-label="Font family">
-          {#if activeGoogleFamily}
+          {#if activeGoogleFamily && !myFonts.some(font => font.id === activeFont)}
             <option value={activeFont}>Google · {activeGoogleFamily}</option>
           {/if}
-          <optgroup label="Curated">
+          <optgroup label="Basic">
             {#each richTextFonts as font (font.id)}
               <option value={font.id}>{font.label}</option>
             {/each}
           </optgroup>
+          {#if myFonts.length}
+            <optgroup label="My Fonts">
+              {#each myFonts as font (font.id)}
+                <option value={font.id}>{font.label}</option>
+              {/each}
+            </optgroup>
+          {/if}
           {#if additionalFonts.length > 0}
             <optgroup label="System fonts">
               {#each additionalFonts as font (font)}

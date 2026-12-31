@@ -4,12 +4,15 @@
   import VirtualPanel from '../../VirtualPanel.svelte';
   import ModelTabs from '../../ModelTabs.svelte';
   import GoogleFonts from '../../GoogleFonts.svelte';
+  import { alias } from '../../google-fonts';
   import type { VirtualPrinter } from '../../../../src/lib/editor-engine.js';
 
   let virtualPrinter = $state.raw<VirtualPrinter>();
   let feeding = $state(false);
   let simulator = $state<VirtualPanel>()!;
   let clear = $state<HTMLButtonElement>()!;
+  let favorites = $state.raw<string[]>([]);
+  const myFonts = $derived(favorites.map(name => ({ id: alias(name), label: `Google · ${name}` })));
 
   async function start() {
     const [{ default: Editor }, { browserEngine }] = await Promise.all([
@@ -37,9 +40,9 @@
     <span>Opening your labels…</span>
   </div>
 {:then app}
-    <app.Editor data={app.data} engine={app.engine} {virtualPrinter} tryPrinter={() => simulator.start()}>
+    <app.Editor data={app.data} engine={app.engine} {virtualPrinter} {myFonts} tryPrinter={() => simulator.start()}>
       {#snippet fontPicker(editor, lines, refresh)}
-        <GoogleFonts {editor} {lines} {refresh} />
+        <GoogleFonts {editor} {lines} {refresh} bind:favorites />
       {/snippet}
       {#snippet printerSelector(disabled: boolean)}
         <ModelTabs disabled={disabled || feeding} />

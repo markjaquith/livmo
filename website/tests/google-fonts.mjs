@@ -67,6 +67,8 @@ try {
   assert.ok(await select.locator('option').count() > 1900);
   await search.fill('lObSTer');
   assert.equal(await select.inputValue(), 'Lobster');
+  await button('Add to My Fonts').click();
+  await button('Remove from My Fonts').waitFor();
   assert.deepEqual(requests, []);
   await search.press('Enter');
   await page.locator('dialog[open] .sample span').waitFor();
@@ -77,7 +79,11 @@ try {
   await edit.locator('[style*="LivmoGoogle_Lobster"]').waitFor();
   await edit.selectText();
   const picker = page.getByLabel('Font family', { exact: true });
+  const favorite = picker.locator('optgroup[label="My Fonts"] option[value="LivmoGoogle_Lobster"]');
   await picker.waitFor();
+  assert.equal(await picker.locator('optgroup[label="Basic"] option').count(), 3);
+  assert.equal(await favorite.count(), 1);
+  assert.equal(await picker.locator('option[value="LivmoGoogle_Lobster"]').count(), 1);
   assert.equal(await picker.inputValue(), 'LivmoGoogle_Lobster');
   assert.equal(await picker.locator('option:checked').innerText(), 'Google · Lobster');
   assert.equal(await picker.locator('option[value="Lobster"]').count(), 1);
@@ -85,6 +91,17 @@ try {
   await button('Save').click();
   await page.getByText('Font example', { exact: true }).first().waitFor();
   await page.reload();
+  await edit.locator('[style*="LivmoGoogle_Lobster"]').waitFor();
+  await edit.selectText();
+  await favorite.waitFor({ state: 'attached' });
+  await picker.selectOption('Helvetica');
+  await edit.selectText();
+  await picker.selectOption('LivmoGoogle_Lobster');
+  await edit.selectText();
+  await button('Google Fonts…').click();
+  await button('Remove from My Fonts').click();
+  await button('Cancel').click();
+  assert.equal(await favorite.count(), 0);
   await edit.locator('[style*="LivmoGoogle_Lobster"]').waitFor();
   await button('Connect Printer').click();
   await print.click();
@@ -139,6 +156,7 @@ try {
   offline = true;
   await page.reload();
   await page.getByText(/Couldn’t load Lobster/).first().waitFor();
+  assert.equal(await favorite.count(), 0);
   await button('Connect Printer').click();
   await print.click();
   await page.locator('.toast').filter({ hasText: /Couldn’t load Lobster/ }).waitFor();

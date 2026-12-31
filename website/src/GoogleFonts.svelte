@@ -1,15 +1,45 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { Editor } from '@tiptap/core';
   import type { RichLine } from '../../src/lib/label';
   import { alias, families, googleFamily, isGoogleFont, prepareFonts } from './google-fonts';
 
-  let { editor, lines, refresh }: { editor: Editor; lines: RichLine[]; refresh: () => void } = $props();
+  let { editor, lines, refresh, favorites = $bindable() }: {
+    editor: Editor; lines: RichLine[]; refresh: () => void; favorites: string[];
+  } = $props();
   let dialog: HTMLDialogElement;
   let opened = $state(false);
   let query = $state('');
   let filter = $derived(query.trim().toLowerCase());
   let matches = $derived(families.filter(name => name.toLowerCase().includes(filter)));
   let choice = $state('');
+  const storageKey = 'livmo-google-favorites';
+  const saved = $derived(favorites.includes(choice));
+  let storageError = $state('');
+
+  onMount(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+      if (Array.isArray(stored)) {
+        const names = new Set(stored);
+        favorites = families.filter(name => names.has(name));
+      }
+    } catch {
+      // A missing or unreadable list must not prevent editing.
+    }
+  });
+
+  function toggleFavorite() {
+    const next = saved ? favorites.filter(name => name !== choice)
+      : [...favorites, choice].sort((a, b) => a.localeCompare(b));
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+      favorites = next;
+      storageError = '';
+    } catch {
+      storageError = 'Couldn’t update My Fonts. Allow site storage and try again.';
+    }
+  }
   let sample = $state('');
   let bold = $state(false);
   let italic = $state(false);
@@ -40,7 +70,7 @@
   function choose(name: string) {
     attempt++;
     choice = name;
-    preview = error = '';
+    preview = error = storageError = '';
     loading = false;
   }
 
@@ -94,6 +124,10 @@
         <option value={name}>{name}</option>
       {/each}
     </select>
+    <button type="button" disabled={!choice} onclick={toggleFavorite}>
+      {saved ? 'Remove from My Fonts' : 'Add to My Fonts'}
+    </button>
+    {#if storageError}<p role="alert">{storageError}</p>{/if}
     <div class="sample" role="status">
       {#if preview}
         <span style:font-family={preview} style:font-weight={bold ? 700 : 400} style:font-style={italic ? 'italic' : 'normal'}>{sample}</span>

@@ -26,7 +26,9 @@ one quantity setting, which resets to one after printing.
 ### Google Fonts in `/print`
 
 Select text and open **Google Fonts…** beside Fit. Search by family, choose
-a match, then **Preview** and **Apply**. Search runs locally. Preview and
+a match, then **Preview** and **Apply**. **Add to My Fonts** saves the
+family in this browser’s font menu. **Remove from My Fonts** leaves saved
+labels unchanged. Search and saving favorites run locally. Preview and
 opening or editing a label that uses Google Fonts can contact
 `fonts.googleapis.com` and `fonts.gstatic.com`. Google sees the requested
 family, style and font subsets. Livmo matches Unicode ranges in the browser
