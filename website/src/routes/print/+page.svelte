@@ -3,6 +3,7 @@
   import '../../../../src/lib/editor.css';
   import VirtualPanel from '../../VirtualPanel.svelte';
   import ModelTabs from '../../ModelTabs.svelte';
+  import GoogleFonts from '../../GoogleFonts.svelte';
   import type { VirtualPrinter } from '../../../../src/lib/editor-engine.js';
 
   let virtualPrinter = $state.raw<VirtualPrinter>();
@@ -37,6 +38,9 @@
   </div>
 {:then app}
     <app.Editor data={app.data} engine={app.engine} {virtualPrinter} tryPrinter={() => simulator.start()}>
+      {#snippet fontPicker(editor, lines, refresh)}
+        <GoogleFonts {editor} {lines} {refresh} />
+      {/snippet}
       {#snippet printerSelector(disabled: boolean)}
         <ModelTabs disabled={disabled || feeding} />
       {/snippet}

@@ -2,7 +2,8 @@ import { openDB, type DBSchema } from 'idb';
 import type { EditorEngine, PrinterStatus } from '../../src/lib/editor-engine.js';
 import { normalizeRichFont, richTextFonts, type LabelRecord } from '../../src/lib/label.js';
 import type { PrintHistoryEntry, PrintHistorySummary } from '../../src/lib/print-history.js';
-import { connectWebUSB, rasterize30252 } from '../../src/lib/webusb.js';
+import { connectWebUSB } from '../../src/lib/webusb.js';
+import { googleFamily, isGoogleFont, rasterizeHosted } from './google-fonts';
 
 type Snapshot = Omit<PrintHistoryEntry, 'id'> & { preview: string; dots: Uint8Array };
 interface Library extends DBSchema {
@@ -24,7 +25,7 @@ function localFontAccess(): Pick<EditorEngine, 'fonts' | 'requestLocalFonts'> {
       if (typeof face.family !== 'string') continue;
       const family = face.family.trim().normalize().replace(/\s+/g, ' ');
       const key = family.toLowerCase();
-      if (!family || family.startsWith('.') || family.includes('"') || seen.has(key) || normalizeRichFont(family) !== family) continue;
+      if (!family || family.startsWith('.') || isGoogleFont(family) || family.includes('"') || seen.has(key) || normalizeRichFont(family) !== family) continue;
       seen.add(key);
       families.push(family);
     }
@@ -84,6 +85,7 @@ export async function browserEngine(): Promise<EditorEngine> {
 
   return {
     kind: 'webusb',
+    googleFamily,
     ...localFontAccess(),
     async connect(onDisconnect) {
       const selected = await connectWebUSB();
@@ -133,7 +135,7 @@ export async function browserEngine(): Promise<EditorEngine> {
     remove: id => db.delete('labels', id),
     async print(job) {
       if (job.dryRun) throw new Error('Dry runs require the installed app.');
-      const { dots, canvas } = await rasterize30252(job);
+      const { dots, canvas } = await rasterizeHosted(job);
       const { text, name, content, fitMode, source, quantity, slot } = job;
       return submit({
         text, content, fitMode, source, quantity, slot, name: name.trim() || text.slice(0, 40),
