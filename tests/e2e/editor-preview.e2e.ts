@@ -12,6 +12,33 @@ test.beforeEach(async ({ page }) => {
   await page.locator('.tiptapProse').click();
 });
 
+test('blank label accepts clicks across the stock and starts at the first character size', async ({ page }) => {
+  const editor = page.locator('.tiptapProse');
+  const label = page.locator('.labelPreview');
+  const { width, height } = (await label.boundingBox())!;
+  const line = () => editor.locator('p').evaluate(p => [parseFloat(getComputedStyle(p).fontSize), p.getBoundingClientRect().height]);
+  const initial = await line();
+  expect(initial[1]).toBeGreaterThan(height * 0.7);
+  for (const [x, y] of [[width / 2, height * 0.28], [width / 2, height * 0.64], [8, 8], [width - 8, height - 8]]) {
+    await page.locator('.titleInput').focus();
+    await label.click({ position: { x, y } });
+    await expect(editor).toBeFocused();
+    await page.keyboard.type('A');
+    await expect(editor).toHaveText('A');
+    expect(await line()).toEqual(initial);
+    await page.keyboard.press('Backspace');
+    await expect(editor).toHaveText('');
+    expect(await line()).toEqual(initial);
+  }
+  await page.getByRole('combobox', { name: /^Fit/ }).selectOption('none');
+  await label.click({ position: { x: 10, y: 10 } });
+  await expect(editor).toBeFocused();
+  const fixed = await line();
+  expect(fixed[1]).toBeLessThan(initial[1]);
+  await page.keyboard.type('A');
+  expect(await line()).toEqual(fixed);
+});
+
 async function recordMeasurements(page: Page) {
   const calls = await page.evaluateHandle(() => {
     const measured: string[] = [];

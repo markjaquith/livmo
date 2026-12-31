@@ -169,8 +169,17 @@
   // The stock profile is portrait; the editable label is landscape.
   const previewWidth = $derived(labelStock.pageWidth * previewScale);
   const previewHeight = $derived(labelStock.pageHeight * previewScale);
-  let fontSize = $derived(previewTextLayout.fontSize);
-  let lineHeight = $derived(previewTextLayout.lineHeight * (previewWidth / labelStock.widthPt));
+  // Print layout omits blank paragraphs. Size the initial caret like the first
+  // character without adding any text to the document or print preview.
+  const blankLabel = $derived(!previewTextLayout.lines.length && Array.isArray(content.content) && content.content.length === 1);
+  const editorLayout = $derived(blankLabel ? getLabelTextLayout({ text: 'M', fitMode, stockId }) : previewTextLayout);
+
+  function focusBlankLabel(event: PointerEvent) {
+    if (!blankLabel || !editor?.isEditable || event.button !== 0) return;
+    if (event.target instanceof Node && editor.view.dom.contains(event.target)) return;
+    event.preventDefault();
+    editor.view.focus();
+  }
   let canPrint = $derived(printerStatus.ok && printerStatus.status !== 'Disconnected');
   let singleRoll = $derived(printerStatus.rollCount === 1 || printerStatus.slots?.length === 1);
   let showRollSelector = $derived(!singleRoll && printerStatus.slots?.length !== 0);
@@ -1403,12 +1412,14 @@
         <div
           class="labelPreview absolute top-1/2 left-1/2 origin-center -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[14px] border border-[#111827] bg-white shadow-[0_20px_60px_var(--label-shadow)]"
           role="group" aria-label="Label preview"
+          style:cursor={blankLabel ? 'text' : undefined}
+          onpointerdown={focusBlankLabel}
           onpointerenter={() => clearTimeout(releaseTimer)} onpointerleave={leaveFormattingArea}
           style:width={`${previewHeight}px`}
           style:height={`${previewWidth}px`}
           style:--preview-point={`${previewWidth / labelStock.widthPt}px`}
-          style:--font-size={`${fontSize * (previewWidth / labelStock.widthPt)}px`}
-          style:--line-height={`${lineHeight}px`}
+          style:--font-size={`${editorLayout.fontSize * (previewWidth / labelStock.widthPt)}px`}
+          style:--line-height={`${editorLayout.lineHeight * (previewWidth / labelStock.widthPt)}px`}
           style:--safe-left={`${safe.left * previewWidth / labelStock.widthPt}px`}
           style:--safe-right={`${safe.right * previewWidth / labelStock.widthPt}px`}
           style:--safe-top={`${safe.top * previewWidth / labelStock.widthPt}px`}
