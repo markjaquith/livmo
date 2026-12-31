@@ -1475,6 +1475,16 @@
 </div>
 
 <style>
+  .titleBlock {
+    /* Match the title input's left padding and border in every state. */
+    --title-inset: calc(0.5rem + 1px);
+  }
+
+  @media (width < 1020px) {
+    /* Keep the full gap between the menu button and the input. */
+    .titleActions { padding-left: var(--title-inset); }
+  }
+
   .topBar :global(.trigger.headerControl) {
     top: 0;
     right: 0;
@@ -1498,6 +1508,7 @@
   }
 
   @media (width >= 1020px) {
+    .titleInput { margin-left: calc(-1 * var(--title-inset)); }
     .topBar :global(.trigger.headerControl) { position: static; }
     .topBar :global(.headerControl) { height: 32px; }
   }
