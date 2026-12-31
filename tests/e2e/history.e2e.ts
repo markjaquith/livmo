@@ -187,6 +187,13 @@ test('closing a pending snapshot then reopening All resets detail loading and ig
 
 test('reprinting a history item uses its frozen archive and one copy', async ({ page }) => {
   let payload: unknown;
+  const refreshes: string[] = [];
+  await page.route('**/api/history?*', route => {
+    if (!payload) return route.fallback();
+    refreshes.push(new URL(route.request().url()).search);
+    const newest = { ...entries[0], id: 206, name: 'New reprint' };
+    return route.fulfill({ json: { entries: [newest, ...entries.slice(0, 199)] } });
+  });
   await page.route('**/api/history/205/print', (route) => {
     payload = route.request().postDataJSON();
     return route.fulfill({ json: { ok: true } });
@@ -196,7 +203,32 @@ test('reprinting a history item uses its frozen archive and one copy', async ({ 
   const dialog = page.getByRole('dialog', { name: 'Print history', exact: true });
   await dialog.getByRole('button', { name: 'Reprint 1 label' }).click();
   await expect(dialog.getByText('1 label submitted.', { exact: true })).toBeVisible();
+  await expect(dialog.locator('.historyEntry').first()).toContainText('New reprint');
+  await expect(page.locator('.recentPrint')).toHaveCount(2);
+  await expect(page.locator('.recentPrint').first()).toContainText('New reprint');
+  expect(refreshes).toEqual(['?limit=200']);
   expect(payload).toEqual({ quantity: 1, slot: 'Left' });
+});
+
+test('a delayed dialog list cannot replace the newer reprint refresh', async ({ page }) => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await page.route('**/api/history?limit=200', async route => {
+    await promise;
+    await route.fulfill({ json: { entries: [] } });
+  }, { times: 1 });
+  await page.goto('/new');
+  const opening = page.waitForRequest('**/api/history?limit=200');
+  await page.locator('.recentPrint').first().click();
+  const request = await opening;
+  const dialog = page.getByRole('dialog', { name: 'Print history', exact: true });
+  try {
+    await dialog.getByRole('button', { name: 'Reprint 1 label' }).click();
+    await expect(dialog.locator('.historyEntry')).toHaveCount(200);
+  } finally {
+    resolve();
+  }
+  await (await request.response())?.finished();
+  await expect(dialog.locator('.historyEntry')).toHaveCount(200);
 });
 
 test('a single roll replaces the archived Right slot while history is open', async ({ page }) => {
@@ -265,7 +297,8 @@ test('accepted reprint stays successful when refreshing history fails', async ({
   await dialog.getByRole('button', { name: 'Reprint 1 label' }).click();
   await expect(dialog.getByRole('status')).toHaveText('1 label submitted.');
   await expect(dialog.getByRole('button', { name: 'Reprint 1 label' })).toBeEnabled();
-  await expect.poll(() => failedRefreshes).toBeGreaterThanOrEqual(2);
+  await expect(page.locator('.historySection [role="alert"]')).toContainText('History could not be loaded');
+  expect(failedRefreshes).toBe(1);
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText(/Reprint failed/)).toHaveCount(0);
   expect(printRequests).toBe(1);

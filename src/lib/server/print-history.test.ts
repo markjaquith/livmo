@@ -5,6 +5,38 @@ import { createPrintHistoryRepository } from './print-history';
 const snapshot = () => ({ name: 'Old template', text: 'Hello Ada', content: { type: 'doc', content: [] }, fitMode: 'shrink' as const, quantity: 3, slot: 'Right' as const, sourceKind: 'template' as const, source: { kind: 'template' as const, id: 7, name: 'Old template', updatedAt: 'version-one', content: { type: 'doc', content: [{ type: 'text', text: 'Hello {{name}}' }] }, values: { name: 'Ada' } }, svg: Buffer.from('<svg>old</svg>'), pdf: Buffer.from('%PDF-frozen') });
 
 describe('immutable print archive', () => {
+ test('summaries preserve optional stock IDs and exclude nested snapshots', () => {
+  const db = new Database(':memory:');
+  const repo = createPrintHistoryRepository(db);
+  const printedAt = '2026-01-01T00:00:00.000Z';
+  const input = {...snapshot(), printedAt};
+  input.source.values.name = 'x'.repeat(100_000);
+  const legacy = repo.pending(input);
+  const current = repo.pending({...input, stockId:'custom'});
+  repo.submitted(legacy);
+  repo.submitted(current);
+  const summary = {name:'Old template', text:'Hello Ada', quantity:3, slot:'Right', printedAt, sourceKind:'template'};
+  expect(repo.list()).toStrictEqual([{...summary, id:current, stockId:'custom'}, {...summary, id:legacy}]);
+  expect(repo.get(current)?.source).toEqual(input.source);
+  db.close();
+ });
+ test('single artifact reads skip the other blob and the snapshot', () => {
+  const db = new Database(':memory:');
+  const repo = createPrintHistoryRepository(db);
+  const id = repo.pending(snapshot());
+  expect(repo.artifact(id, 'svg')).toBeNull();
+  repo.submitted(id);
+  // SQLite raises a malformed JSON error if any unrequested column is evaluated.
+  db.exec('ALTER TABLE print_history RENAME TO archive');
+  for (const kind of ['svg', 'pdf'] as const) {
+   const other = kind === 'svg' ? 'pdf' : 'svg';
+   db.exec(`CREATE VIEW print_history AS SELECT id, status, printed_at, ${kind},
+    json_extract('invalid', '$') AS ${other}, json_extract('invalid', '$') AS entry_json FROM archive`);
+   expect(Buffer.from(repo.artifact(id, kind)!)).toEqual(snapshot()[kind]);
+   db.exec('DROP VIEW print_history');
+  }
+  db.close();
+ });
  test('caps listing at 200 newest entries without deleting older archives', () => {
   const db = new Database(':memory:'); const repo = createPrintHistoryRepository(db);
   for (let i=0;i<205;i++) { const id=repo.pending({...snapshot(),printedAt:'2026-01-01T00:00:00.000Z'});repo.submitted(id); }
