@@ -311,6 +311,19 @@ try {
   await print.click();
   await page.waitForFunction(() => window.printSvg);
   assert.match(await page.evaluate(() => window.printSvg), /font-family="LivmoGoogle_Roboto" font-weight="700" font-style="italic">One/);
+  await button('Google Fonts…').click();
+  await search.fill('Lobster');
+  await select.focus();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await select.inputValue(), 'Lobster Two');
+  await dialog.locator('.specimens[style*="LivmoGoogle_Lobster_Two"]').waitFor();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await select.inputValue(), 'Lobster Two');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await select.inputValue(), 'Lobster');
+  await samples.first().waitFor();
+  assert.equal(await samples.first().evaluate(el => getComputedStyle(el).fontFamily), 'LivmoGoogle_Lobster');
+  assert.ok(await select.evaluate(el => el === document.activeElement));
   assert.deepEqual(errors, []);
   console.log('Hosted Google Fonts passed');
 } finally {

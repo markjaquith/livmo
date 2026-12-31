@@ -107,6 +107,15 @@
     if (!matches.includes(choice)) choose(filter ? matches[0] ?? '' : '', true);
   }
 
+  function stepFamily(event: KeyboardEvent) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const index = matches.indexOf(choice);
+    const next = matches[index + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (next) choose(next);
+  }
+
   function open() {
     const { from, to } = editor.state.selection;
     selection = { from, to };
@@ -204,7 +213,7 @@
     </div>
     <span role="status">{matches.length} {matches.length === 1 ? 'family' : 'families'}</span>
     <div class="family">
-      <select aria-label="Google font family" value={choice} disabled={!matches.length}
+      <select aria-label="Google font family" value={choice} disabled={!matches.length} onkeydown={stepFamily}
         onchange={event => choose(event.currentTarget.value)}>
         {#if !choice}<option value="" disabled>{matches.length ? 'Choose a family' : 'No matches'}</option>{/if}
         {#each opened ? matches : [] as name (name)}
