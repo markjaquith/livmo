@@ -3,6 +3,38 @@ import { expect, test } from '@playwright/test';
 const idle = { ok: true, status: 'Idle', jobCount: 0 };
 const twin = { ...idle, model: 'LabelWriter 450 Twin Turbo', rollCount: 2, slots: ['Left', 'Right'] };
 
+test('preview uses a shared zoom on a large desktop and fits narrow screens', async ({ page }) => {
+  await page.setViewportSize({width:1800, height:1200});
+  let Left = '30252';
+  await page.route('**/api/printer/status', route => route.fulfill({json:{...twin, rolls:{Left, Right:'30252'}}}));
+  await page.route('**/api/printer/rolls', route => {
+    Left = route.request().postDataJSON().stockId;
+    return route.fulfill({json:{Left, Right:'30252'}});
+  });
+  await page.goto('/new');
+  const label = page.locator('.labelPreview');
+  const picker = page.locator('.previewMeta');
+  await page.locator('.tiptap').fill('Example');
+  await expect.poll(async () => (await label.boundingBox())!.width).toBeGreaterThan(1100);
+  const scale = (await label.boundingBox())!.width / 1050;
+  for (const [sku, length, width] of [
+    ['30321',1046,422], ['30330',600,225], ['30336',638,300],
+    ['30323',1191,638], ['30256',1200,694]
+  ] as const) {
+    await picker.click();
+    await page.getByRole('menuitemradio', {name:new RegExp(sku)}).click();
+    await expect(picker).toContainText(sku);
+    const box = (await label.boundingBox())!;
+    expect(box.width).toBeCloseTo(length * scale, 0);
+    expect(box.height).toBeCloseTo(width * scale, 0);
+    await expect(label).toBeInViewport({ratio:1});
+  }
+  await page.setViewportSize({width:390, height:840});
+  await expect.poll(async () => (await label.boundingBox())!.width).toBeCloseTo(380, 0);
+  await expect(label).toBeInViewport({ratio:1});
+  await expect(page.locator('.tiptap')).toHaveText('Example');
+});
+
 test('independent stocks persist and frozen jobs require matching paper', async ({ page, request }) => {
   await page.goto('/new');
   const picker = page.getByRole('button', {name: /Label size for/});

@@ -90,11 +90,15 @@
   let requestingFonts = $state(false);
   let editorElement = $state<HTMLElement | null>(null);
   let editPreviewElement = $state<HTMLElement | null>(null);
+  let previewToolbar: HTMLDivElement;
+  let printControls: HTMLDivElement;
   let bubbleMenuElement = $state<HTMLElement | null>(null);
   let formattingDismissed = false;
   let editor = $state<Editor | null>(null);
   let editorVersion = $state(0);
-  let previewScale = $state(1);
+  let previewScale = $state(0.7);
+  const longestPage = Math.max(...stocks.map(s => s.pageHeight));
+  const widestPage = Math.max(...stocks.map(s => s.pageWidth));
   let templateValues = $state<Record<string, string>>({});
   let fitMode = $state<LabelFitMode>('auto');
   let theme = $state<'light' | 'dark'>('light');
@@ -149,8 +153,9 @@
   let text = $derived(plainTextFromLines(textLayout.lines));
   let previewText = $derived(plainTextFromLines(previewTextLayout.lines));
   let hasLabelName = $derived(name.trim().length > 0);
-  let previewWidth = $derived(240);
-  let previewHeight = $derived(previewWidth * (labelStock.heightPt / labelStock.widthPt));
+  // The stock profile is portrait; the editable label is landscape.
+  const previewWidth = $derived(labelStock.pageWidth * previewScale);
+  const previewHeight = $derived(labelStock.pageHeight * previewScale);
   let fontSize = $derived(previewTextLayout.fontSize);
   let lineHeight = $derived(previewTextLayout.lineHeight * (previewWidth / labelStock.widthPt));
   let printerStatus = $derived(virtualPrinter?.status ?? physicalStatus);
@@ -305,16 +310,27 @@
 
   function updatePreviewScale() {
     if (!editPreviewElement) return;
-    const bounds = editPreviewElement.getBoundingClientRect();
     const styles = getComputedStyle(editPreviewElement);
     const paddingX = (Number.parseFloat(styles.paddingLeft) || 0) + (Number.parseFloat(styles.paddingRight) || 0);
-    const paddingY = (Number.parseFloat(styles.paddingTop) || 0) + (Number.parseFloat(styles.paddingBottom) || 0);
     const availableWidth = Math.max(0, editPreviewElement.clientWidth - paddingX);
-    const availableHeight = Math.max(0, window.innerHeight - bounds.top - 180 - paddingY);
-    const visualWidth = Math.max(previewWidth, previewHeight);
-    const visualHeight = previewWidth;
-    const nextScale = Math.min(1, availableWidth / visualWidth, Math.max(0.42, availableHeight / visualHeight));
-    previewScale = Number.isFinite(nextScale) ? nextScale : 1;
+    if (!availableWidth) return;
+    const gap = parseFloat(styles.rowGap);
+    const top = previewToolbar.getBoundingClientRect().bottom + window.scrollY + gap;
+    let footer = printControls.offsetHeight + parseFloat(getComputedStyle(printControls).bottom);
+    const picker = editPreviewElement.querySelector<HTMLElement>('.previewMeta');
+    const tryButton = printControls.querySelector<HTMLElement>('.tryPrinter');
+    if (tryButton && picker && tryButton.getBoundingClientRect().left < picker.getBoundingClientRect().right + gap) {
+      footer += printControls.getBoundingClientRect().top - tryButton.getBoundingClientRect().top;
+    }
+    const pickerSpace = (picker?.offsetHeight ?? 32) + 2 * gap;
+    // Keep a usable editing surface even with the keyboard or simulator open.
+    const availableHeight = Math.max(240, window.innerHeight - top - footer - pickerSpace);
+    // Use one zoom for every stock on roomy screens. On narrow screens let
+    // short labels use the available width so the editing target stays legible.
+    const sharedScale = Math.min(availableWidth / longestPage, availableHeight / widestPage);
+    const maxLabelWidth = longestPage * sharedScale;
+    const readableScale = Math.min(maxLabelWidth / labelStock.pageHeight, 760 / stock().pageHeight);
+    previewScale = Math.max(sharedScale, readableScale);
   }
 
   $effect(() => {
@@ -328,6 +344,7 @@
     templateVariables;
     templateValues;
     previewTextLayout;
+    previewScale;
     refreshTemplatePreview();
     updatePreviewScale();
   });
@@ -587,6 +604,7 @@
     if (engine.kind === 'webusb') window.addEventListener('storage', refreshPrinterStatus);
     const previewResizeObserver = new ResizeObserver(updatePreviewScale);
     if (editPreviewElement) previewResizeObserver.observe(editPreviewElement);
+    previewResizeObserver.observe(printControls);
     window.addEventListener('resize', updatePreviewScale);
     updatePreviewScale();
     if (editorElement) {
@@ -1185,10 +1203,10 @@
       class="editPreview flex w-full min-w-0 flex-col items-center justify-center gap-[14px] bg-transparent p-[18px] max-[760px]:justify-start max-[760px]:gap-[18px] max-[760px]:px-0 max-[520px]:mx-[calc(50%_-_50vw_+_5px)] max-[520px]:w-[calc(100vw_-_10px)]"
       bind:this={editPreviewElement}
       aria-label="Editable label preview"
-      style:--preview-box-width={`${previewHeight * previewScale}px`}
-      style:--preview-box-height={`${previewWidth * previewScale}px`}
+      style:--preview-box-width={`${previewHeight}px`}
+      style:--preview-box-height={`${previewWidth}px`}
     >
-      <div class="previewToolbar flex w-[min(100%,760px)] min-w-0 justify-end max-[760px]:mb-[-2px] max-[760px]:w-[min(100%,var(--preview-box-width))] max-[520px]:mx-[11px] max-[520px]:w-[calc(100vw_-_32px)]">
+      <div bind:this={previewToolbar} class="previewToolbar flex w-[min(100%,var(--preview-box-width))] min-w-0 justify-end max-[760px]:mb-[-2px] max-[520px]:mx-[11px] max-[520px]:w-[calc(100vw_-_32px)]">
         <div class="fitControls flex flex-wrap items-center gap-2" aria-label="Label text fitting">
           {#if editor}
             {@render fontPicker?.(editor, previewTextLayout.lines, refreshTemplatePreview)}
@@ -1208,14 +1226,7 @@
           </label>
         </div>
       </div>
-      <div class="previewScaleBox grid h-[var(--preview-box-height)] w-[var(--preview-box-width)] flex-none place-items-center max-[760px]:w-full max-[760px]:max-w-[var(--preview-box-width)] max-[760px]:items-start max-[760px]:justify-items-start">
-        <div
-          class="previewFrame relative max-w-none flex-none origin-center max-[760px]:origin-top-left"
-          role="presentation"
-          style:width={`${previewHeight}px`}
-          style:height={`${previewWidth}px`}
-          style:transform={`scale(${previewScale})`}
-        >
+      <div class="previewScaleBox relative h-[var(--preview-box-height)] w-[var(--preview-box-width)] flex-none">
         <div
           class="labelPreview absolute top-1/2 left-1/2 origin-center -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[14px] border border-[#111827] bg-white shadow-[0_20px_60px_var(--label-shadow)]"
           style:width={`${previewHeight}px`}
@@ -1229,7 +1240,6 @@
         >
           <div class="safeArea absolute border border-dashed border-[#c9ced6]" style="inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)" aria-hidden="true"></div>
           <div class="rotatedText absolute flex -translate-y-1/2 flex-col justify-center overflow-hidden text-center text-[length:var(--font-size)] leading-[var(--line-height)] whitespace-pre text-[#111827]" style="left:var(--safe-left);right:var(--safe-right);top:calc((100% + var(--safe-top) - var(--safe-bottom)) / 2)" bind:this={editorElement}></div>
-        </div>
         </div>
       </div>
       <DropdownMenu.Root>
@@ -1284,7 +1294,7 @@
       </div>
     </section>
 
-    <div class="buttonRow absolute right-7 bottom-7 flex min-w-0 flex-wrap items-center justify-end gap-3 max-[1020px]:fixed max-[1020px]:right-[18px] max-[1020px]:bottom-[calc(18px_+_env(safe-area-inset-bottom))] max-[1020px]:left-[18px] max-[1020px]:z-[60] max-[1020px]:grid max-[1020px]:w-auto max-[1020px]:grid-cols-[minmax(128px,1fr)_minmax(104px,auto)] max-[1020px]:justify-stretch max-[1020px]:gap-2.5 max-[520px]:right-4 max-[520px]:left-4 max-[520px]:grid-cols-[minmax(0,0.7fr)_minmax(128px,1fr)]">
+    <div bind:this={printControls} class="buttonRow absolute right-7 bottom-7 flex min-w-0 flex-wrap items-center justify-end gap-3 max-[1020px]:fixed max-[1020px]:right-[18px] max-[1020px]:bottom-[calc(18px_+_env(safe-area-inset-bottom))] max-[1020px]:left-[18px] max-[1020px]:z-[60] max-[1020px]:grid max-[1020px]:w-auto max-[1020px]:grid-cols-[minmax(128px,1fr)_minmax(104px,auto)] max-[1020px]:justify-stretch max-[1020px]:gap-2.5 max-[520px]:right-4 max-[520px]:left-4 max-[520px]:grid-cols-[minmax(0,0.7fr)_minmax(128px,1fr)]">
       {#if showRollSelector}
         <div transition:revealRolls class="slotToggle relative grid h-[68px] w-[142px] grid-cols-2 overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--border-strong),transparent_20%)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--panel-bg),white_10%),var(--panel-subtle))] p-1 text-[var(--text-strong)] shadow-[var(--bottom-control-shadow)] max-[1020px]:h-[58px] max-[1020px]:w-full max-[1020px]:min-w-0 max-[520px]:h-[68px]" role="group" aria-label="Print roll">
           <span class={cn('slotToggleThumb absolute top-1 left-1 h-[calc(100%_-_8px)] w-[calc((100%_-_8px)/2)] rounded-[calc(var(--radius-lg)-4px)] bg-[var(--text-strong)] shadow-[0_10px_22px_rgba(15,23,42,0.16)] transition-transform duration-[180ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]', printSlot === 'Right' && 'translate-x-full')} aria-hidden="true"></span>
@@ -1403,7 +1413,9 @@
     :global(button.previewMeta:enabled) svg { opacity: 1; }
   }
   .shell.hosted .buttonRow { position: fixed; z-index: 60; }
-  .shell.hosted .editorPanel { padding-bottom: 112px; }
+  @media (min-width: 1021px) {
+    .shell .editorPanel { padding-bottom: 112px; }
+  }
   .shell .editorPanel:has(.tryPrinter) { padding-bottom: 168px; }
   .toastStack.hosted {
     left: 310px;
