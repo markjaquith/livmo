@@ -241,7 +241,7 @@
   .trigger { min-height: 32px; font-size: 13px; }
   .labels { display: grid; gap: 10px; font-size: clamp(20px, 2.75vw, 30px); line-height: 1.3; }
   .sample { padding: 10px 12px; background: white; color: #111827; border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .actions :global([data-slot="button"]) { min-height: 44px; }
+  .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .actions :global([data-slot="button"]) { min-width: 88px; min-height: 44px; }
   [role=alert] { font-size: 14px; }
 </style>
