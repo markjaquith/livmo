@@ -135,7 +135,11 @@ native/livmo-usb status
 native/livmo-usb encode Right label.pdf > label.bin
 ```
 
-Send `"dryRun": true` to render only, without submission or history. For isolated tests, set `LIVMO_USB_OFFLINE=1` on the server process to simulate ready status and encode without opening USB. Simulated submissions still write history, so use a separate test data directory. **`LABEL_DB_PATH=:memory:` does not disable USB in production.** The `serve` launcher replaces that variable with the configured database path, so jobs can reach the printer.
+Send `"dryRun": true` to render only, without submission or history. Successful dry runs for prints and reprints return `pdfPath` and `svgPath` on the server. Copy these files within one hour to keep them. Livmo schedules cleanup after an hour and checks for expired previews on subsequent jobs, including after a restart.
+
+For live prints, live reprints and failed dry runs, Livmo removes temporary files as soon as the job finishes. Paths in live job responses are diagnostic only. Cleanup is best effort and leaves SQLite history intact.
+
+For isolated tests, set `LIVMO_USB_OFFLINE=1` on the server process to simulate ready status and encode without opening USB. Simulated submissions still write history, so use a separate test data directory. **`LABEL_DB_PATH=:memory:` does not disable USB in production.** The `serve` launcher replaces that variable with the configured database path, so jobs can reach the printer.
 
 ## REST API
 
