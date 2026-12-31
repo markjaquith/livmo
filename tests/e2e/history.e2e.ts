@@ -20,6 +20,37 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/history/*/print', (route) => route.fulfill({ json: { ok: true } }));
 });
 
+test('full sidebar lists keep desktop print controls in view', async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const ids: number[] = [];
+  try {
+    for (const kind of ['label', 'template']) {
+      for (let i = 0; i < 5; i++) {
+        const response = await request.post('/api/labels', { data: {
+          kind, name: `Sidebar ${kind} ${i}`, text: kind === 'template' ? 'Hello {{name}}' : 'Example'
+        } });
+        expect(response.ok()).toBeTruthy();
+        ids.push((await response.json()).id);
+      }
+    }
+    await page.goto('/new');
+    await expect(page.locator('.recentPrint')).toHaveCount(2);
+    await expect(page.getByRole('group', { name: 'Print quantity 1' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Print', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.printerStatus')).toBeInViewport({ ratio: 1 });
+    const lists = page.locator('.savedList');
+    await expect(lists).toHaveCount(2);
+    for (const list of await lists.all()) {
+      expect(await list.evaluate(el => el.clientHeight > 0 && el.scrollHeight > el.clientHeight)).toBe(true);
+      const last = list.locator('.savedRowMain').last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport();
+    }
+  } finally {
+    for (const id of ids) await request.delete(`/api/labels/${id}`);
+  }
+});
+
 test('history keeps its bounds and actions stable between one and two lines', async ({ page }) => {
   const pair = [entries[0], {...entries[1], text:'Line one\nLine two'}];
   await page.route('**/api/history?*', route => route.fulfill({json:{entries:pair}}));
