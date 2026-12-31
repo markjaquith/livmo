@@ -150,13 +150,18 @@
     <input type="search" aria-label="Search Google Fonts" placeholder="Search by family name"
       value={query} oninput={event => { query = event.currentTarget.value; choose(filter ? matches[0] ?? '' : '', true); }} />
     <span role="status">{matches.length} {matches.length === 1 ? 'family' : 'families'}</span>
-    <select aria-label="Google font family" value={choice} disabled={!matches.length}
-      onchange={event => choose(event.currentTarget.value)}>
-      {#if !choice}<option value="" disabled>{matches.length ? 'Choose a family' : 'No matches'}</option>{/if}
-      {#each opened ? matches : [] as name (name)}
-        <option value={name}>{name}</option>
-      {/each}
-    </select>
+    <div class="family">
+      <select aria-label="Google font family" value={choice} disabled={!matches.length}
+        onchange={event => choose(event.currentTarget.value)}>
+        {#if !choice}<option value="" disabled>{matches.length ? 'Choose a family' : 'No matches'}</option>{/if}
+        {#each opened ? matches : [] as name (name)}
+          <option value={name}>{name}</option>
+        {/each}
+      </select>
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <path d="M3 5.5L8 10.5L13 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </div>
     <div class="previews" role="status">
       {#if preview}
         <div class="labels" style:font-family={preview}>
@@ -215,6 +220,18 @@
     padding: 0 8px;
     min-height: 44px;
   }
+  dialog :is(input, select, button):focus-visible { outline: 2px solid var(--text-muted); outline-offset: 2px; }
+  input::-webkit-search-cancel-button {
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+    background: var(--text-muted);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 5L15 15M15 5L5 15' stroke='black' stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  .family { position: relative; display: flex; align-items: center; }
+  .family select { appearance: none; width: 100%; padding-right: 40px; }
+  .family svg { position: absolute; right: 10px; pointer-events: none; }
   button { cursor: pointer; font-size: 14px; font-weight: 600; }
   button:disabled { opacity: .5; cursor: default; }
   button:enabled:hover { border-color: var(--text-muted); }
