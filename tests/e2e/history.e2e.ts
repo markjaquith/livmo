@@ -73,6 +73,43 @@ test('trash removes only the chosen print from history and recents without confi
   await expect(dialog).toBeHidden();
 });
 
+test('Recents keeps the sidebar stable during label and template refreshes', async ({ page, request }) => {
+  for (const kind of ['label', 'template']) {
+    const response = await request.post('/api/labels', { data: {
+      kind, name: `Recents ${kind}`, text: kind === 'template' ? 'Hello {{name}}' : 'Example'
+    } });
+    expect(response.ok()).toBeTruthy();
+  }
+  await page.goto('/new');
+  const recent = page.locator('.recentPrint');
+  const row = (kind: string) => page.locator('.savedRowMain').filter({ hasText: `Recents ${kind}` });
+  const top = () => row('label').evaluate(el => el.getBoundingClientRect().top);
+  await expect(recent).toHaveCount(2);
+  const initial = await top();
+  let previous = entries[0].name;
+  for (const kind of ['label', 'template', 'label']) {
+    const pending = page.waitForRequest('**/api/history?limit=2');
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const name = `Updated ${kind}`;
+    await page.route('**/api/history?limit=2', async route => {
+      await promise;
+      await route.fulfill({ json: { entries: [{ ...entries[0], name }, entries[1]] } });
+    }, { times: 1 });
+    try {
+      await row(kind).click();
+      await pending;
+      await expect(page).toHaveURL(new RegExp(`/${kind}/\\d+$`));
+      await expect(recent).toHaveCount(2);
+      await expect(recent.first()).toContainText(previous);
+      expect(await top()).toBe(initial);
+    } finally {
+      resolve();
+    }
+    await expect(recent.first()).toContainText(name);
+    previous = name;
+  }
+});
+
 test('Recents shows two prints and All shows the newest 200 snapshots', async ({ page }) => {
   await page.goto('/new');
   const history = page.getByRole('region', { name: 'Print history', exact: true });
