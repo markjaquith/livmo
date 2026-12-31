@@ -48,9 +48,16 @@
     }
   }
   let sample = $state('');
-  const standardSample = 'The quick brown fox jumps over the lazy dog.\n0 1 2 3 4 5 6 7 8 9';
+  const standardSample = 'The quick brown fox jumps over the lazy dog. 0123456789';
   let bold = $state(false);
   let italic = $state(false);
+  const specimens = $derived([
+    ...(sample ? [{ text: sample, bold, italic, name: 'Label text' }] : []),
+    { text: standardSample, bold: false, italic: false, name: 'Regular' },
+    { text: standardSample.toUpperCase(), bold: false, italic: false, name: 'Uppercase' },
+    { text: standardSample, bold: true, italic: false, name: 'Bold' },
+    { text: standardSample, bold: false, italic: true, name: 'Italic' }
+  ]);
   let preview = $state('');
   let loading = $state(false);
   let error = $state('');
@@ -110,7 +117,8 @@
     error = '';
     const fontFamily = alias(choice);
     try {
-      await prepareFonts([{ fontFamily, text: sample + standardSample, bold, italic }]);
+      // Fetch styles concurrently; the font cache shares identical faces.
+      await Promise.all(specimens.map(run => prepareFonts([{ ...run, fontFamily }])));
       if (id === attempt) preview = fontFamily;
     } catch (reason) {
       if (id === attempt) error = (reason as Error).message;
@@ -133,7 +141,11 @@
   <form onsubmit={event => event.preventDefault()}>
     <header>
       <h2 id="google-title">Google Fonts</h2>
-      <button type="button" class="close" aria-label="Close Google Fonts" onclick={() => dialog.close()}>×</button>
+      <button type="button" class="close" aria-label="Close Google Fonts" onclick={() => dialog.close()}>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="3">
+          <path d="M4 4L16 16M16 4L4 16" />
+        </svg>
+      </button>
     </header>
     <input type="search" aria-label="Search Google Fonts" placeholder="Search by family name"
       value={query} oninput={event => { query = event.currentTarget.value; choose(filter ? matches[0] ?? '' : '', true); }} />
@@ -147,11 +159,11 @@
     </select>
     <div class="previews" role="status">
       {#if preview}
-        <div class="labels" style:font-family={preview} style:font-weight={bold ? 700 : 400} style:font-style={italic ? 'italic' : 'normal'}>
-          {#if sample}
-            <div class="sample" dir="auto">{sample}</div>
-          {/if}
-          <div class="sample" lang="en">{standardSample}</div>
+        <div class="labels" style:font-family={preview}>
+          {#each specimens as run (run.name)}
+            <div class="sample" dir="auto" style:font-weight={run.bold ? 700 : 400}
+              style:font-style={run.italic ? 'italic' : 'normal'}>{run.text}</div>
+          {/each}
         </div>
       {:else if error}
         {error} <button type="button" onclick={load}>Retry</button>
@@ -176,18 +188,23 @@
   dialog {
     margin: auto;
     padding: 0;
-    width: min(26rem, 94vw);
-    max-height: 90dvh;
+    width: min(64rem, 94vw);
+    height: min(42rem, 92dvh);
     border: 1px solid var(--border);
     border-radius: 12px;
     color: var(--text-strong);
     background: var(--panel-bg);
     font-size: 14px;
   }
-  dialog::backdrop { background: rgb(0 0 0 / 48%); }
-  form { display: grid; gap: 12px; padding: 18px; grid-template-columns: minmax(0, 1fr); }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 48%);
+    backdrop-filter: blur(6px);
+  }
+  form { display: flex; flex-direction: column; gap: 12px; padding: 18px; box-sizing: border-box; height: 100%; }
+  form > * { flex-shrink: 0; }
+  .previews { flex: 1 1 0; min-height: 6rem; overflow: auto; scrollbar-gutter: stable; }
   header { display: flex; align-items: center; justify-content: space-between; }
-  .close { width: 44px; margin: -10px -10px -6px 0; background: transparent; border-color: transparent; font-size: 26px; line-height: 1; }
+  .close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; margin: -10px -10px -6px 0; background: transparent; border-color: transparent; }
   h2 { font-size: 20px; font-weight: 700; }
   button, input, select {
     border: 1px solid var(--border);
@@ -202,9 +219,8 @@
   button:disabled { opacity: .5; cursor: default; }
   button:enabled:hover { border-color: var(--text-muted); }
   .trigger { min-height: 32px; font-size: 13px; }
-  .labels { display: grid; gap: 10px; font-size: clamp(22px, 6vw, 26px); line-height: 1.3; }
-  .sample { padding: 12px; background: white; color: #111827; border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .sample:first-child:not(:only-child) { max-height: 22dvh; overflow: auto; }
+  .labels { display: grid; gap: 10px; font-size: clamp(20px, 2.75vw, 30px); line-height: 1.3; }
+  .sample { padding: 10px 12px; background: white; color: #111827; border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .actions button { flex: 1; }
   [role=alert] { font-size: 14px; }
