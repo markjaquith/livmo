@@ -1,6 +1,6 @@
 import { openDB, type DBSchema } from 'idb';
 import type { EditorEngine, PrinterStatus } from '../../src/lib/editor-engine.js';
-import type { LabelRecord } from '../../src/lib/label.js';
+import { normalizeRichFont, richTextFonts, type LabelRecord } from '../../src/lib/label.js';
 import type { PrintHistoryEntry, PrintHistorySummary } from '../../src/lib/print-history.js';
 import { connectWebUSB, rasterize30252 } from '../../src/lib/webusb.js';
 
@@ -9,6 +9,36 @@ interface Library extends DBSchema {
   labels: { key: number; value: Omit<LabelRecord, 'id'> };
   history: { key: number; value: Omit<PrintHistorySummary, 'id'> };
   snapshots: { key: number; value: Snapshot };
+}
+
+function localFontAccess(): Pick<EditorEngine, 'fonts' | 'requestLocalFonts'> {
+  const query = (window as Window & {
+    queryLocalFonts?: () => Promise<{ family: string }[]>;
+  }).queryLocalFonts?.bind(window);
+  if (!query) return {};
+
+  const requestLocalFonts = async () => {
+    const seen = new Set(richTextFonts.flatMap(font => [font.id.toLowerCase(), font.label.toLowerCase()]));
+    const families: string[] = [];
+    for (const face of await query()) {
+      if (typeof face.family !== 'string') continue;
+      const family = face.family.trim().normalize().replace(/\s+/g, ' ');
+      const key = family.toLowerCase();
+      if (!family || family.startsWith('.') || family.includes('"') || seen.has(key) || normalizeRichFont(family) !== family) continue;
+      seen.add(key);
+      families.push(family);
+    }
+    return families.sort((a, b) => a.localeCompare(b));
+  };
+
+  return {
+    requestLocalFonts,
+    async fonts() {
+      // Only the explicit button can prompt. Some browsers lack this descriptor.
+      const permission = await navigator.permissions?.query({ name: 'local-fonts' as PermissionName });
+      return permission?.state === 'granted' ? requestLocalFonts() : [];
+    }
+  };
 }
 
 export async function browserEngine(): Promise<EditorEngine> {
@@ -54,6 +84,7 @@ export async function browserEngine(): Promise<EditorEngine> {
 
   return {
     kind: 'webusb',
+    ...localFontAccess(),
     async connect(onDisconnect) {
       const selected = await connectWebUSB();
       const status = await selected.status();

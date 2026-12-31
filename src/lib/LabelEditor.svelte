@@ -82,7 +82,8 @@
   let busy = $state(false);
   let printing = $state(false);
   let toasts = $state<ToastItem[]>([]);
-  let systemFonts = $state<string[]>([]);
+  let systemFonts = $state.raw<string[]>([]);
+  let requestingFonts = $state(false);
   let editorElement = $state<HTMLElement | null>(null);
   let editPreviewElement = $state<HTMLElement | null>(null);
   let bubbleMenuElement = $state<HTMLElement | null>(null);
@@ -415,11 +416,34 @@
     }
   }
 
+  // Store a single CSS family in the mark, including quotes when required
+  // (e.g. leading digits or apostrophes). Canvas and SVG consume the same CSS.
+  function fontValue(family: string) {
+    if (!engine.requestLocalFonts) return family;
+    return !family.includes(',') && CSS.supports('font-family', family)
+      && !/^(inherit|initial|unset|revert|revert-layer|serif|sans-serif|monospace|system-ui|cursive|fantasy)$/i.test(family)
+      ? family : `"${family}"`;
+  }
+
+  async function requestLocalFonts() {
+    if (!engine.requestLocalFonts || requestingFonts) return;
+    requestingFonts = true;
+    try {
+      systemFonts = await engine.requestLocalFonts();
+      toast(systemFonts.length ? 'Select text to choose a local font.' : 'No additional fonts found. Check local font access in site permissions.', 'info');
+    } catch {
+      toast('Local fonts unavailable. Check site permissions or use the built-in fonts.', 'info');
+    } finally {
+      requestingFonts = false;
+    }
+  }
+
   async function loadSystemFonts() {
     try {
-      systemFonts = await engine.fonts?.() ?? [];
+      const fonts = await engine.fonts?.() ?? [];
+      if (fonts.length) systemFonts = fonts;
     } catch {
-      systemFonts = [];
+      // Permission checks may be unsupported. Keep the manual action available.
     }
   }
 
@@ -1052,7 +1076,7 @@
       <div class="selectionMenu" bind:this={bubbleMenuElement} aria-label="Selected text formatting">
         <button class={{ active: editorVersion >= 0 && editor?.isActive('bold') }} type="button" onclick={() => editor?.chain().focus().toggleBold().run()} disabled={!editor} aria-label="Bold">B</button>
         <button class={{ active: editorVersion >= 0 && editor?.isActive('italic') }} type="button" onclick={() => editor?.chain().focus().toggleItalic().run()} disabled={!editor} aria-label="Italic"><em>I</em></button>
-        <select value={activeFont} onchange={(event) => setEditorFont(event.currentTarget.value)} disabled={!editor} aria-label="Font family">
+        <select class={{ localFonts: !!engine.requestLocalFonts }} value={activeFont} onchange={(event) => setEditorFont(event.currentTarget.value)} disabled={!editor} aria-label="Font family">
           <optgroup label="Curated">
             {#each richTextFonts as font (font.id)}
               <option value={font.id}>{font.label}</option>
@@ -1061,7 +1085,7 @@
           {#if additionalFonts.length > 0}
             <optgroup label="System fonts">
               {#each additionalFonts as font (font)}
-                <option value={font}>{font}</option>
+                <option value={fontValue(font)}>{font}</option>
               {/each}
             </optgroup>
           {/if}
@@ -1089,6 +1113,11 @@
     >
       <div class="previewToolbar flex w-[min(100%,760px)] min-w-0 justify-end max-[760px]:mb-[-2px] max-[760px]:w-[min(100%,var(--preview-box-width))] max-[520px]:mx-[11px] max-[520px]:w-[calc(100vw_-_32px)]">
         <div class="fitControls flex flex-wrap items-center gap-2" aria-label="Label text fitting">
+          {#if engine.requestLocalFonts && !systemFonts.length}
+            <button type="button" class="h-8 rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-2 text-[13px] font-semibold text-[var(--text-strong)] hover:bg-[var(--panel-bg)]" onclick={requestLocalFonts} disabled={requestingFonts}>
+              Use local fonts…
+            </button>
+          {/if}
           <label class="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.06em] text-[var(--text-muted)]">
             <span>Fit</span>
             <select class="h-8 w-auto rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-[9px] py-0 text-[13px] tracking-normal text-[var(--text-strong)] normal-case focus-visible:border-[#d9480f] focus-visible:bg-[var(--panel-bg)] focus-visible:outline-none focus-visible:shadow-[var(--control-shadow),0_0_0_4px_rgba(217,72,15,0.28),0_0_0_7px_color-mix(in_srgb,var(--panel-bg),transparent_10%)]" value={fitMode} onchange={(event) => setFitMode(event.currentTarget.value as LabelFitMode)}>
@@ -1351,6 +1380,10 @@
     border-left-color: var(--border);
     border-radius: 0;
     padding-right: 24px;
+  }
+
+  .selectionMenu select.localFonts {
+    max-width: min(240px, 50vw);
   }
 
   .selectionMenu input {

@@ -31,6 +31,7 @@ export interface VirtualPrinter {
 export interface EditorEngine {
   kind: 'server' | 'webusb';
   fonts?(): Promise<string[]>;
+  requestLocalFonts?(): Promise<string[]>;
   connect?(onDisconnect: () => void): Promise<void>;
   status(): Promise<PrinterStatus>;
   labels(): Promise<LabelRecord[]>;

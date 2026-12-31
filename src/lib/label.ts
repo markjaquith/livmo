@@ -87,7 +87,8 @@ export function normalizeFont(fontFamily: string | undefined): FontId {
 
 function sanitizeFontFamily(fontFamily: string | undefined) {
   const trimmed = String(fontFamily ?? '').trim();
-  return /^[\w .,'-]{1,80}$/.test(trimmed) ? trimmed : 'Helvetica';
+  const family = trimmed.startsWith('"') && trimmed.endsWith('"') ? trimmed.slice(1, -1) : trimmed;
+  return /^[\p{L}\p{M}\p{N}_ .,'-]{1,80}$/u.test(family) ? trimmed : 'Helvetica';
 }
 
 export function normalizeRichFont(fontFamily: string | undefined): FontId {
