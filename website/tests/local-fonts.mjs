@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core';
 const url = new URL('/print', process.argv[2] ?? 'http://127.0.0.1:4321').href;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
-  for (const mode of ['unsupported', 'denied', 'prompt']) {
+  for (const mode of ['unsupported', 'denied', 'rejected', 'prompt']) {
     const page = await browser.newPage();
     page.setDefaultTimeout(10000);
     const errors = [];
@@ -13,11 +13,13 @@ try {
       window.fontQueries = 0;
       navigator.permissions.query = async ({ name }) => {
         if (name !== 'local-fonts') throw Error(name);
-        return { state: sessionStorage.granted ? 'granted' : mode };
+        return { state: sessionStorage.granted ? 'granted' : mode === 'rejected' ? 'prompt' : mode };
       };
       window.queryLocalFonts = mode === 'unsupported' ? undefined : async () => {
         window.fontQueries++;
-        if (mode === 'denied') throw new DOMException('Denied', 'NotAllowedError');
+        // Chrome can resolve with an empty list when site access is blocked.
+        if (mode === 'denied') return [];
+        if (mode === 'rejected') throw new DOMException('Denied', 'NotAllowedError');
         sessionStorage.granted = 'yes';
         return ['  Rockwell  ', 'Rockwell', 'rockwell', 'Times', 'Helvetica', 'Courier',
           'Arial   Black', '.hidden', '', 'bad;style', '123 Test', '明朝'].map(family => ({ family }));
@@ -42,8 +44,8 @@ try {
     } else {
       await useFonts.click();
       assert.equal(await page.evaluate(() => window.fontQueries), 1);
-      if (mode === 'denied') {
-        await page.getByText(/Local fonts unavailable/).waitFor();
+      if (mode === 'denied' || mode === 'rejected') {
+        await page.getByText(mode === 'denied' ? /No additional fonts found/ : /Local fonts unavailable/).waitFor();
         assert.deepEqual(await options.allTextContents(), curated);
         assert.ok(await useFonts.isEnabled());
       } else {
