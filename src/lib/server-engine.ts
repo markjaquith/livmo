@@ -27,6 +27,7 @@ export const serverEngine: EditorEngine = {
     return (await request<{ entries: PrintHistorySummary[] }>(`history?limit=${limit}`, 'GET', undefined,
       'History could not be loaded. Try again.')).entries;
   },
+  deleteHistory: id => request(`history/${id}`, 'DELETE', undefined, 'Could not delete this print.'),
   async entry(id) {
     return (await request<{ entry: PrintHistoryEntry }>(`history/${id}`, 'GET', undefined,
       'This history entry could not be loaded.')).entry;

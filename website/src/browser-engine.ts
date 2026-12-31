@@ -166,6 +166,10 @@ export async function browserEngine(): Promise<EditorEngine> {
       }
       return entries;
     },
+    async deleteHistory(id) {
+      const tx = db.transaction(['history', 'snapshots'], 'readwrite');
+      await Promise.all([tx.objectStore('history').delete(id), tx.objectStore('snapshots').delete(id), tx.done]);
+    },
     async entry(id) {
       const { dots, ...entry } = await snapshot(id);
       return { ...entry, id };

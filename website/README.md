@@ -23,6 +23,12 @@ and reprints skip USB and print history. **Exit virtual printer** removes
 the simulation and restores the USB controls and roll. Both modes share
 one quantity setting, which resets to one after printing.
 
+Choose a size below the preview to load a virtual roll. Switching stock
+tears off the hanging strip on that roll, leaving any other strip in place.
+All six sizes can coexist in the pile. The browser remembers virtual stock
+separately from USB stock. The 450 and 450 Turbo share the Twin's right
+outlet when switching models; the left outlet is parked until the Twin returns.
+
 ### Google Fonts in `/print`
 
 Select text and open **Google Fonts…** in the formatting popup. Filter by category or
@@ -134,6 +140,7 @@ bun tests/model-switch.mjs http://localhost:4321
 bun tests/model-morph.mjs
 bun tests/side-shading.mjs http://localhost:4321
 bun tests/twin-rolls.mjs http://localhost:4321
+bun tests/stock.mjs
 bun tests/print-lock.mjs http://localhost:4321
 bun tests/label-layer.mjs http://localhost:4321
 bun tests/scroll.mjs http://localhost:4321

@@ -2,7 +2,7 @@
   import { onDestroy, tick } from 'svelte';
   import type { VirtualPrinter, Slot } from '../../src/lib/editor-engine.js';
   import { rasterizeHosted } from './google-fonts';
-  import { defaultStock } from '../../src/lib/label-stock';
+  import { stock, checkStock, defaultStock } from '../../src/lib/label-stock';
   import { capabilities } from '../../src/lib/dymo.js';
   import type { setupPrinter } from './printer';
   import Printer from './Printer.svelte';
@@ -19,34 +19,58 @@
   let error = $state('');
   let remaining = $state(0);
   let controller = new AbortController();
+  // The two single-roll housings share the Twin's right-hand outlet.
+  // Its attached strip and stock move together during a model switch.
+  const key = (side: Slot) => `livmo-virtual-stock-${side}`;
+  function saved(side: Slot) {
+    const id = localStorage.getItem(key(side));
+    try { return stock(id ?? undefined).id; }
+    catch { return defaultStock; }
+  }
+  const loaded = $state({ Left: saved('Left'), Right: saved('Right') });
 
   // Reserve the virtual destination immediately, including while Three.js loads.
   // Never forward a failed virtual print to the connected USB printer.
   function select(model: string) {
     const { model: name, rollCount } = capabilities(model === 'twin' ? 34 : model === 'turbo' ? 33 : 32);
+    const outlet = (slot: Slot) => rollCount === 2 ? slot : 'Right';
+    const signal = controller.signal;
     target = {
       status: {
-        ok: !!printer, status: printer ? 'Virtual' : 'Loading', model: name, rollCount,
+        get ok() { return !!printer && !feeding; },
+        get rolls() { return { Left: loaded[outlet('Left')], Right: loaded.Right }; },
+        status: printer ? 'Virtual' : 'Loading', model: name, rollCount,
         slots: rollCount === 2 ? ['Left', 'Right'] : ['Left'], jobCount: 0,
         checkedAt: new Date().toISOString(), message: 'Virtual printer'
       },
+      async assignStock(slot, stockId) {
+        if (!printer || feeding) throw new Error('Virtual printer busy.');
+        const side = outlet(slot);
+        const next = stock(stockId).id;
+        if (loaded[side] === next) return;
+        await printer.unload(side === 'Left' ? 'left' : 'right');
+        if (signal.aborted) return;
+        localStorage.setItem(key(side), next);
+        loaded[side] = next;
+      },
       async print(job) {
-        if (job.stockId !== defaultStock) throw new Error('Virtual printing supports 30252 only.');
         const { canvas } = await rasterizeHosted(job);
-        await feed(canvas, job.text, job.slot, job.quantity);
+        checkStock(job.slot, loaded[outlet(job.slot)], job.stockId);
+        await feed(canvas, job.text, job.slot, job.quantity, job.stockId);
       },
       async reprint(entry, slot) {
-        if (entry.stockId && entry.stockId !== defaultStock) throw new Error('Virtual printing supports 30252 only.');
         if (!entry.preview) throw new Error('Missing printed label snapshot.');
         const image = new Image();
         image.src = entry.preview;
         await image.decode();
-        await feed(image, entry.text, slot, 1);
+        if (signal.aborted) return;
+        checkStock(slot, loaded[outlet(slot)], entry.stockId);
+        await feed(image, entry.text, slot, 1, entry.stockId ?? defaultStock);
       }
     };
   }
 
-  async function feed(image: CanvasImageSource, text: string, slot: Slot, copies: number) {
+  async function feed(image: CanvasImageSource, text: string, slot: Slot, copies: number, stockId: string) {
     const machine = printer;
     if (!machine || feeding) throw new Error('Virtual printer unavailable.');
     feeding = true;
@@ -54,7 +78,7 @@
     const { signal } = controller;
     try {
       remaining = copies;
-      if (!machine.print(text, slot === 'Left' ? 'left' : 'right', false, image, copies, n => remaining = n))
+      if (!machine.print(text, slot === 'Left' ? 'left' : 'right', false, image, copies, n => remaining = n, stockId))
         throw new Error('Virtual printer busy.');
       await new Promise<void>(resolve => {
         const stage = panel;

@@ -110,7 +110,7 @@ Livmo talks directly to the printer. It needs no macOS print queue, DYMO softwar
 
 Choose the loaded stock by clicking the size below the label. The printer cannot detect it. The Twin Turbo remembers each roll independently. The installed app shares these assignments across clients; the hosted editor remembers them in the current browser. Check them when changing printers. Saved designs refit on the active roll. Frozen reprints require matching stock.
 
-The default is **30252 Address**. Additional sizes are **30321 Large address**, **30330 Return address**, **30336 Multipurpose**, **30323 Shipping** and **30256 Large shipping**. Their printable rectangles come from [DYMO's driver](https://download.dymo.com/Software/Linux/dymo-cups-drivers-1.4.0.tar.gz). These five sizes still need physical calibration. The virtual printer uses 30252 only.
+The default is **30252 Address**. Additional sizes are **30321 Large address**, **30330 Return address**, **30336 Multipurpose**, **30323 Shipping** and **30256 Large shipping**. Their printable rectangles come from [DYMO's driver](https://download.dymo.com/Software/Linux/dymo-cups-drivers-1.4.0.tar.gz). These five sizes still need physical calibration. The virtual printer supports all six sizes and remembers its own roll assignments.
 
 `livmo printers` lists assigned sizes. `livmo print text "Example" --roll right --stock 30256` verifies the size before printing. Supply `stockId` as a string to the print or template API for the same check. Omit it to use the assigned size. Dry runs can specify any supported size. Read `rolls` from `GET /api/printer/status`; update an assignment with `PUT /api/printer/rolls` and `{"slot":"Right","previous":"30252","stockId":"30256"}`.
 
@@ -157,6 +157,7 @@ History stores the rendered document, fit mode, original template content/versio
 
 - `GET /api/history?limit=2` — recent summaries (maximum 200).
 - `GET /api/history/:id` — complete snapshot and provenance.
+- `DELETE /api/history/:id` — remove one submitted print and its frozen artifacts. The trash icon in Recents or All does this immediately, leaving saved designs and other prints intact.
 - `GET /api/history/:id/preview` / `pdf` — frozen image/PDF.
 - `POST /api/history/:id/print` — reprint, accepting `quantity`, `slot`, and optional `dryRun`.
 

@@ -26,6 +26,9 @@ export function createPrintHistoryRepository(sqlite: Database) {
   },
   submitted(id: number) { sqlite.query("UPDATE print_history SET status='submitted' WHERE id=? AND status='pending'").run(id); },
   failed(id: number) { sqlite.query("UPDATE print_history SET status='failed' WHERE id=? AND status='pending'").run(id); },
+  remove(id: number) {
+   return sqlite.query("DELETE FROM print_history WHERE id=? AND status='submitted'").run(id).changes === 1;
+  },
   get(id: number) { return decode(sqlite.query("SELECT id,entry_json,printed_at FROM print_history WHERE id=? AND status='submitted'").get(id)); },
   artifacts(id: number) { return sqlite.query("SELECT svg,pdf FROM print_history WHERE id=? AND status='submitted'").get(id) as {svg: Uint8Array; pdf: Uint8Array} | null; },
   list(limit = 200): PrintHistorySummary[] {

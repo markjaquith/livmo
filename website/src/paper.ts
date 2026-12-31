@@ -1,11 +1,17 @@
 import { Box3, MathUtils, Vector3 } from 'three'
 import { settings } from './physics-settings'
+import { stock } from '../../src/lib/label-stock'
 
-export const pitch = 88.9
+// A strip owns its geometry for its entire lifetime, including after a tear.
+export function paperSize(stockId?: string) {
+  const { id, pageWidth, pageHeight } = stock(stockId)
+  return { id, pageWidth, pageHeight, pitch: pageHeight / 300 * 25.4, stockWidth: pageWidth / 300 * 25.4 }
+}
+const standard = paperSize()
+export const { pitch, stockWidth } = standard
 // Resolve fast elastic recovery in substeps, independently of display Hz.
 export const recoveryHz = 480
 const spoolRadius = 26.2
-export const stockWidth = 329 / 300 * 25.4
 export const guideInset = .025
 export const paperLeft = 4.86 - 7.84 / 2 + 7.84 * guideInset
 // Model centimetres. Register the paper in the recessed slot, just in
@@ -19,10 +25,12 @@ export type Grab = { s: number, u: number, move: (event: PointerEvent) => Vector
 // Estimated static response to distributed weight. The bending moment
 // scales with remaining length squared, then saturates as the front and
 // table support the coil. Calibrate the short-strip radius independently.
-export function curl(length: number, bounce = 0, suspended = true) {
-  const tight = MathUtils.smoothstep(length, 1, 2)
+export function curl(length: number, bounce = 0, suspended = true, size = standard) {
+  const { pitch, stockWidth } = size
+  const physicalLength = length * pitch / standard.pitch
+  const tight = MathUtils.smoothstep(physicalLength, 1, 2)
   function load(mm: number) {
-    const overhang = suspended ? Math.max(0, length - mm / pitch - 1.85) : 0
+    const overhang = suspended ? Math.max(0, physicalLength - mm / standard.pitch - 1.85) : 0
     return 1 - Math.exp(-.46 * overhang ** 2 * settings.weight! / settings.curlStrength!)
   }
   const lead = 42 * (1 - (1 - tight) ** 2) + 53 * load(0)
@@ -30,7 +38,7 @@ export function curl(length: number, bounce = 0, suspended = true) {
   const spacing = 2.4 * tight / (2 * Math.PI)
   // At the table the strip lays down a horizontal run before turning
   // back up. The growing roll pushes the contact point further out.
-  const excess = Math.max(0, length - 5.5)
+  const excess = Math.max(0, physicalLength - 5.5)
   const run = suspended ? 36 * (Math.sqrt(1 + excess * excess / (1 + excess)) - 1) : 0
   const entry = -.68 - 2.23 * load(lead)
   const bend = Math.max(0, -Math.PI / 2 - entry)
@@ -53,7 +61,7 @@ export function curl(length: number, bounce = 0, suspended = true) {
   // Integrate unit tangents: changing load and feed acceleration bend
   // the paper without adding length or moving the exit point.
   const samples = [{ y: 0, z: 0, angle: tangent(0) }]
-  return (s: number) => {
+  return Object.assign((s: number) => {
     const t = s * 72
     while (samples.length <= Math.ceil(t)) {
       const i = samples.length
@@ -65,7 +73,7 @@ export function curl(length: number, bounce = 0, suspended = true) {
     const a = samples[Math.floor(t)]!, b = samples[Math.ceil(t)]!
     const f = t - Math.floor(t)
     return { y: MathUtils.lerp(a.y,b.y,f), z: MathUtils.lerp(a.z,b.z,f), angle: MathUtils.lerp(a.angle,b.angle,f) }
-  }
+  }, { size })
 }
 
 
@@ -180,6 +188,7 @@ function selfContact(points: Vector3[], before: Vector3[]) {
 type Sample = (s: number, side: number) => Vector3
 
 export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: Grab, previous?: Sample, speedAt?: Sample) {
+  const { pitch, stockWidth } = profile.size
   const segments = length < 16 ? 12 : length < 64 ? 8 : 6
   const step = pitch / segments
   const diagonal = Math.hypot(step, stockWidth)
@@ -338,7 +347,7 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
   // and the rounded shell's depth in the fixed housing's coordinates.
   function support(p: Vector3, margin = 0) {
     if (p.z >= 19 + margin) return
-    const x = outlet.x * 10 + p.x - stockWidth / 2
+    const x = paperLeft * 10 + p.x
     const slope = .47 + (p.y < 0 ? .31 * MathUtils.smoothstep(Math.abs(x), 39, 44) : 0)
     p.z = Math.max(p.z, Math.min(19, -slope * p.y) + margin)
   }
@@ -392,6 +401,7 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
   }
   let revision = 0
   return {
+    size: profile.size,
     sample,
     get revision() { return revision },
     velocityAt(s: number, side: number) {
@@ -399,9 +409,9 @@ export function ribbon(length: number, profile: ReturnType<typeof curl>, grab: G
       return velocity[i + side]!.clone().lerp(velocity[i + 2 + side]!, s * segments - i / 2)
     },
     wake() { quiet = 0 },
-    turn(angle: number, centerX: number) {
+    turn(angle: number, leftEdgeX: number) {
       yaw += angle
-      pivotX = centerX - stockWidth / 2
+      pivotX = leftEdgeX
       quiet = 0
     },
     // The mesh is indexed by material, including stock inside the slot.
@@ -570,8 +580,10 @@ export type Ribbon = ReturnType<typeof ribbon>
 
 // Prepend a pitch of unprinted material. Old ink keeps its coordinates
 // relative to the tip, including when the solver changes resolution.
-export function extend(length: number, old?: Ribbon) {
-  const strip = ribbon(length, curl(length), { s: 0, u: .5, move: () => new Vector3() },
+export function extend(length: number, old?: Ribbon, size = old?.size ?? standard) {
+  if (old && old.size.id !== size.id) throw new Error('Detach the previous stock before feeding.')
+  const { stockWidth } = size
+  const strip = ribbon(length, curl(length, 0, true, size), { s: 0, u: .5, move: () => new Vector3() },
     (s, side) => old && s >= 1 ? old.sample(s - 1, side) : new Vector3(side * stockWidth, 0, 0),
     (s, side) => old && !old.settled && s > 1 ? old.velocityAt(s - 1, side) : new Vector3())
   strip.release()

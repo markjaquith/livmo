@@ -28,6 +28,7 @@ export type PrintJob = {
 type Submission = { historyWarning?: string; pdfPath?: string };
 export interface VirtualPrinter {
   status: PrinterStatus;
+  assignStock(slot: Slot, stockId: string): Promise<void>;
   print(job: PrintJob): Promise<void>;
   reprint(entry: PrintHistoryEntry & { preview?: string }, slot: Slot): Promise<void>;
 }
@@ -44,6 +45,7 @@ export interface EditorEngine {
   remove(id: number): Promise<void>;
   print(job: PrintJob): Promise<Submission>;
   history(limit: number): Promise<PrintHistorySummary[]>;
+  deleteHistory(id: number): Promise<void>;
   entry(id: number): Promise<PrintHistoryEntry & { preview?: string }>;
   reprint(id: number, slot: Slot): Promise<Submission>;
 }

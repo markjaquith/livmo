@@ -21,6 +21,11 @@ export function createHistoryHandlers(repository: () => Promise<PrintHistoryRepo
    const entry = (await repository()).get(id);
    return entry ? Response.json({entry}, { headers: privateHeaders }) : missing();
   },
+  async remove(value: string) {
+   const id = historyId(value);
+   if (!id || !(await repository()).remove(id)) return missing();
+   return new Response(null, {status:204, headers:privateHeaders});
+  },
   async artifact(value: string, kind: 'svg' | 'pdf') {
    const id = historyId(value);
    if (!id) return missing();

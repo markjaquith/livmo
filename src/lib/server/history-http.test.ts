@@ -28,5 +28,11 @@ test('history HTTP contract returns summaries, immutable detail and safe frozen 
   expect((await handlers.detail(invalid)).status).toBe(404);
   expect((await handlers.artifact(invalid,'pdf')).status).toBe(404);
  }
+ expect((await handlers.remove(`${id}abc`)).status).toBe(404);
+ expect((await handlers.remove(String(id))).status).toBe(204);
+ expect((await handlers.detail(String(id))).status).toBe(404);
+ expect((await handlers.artifact(String(id),'pdf')).status).toBe(404);
+ expect((await handlers.remove(String(id))).status).toBe(404);
+ expect(repo.list()).toEqual([]);
  db.close();
 });

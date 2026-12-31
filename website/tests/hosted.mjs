@@ -208,14 +208,58 @@ try {
   await page.locator('.recentPrint').first().click();
   await button('Reprint virtually').click();
   await page.waitForSelector('#tear:enabled');
+  const size = page.locator('.previewMeta');
+  async function loadStock(sku) {
+    await size.click();
+    await page.getByRole('menuitemradio', { name: new RegExp(sku) }).click();
+    await page.locator('.previewMeta:enabled').filter({hasText:sku}).waitFor();
+  }
+  // This reprint hangs on Left. Print a wide two-label strip on Right,
+  // then change only that roll and check that the original is still there.
+  await button('Right').click();
+  await loadStock('30256');
+  await page.getByLabel('Value for name').fill('Large');
+  await button('Increase print quantity').click();
+  await button('Print').click();
+  assert.ok(await size.isDisabled());
+  await button('Print').waitFor();
+  const attached = () => page.getAttribute('#printer canvas', 'aria-label');
+  assert.match(await attached(), /left: .*Hi Sam.*right: .*Hi Large/);
+  await loadStock('30330');
+  assert.match(await attached(), /showing “Hi Sam”$/);
+  assert.equal(await page.locator('.torn-label').count(), 1);
+  await button('Print').click();
+  await button('Print').waitFor();
+  await button('Left').click();
+  assert.match(await size.innerText(), /30252/);
+  await loadStock('30336');
+  assert.match(await attached(), /showing “Hi Large”$/);
+  assert.equal(await page.locator('.torn-label').count(), 2);
+  await button('Right').click();
+  assert.match(await size.innerText(), /30330/);
+  await page.getByLabel('Value for name').fill('Sam');
   assert.deepEqual(await page.evaluate(() => [window.picks, window.writes.length]), before);
   await button('Exit virtual printer').click();
   await button('Print').waitFor();
+  assert.match(await size.innerText(), /30252/);
   await page.locator('.slotToggle').waitFor({ state: 'detached' });
   assert.equal((await button('Print').boundingBox()).y, connect.y);
   assert.equal(await page.locator('.label-pile, .attached-label, .slotToggle').count(), 0);
   assert.equal(await page.getByLabel('Value for name').inputValue(), 'Sam');
   assert.deepEqual(await page.evaluate(() => [window.picks, window.writes.length]), before);
+  await button('Try a virtual printer').click();
+  await page.waitForSelector('#printer canvas');
+  assert.match(await size.innerText(), /30330/);
+  await page.click('#tab-twin');
+  await button('Left').click();
+  assert.match(await size.innerText(), /30336/);
+  await button('Exit virtual printer').click();
+  await page.locator('.historySection .deleteIcon').first().click();
+  await page.locator('.recentPrint').filter({ hasText: 'Hi Sam' }).waitFor({state:'detached'});
+  await page.reload();
+  await page.locator('.recentPrint').first().waitFor();
+  assert.equal(await page.locator('.recentPrint').filter({hasText:'Hi Sam'}).count(), 0);
+  assert.ok(await page.getByLabel('Value for name').isVisible());
   assert.deepEqual(errors, []);
   const unsupported = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await unsupported.addInitScript(() => {
@@ -237,6 +281,9 @@ try {
   const mobileSave = await unsupported.locator('.titleSaveButton').first().boundingBox();
   assert.ok(mobileTabs.y >= mobileSave.y + mobileSave.height);
   assert.equal(mobileTabs.height, mobileSave.height);
+  await unsupported.locator('.previewMeta').click();
+  await unsupported.getByRole('menuitemradio', {name:/30323/}).click();
+  await unsupported.locator('.previewMeta:enabled').filter({hasText:'30323'}).waitFor();
   await unsupported.getByRole('button', { name: 'Print', exact: true }).click();
   await unsupported.waitForSelector('#tear:enabled');
   const mobileHeight = await unsupported.evaluate(() => document.documentElement.scrollHeight);

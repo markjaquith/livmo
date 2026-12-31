@@ -20,6 +20,59 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/history/*/print', (route) => route.fulfill({ json: { ok: true } }));
 });
 
+test('history keeps its bounds and actions stable between one and two lines', async ({ page }) => {
+  const pair = [entries[0], {...entries[1], text:'Line one\nLine two'}];
+  await page.route('**/api/history?*', route => route.fulfill({json:{entries:pair}}));
+  await page.route('**/api/history/204', route => route.fulfill({json:{entry:pair[1]}}));
+  await page.goto('/new');
+  await expect(page.locator('.recentPrint')).toHaveCount(2);
+  await page.getByRole('button', {name:'All print history'}).click();
+  const dialog = page.locator('.historyDialog');
+  const initial = await dialog.boundingBox();
+  await dialog.locator('.historyEntry').first().click();
+  const action = dialog.getByRole('button', {name:'Reprint 1 label'});
+  await expect(action).toBeVisible();
+  const first = await action.boundingBox();
+  expect(await dialog.boundingBox()).toEqual(initial);
+  await dialog.locator('.historyEntry').last().click();
+  await expect(dialog.locator('.historyText')).toHaveText('Line one\nLine two');
+  expect(await dialog.boundingBox()).toEqual(initial);
+  expect(await action.boundingBox()).toEqual(first);
+});
+
+test('trash removes only the chosen print from history and recents without confirmation', async ({ page }) => {
+  const prints = entries.slice(0, 3);
+  await page.route('**/api/history?*', route => route.fulfill({json:{entries:prints.slice(0, Number(new URL(route.request().url()).searchParams.get('limit')))}}));
+  await page.route(/\/api\/history\/\d+$/, route => {
+    const index = prints.findIndex(p => route.request().url().endsWith(`/${p.id}`));
+    if (route.request().method() === 'DELETE') {
+      prints.splice(index, 1);
+      return route.fulfill({status:204});
+    }
+    return route.fulfill({json:{entry:prints[index]}});
+  });
+  await page.goto('/new');
+  await expect(page.locator('.recentPrint')).toHaveCount(2);
+  await page.getByRole('button', {name:'All print history'}).click();
+  const dialog = page.locator('.historyDialog');
+  const trash = dialog.getByRole('button', {name:'Delete Printed label 205 from print history'});
+  await expect(trash).toHaveCSS('opacity','0');
+  await dialog.locator('.historyEntry').first().click();
+  await expect(dialog.locator('.historyText')).toHaveText('Frozen text 205');
+  await expect(trash).toHaveCSS('opacity','1');
+  await trash.hover();
+  await expect(trash).toHaveCSS('color','rgb(217, 72, 15)');
+  await trash.click();
+  await expect(dialog.locator('.historyEntry')).toHaveCount(2);
+  await expect(dialog.locator('.snapshotImage')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.recentPrint').first()).toContainText('Printed label 204');
+  await page.getByRole('button', {name:'Delete Printed label 204 from print history'}).click();
+  await expect(page.locator('.recentPrint')).toHaveCount(1);
+  await expect(page.locator('.recentPrint')).toContainText('Printed label 203');
+  await expect(dialog).toBeHidden();
+});
+
 test('Recents shows two prints and All shows the newest 200 snapshots', async ({ page }) => {
   await page.goto('/new');
   const history = page.getByRole('region', { name: 'Print history', exact: true });

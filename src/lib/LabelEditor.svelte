@@ -16,6 +16,7 @@
   import { cn } from '#lib/utils.js';
   import { shellQuote } from '#lib/frontend-command.js';
   import PrintHistory from '#lib/components/PrintHistory.svelte';
+  import RowDelete from '#lib/components/RowDelete.svelte';
   import { stock, stocks } from './label-stock';
   import type { PrintHistoryEntry } from '#lib/print-history.js';
   import {
@@ -145,7 +146,8 @@
       ? renderTemplateContent(content, templateValues)
       : content
   );
-  const labelStock = $derived(stock(virtualPrinter ? undefined : physicalStatus.rolls?.[physicalSlot]));
+  let printerStatus = $derived(virtualPrinter?.status ?? physicalStatus);
+  const labelStock = $derived(stock(printerStatus.rolls?.[printSlot]));
   const stockId = $derived(labelStock.id);
   const safe = $derived(labelStock.safe);
   let textLayout = $derived(getLabelTextLayout({ content, fitMode, stockId }));
@@ -158,7 +160,6 @@
   const previewHeight = $derived(labelStock.pageHeight * previewScale);
   let fontSize = $derived(previewTextLayout.fontSize);
   let lineHeight = $derived(previewTextLayout.lineHeight * (previewWidth / labelStock.widthPt));
-  let printerStatus = $derived(virtualPrinter?.status ?? physicalStatus);
   let canPrint = $derived(printerStatus.ok && printerStatus.status !== 'Disconnected');
   let singleRoll = $derived(printerStatus.rollCount === 1 || printerStatus.slots?.length === 1);
   let showRollSelector = $derived(!singleRoll && printerStatus.slots?.length !== 0);
@@ -287,6 +288,15 @@
 
   function refreshTemplatePreview() {
     editor?.view.dispatch(editor.state.tr.setMeta('templatePreview', true));
+  }
+
+  function focusVariableInput() {
+    if (!editor) return;
+    const { selection } = editor.state;
+    if (!selection.empty) editor.commands.setTextSelection(selection.to);
+    editor.commands.setMeta('bubbleMenu', 'hide');
+    const browserSelection = window.getSelection();
+    if (editorElement?.contains(browserSelection?.anchorNode ?? null)) browserSelection?.removeAllRanges();
   }
 
   function setTemplateValue(variable: string, value: string) {
@@ -418,15 +428,19 @@
 
   let statusRequest = 0;
   async function assignStock(next: string) {
-    if (busy || virtualPrinter || next === stockId) return;
+    if (busy || next === stockId) return;
     busy = true;
     try {
+      if (virtualPrinter) {
+        await virtualPrinter.assignStock(printSlot, next);
+        return;
+      }
       const rolls = await engine.assignStock(physicalSlot, next, stockId);
       statusRequest++;
       physicalStatus = { ...physicalStatus, rolls };
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Could not save label size.', 'error');
-      await refreshPrinterStatus();
+      if (!virtualPrinter) await refreshPrinterStatus();
     } finally {
       busy = false;
     }
@@ -987,9 +1001,7 @@
               <strong>{label.name}</strong>
               <span class="truncate text-[13px] text-[var(--text-muted)]">{label.text}</span>
             </button>
-            <Button class="deleteIcon mr-1 grid size-[30px] flex-none place-items-center bg-transparent p-0 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[color-mix(in_srgb,var(--danger),transparent_90%)] hover:text-[var(--danger)] max-[760px]:size-[38px] max-[760px]:opacity-100 [&_svg]:size-[18px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[1.9] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]" type="button" variant="ghost" size="icon-sm" onclick={() => deleteLabelById(label.id)} disabled={busy} aria-label={`Delete ${label.name}`}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4l1-2Z"></path><path d="M6 9h12l-1 12H7L6 9Z"></path><path d="M10 12v6M14 12v6"></path></svg>
-            </Button>
+            <RowDelete label={`Delete ${label.name}`} disabled={busy} onclick={() => deleteLabelById(label.id)} />
           </div>
         {/each}
       </div>
@@ -1008,9 +1020,7 @@
               <strong>{label.name}</strong>
               <span class="truncate text-[13px] text-[var(--text-muted)]">{extractTemplateVariables(parseStoredContent(label)).map((variable) => `{{${variable}}}`).join(' ') || label.text}</span>
             </button>
-            <Button class="deleteIcon mr-1 grid size-[30px] flex-none place-items-center bg-transparent p-0 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[color-mix(in_srgb,var(--danger),transparent_90%)] hover:text-[var(--danger)] max-[760px]:size-[38px] max-[760px]:opacity-100 [&_svg]:size-[18px] [&_svg]:fill-none [&_svg]:stroke-current [&_svg]:stroke-[1.9] [&_svg]:[stroke-linecap:round] [&_svg]:[stroke-linejoin:round]" type="button" variant="ghost" size="icon-sm" onclick={() => deleteLabelById(label.id)} disabled={busy} aria-label={`Delete ${label.name}`}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4l1-2Z"></path><path d="M6 9h12l-1 12H7L6 9Z"></path><path d="M10 12v6M14 12v6"></path></svg>
-            </Button>
+            <RowDelete label={`Delete ${label.name}`} disabled={busy} onclick={() => deleteLabelById(label.id)} />
           </div>
         {/each}
       </div>
@@ -1243,8 +1253,8 @@
         </div>
       </div>
       <DropdownMenu.Root>
-        <DropdownMenu.Trigger class="previewMeta" disabled={busy || !!virtualPrinter} tabindex={115}
-          title={virtualPrinter ? 'Virtual printer supports 30252 only' : 'Choose loaded label size'}
+        <DropdownMenu.Trigger class="previewMeta" disabled={busy || (!!virtualPrinter && !virtualPrinter.status.ok)} tabindex={115}
+          title="Choose loaded label size"
           aria-label={`Label size${showRollSelector ? ` for ${printSlot} roll` : ''}: ${labelStock.name} ${labelStock.size}`}>
           <span>{labelStock.name}</span><span>{labelStock.size}</span>
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5" stroke="currentColor" fill="none" stroke-width="1.6"/></svg>
@@ -1284,6 +1294,7 @@
                 value={templateValues[variable] ?? ''}
                 tabindex={index + 1}
                 aria-label={`Value for ${variable}`}
+                onfocus={focusVariableInput}
                 oninput={(event) => setTemplateValue(variable, event.currentTarget.value)}
               />
             </label>

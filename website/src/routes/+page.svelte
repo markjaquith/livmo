@@ -187,7 +187,7 @@ const shareAlt = 'Livmo: Easy label printing. In your browser. A LabelWriter 450
         <div>
           <h2>Install on macOS.</h2>
           <p>For direct USB printing, <a href="/print">open the web editor</a>. Install Livmo for phone access, the CLI, and the REST API.</p>
-          <p>Choose the size below the label preview. <strong>30252 Address</strong> is the default and the size used by the virtual printer. Five more sizes are available for testing: 30321, 30330, 30336, 30323 and 30256. These still need physical calibration.</p>
+          <p>Choose the size below the label preview. <strong>30252 Address</strong> is the default. You can try all six sizes on the virtual printer. The other five sizes (30321, 30330, 30336, 30323 and 30256) still need physical calibration.</p>
         </div>
         <div class="commands">
           <div class="install-box">

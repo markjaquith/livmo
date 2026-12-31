@@ -229,7 +229,8 @@ try {
     const expected = (252 - 2 * 14.4) / (ctx.measureText('Private WWW label').width / 100 * 1.08);
     return {
       expected, actual: Number(svg.querySelector('text').getAttribute('font-size')),
-      editor: parseFloat(getComputedStyle(document.querySelector('.tiptapProse p')).fontSize) * 78.96 / 240
+      editor: parseFloat(getComputedStyle(document.querySelector('.tiptapProse p')).fontSize) * 78.96 /
+        document.querySelector('.labelPreview').getBoundingClientRect().height
     };
   });
   assert.ok(Math.abs(fit.actual - fit.expected) < .01 && Math.abs(fit.editor - fit.expected) < .01, JSON.stringify(fit));
@@ -284,7 +285,8 @@ try {
   offline = false;
   await button('Retry').click();
   await button('Retry').waitFor({ state: 'detached' });
-  await edit.selectText();
+  await edit.click();
+  await edit.press('ControlOrMeta+a');
   await picker.selectOption('Helvetica');
   await googleOption.waitFor({ state: 'detached' });
   await edit.fill('Hello {{name}}');
@@ -366,7 +368,7 @@ try {
   await page.getByRole('button', {name:/Label size.*30256/}).waitFor();
   await button('Try a virtual printer').click();
   await page.getByRole('button', {name:/Label size.*30252/}).waitFor();
-  assert.ok(await sizePicker.isDisabled());
+  await page.locator('.previewMeta:enabled').waitFor();
   assert.deepEqual(errors, []);
   console.log('Hosted Google Fonts passed');
 } finally {

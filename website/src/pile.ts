@@ -85,9 +85,11 @@ function compact(maps: CanvasTexture[], gpu: boolean) {
     return [{ image, x: 0, y: 0, width: image.width, height: image.height }]
   }
   const limit = gpu ? 1536 : 768
-  const columns = Math.min(maps.length, Math.ceil(Math.sqrt(3.2 * maps.length)))
-  const width = Math.min(gpu ? 329 : 192, Math.floor(limit / columns))
-  const height = Math.min(Math.round(width * 3.2), Math.floor(limit / Math.ceil(maps.length / columns)))
+  const first = maps[0]!.image
+  const aspect = first.height / first.width
+  const columns = Math.min(maps.length, Math.ceil(Math.sqrt(aspect * maps.length)))
+  const width = Math.min(gpu ? first.width : 192, Math.floor(limit / columns))
+  const height = Math.min(Math.round(width * aspect), Math.floor(limit / Math.ceil(maps.length / columns)))
   const image = document.createElement('canvas')
   image.width = columns * width
   image.height = Math.ceil(maps.length / columns) * height
@@ -302,7 +304,7 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList, webgl = t
     const bands = detail(ink.length)
     const strip = gpu?.add(ink, bands)
     let grip = { s: (tear?.grab.s ?? .5) * bands, u: tear?.grab.u ?? .5 }
-    const span = stockWidth * ('scale' in source ? source.scale : source.view.scale)
+    const span = (tear?.paper.size.stockWidth ?? stockWidth) * ('scale' in source ? source.scale : source.view.scale)
     const required = Math.ceil(span * Math.max(5.6, 1 + Math.sqrt(ink.length) * .74))
     if (required > depth) sim.resize(width, floor, depth = required)
     let base: Rows = tear ? projectStrip(ink.length, tear.paper.sample, tear.view.physical) : []

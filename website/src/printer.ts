@@ -4,7 +4,7 @@ import { build450Turbo } from './model-450-turbo'
 import { modelMotion, shapes, shellMorph, type Model, type Shape } from './model-morph'
 import { cycle, printerSound, startup } from './sound'
 import { curl, extend, fasciaAngle, fasciaOrigin, guideInset, outlet, paperLeft, ribbon,
-  recoveryHz, stockWidth, type Grab, type Ribbon } from './paper'
+  recoveryHz, paperSize, type Grab, type Ribbon } from './paper'
 import { detail, paint, pile, projectStrip, tearView, type TearView } from './pile'
 
 const builders = { twin: buildTwin, '450': build450, turbo: build450Turbo }
@@ -148,15 +148,16 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   function describeStock() {
     describe(loaded().map(roll => ({ roll, maps: rolls[roll], travel: 1 })))
   }
-  let batch: { text: string, image?: CanvasImageSource, copies: number, started: number, onRemaining?: (n: number) => void } | undefined
+  type Batch = { text: string, image?: CanvasImageSource, size: Ribbon['size'], copies: number, started: number, onRemaining?: (n: number) => void }
+  let batch: Batch | undefined
   let frame = 0
   let epoch = 0
   const sound = printerSound(time => { epoch = time })
-  function insert({ text, image }: { text: string, image?: CanvasImageSource }) {
+  function insert({ text, image, size }: Batch) {
     const maps = rolls[active]
-    resting[active] = extend(maps.length + 1, resting[active])
+    resting[active] = extend(maps.length + 1, resting[active], size)
     travel = 0
-    const map = artwork(329, 1050, ink => label(ink, text, image))
+    const map = artwork(size.pageWidth, size.pageHeight, ink => label(ink, text, image))
     map.userData.text = text
     map.anisotropy = 4
     maps.unshift(map)
@@ -218,6 +219,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   let clock = 0
   let loose: ReturnType<typeof pileup.add> | undefined
   let automatic = false
+  let unloaded: (() => void) | undefined
   let intro: IntroPull | undefined
   let pullTime = 0
   let lastPull = 0
@@ -286,7 +288,10 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     intro = undefined
     cursor?.release()
     canvas.dispatchEvent(new Event('livmo:tear', { bubbles: true }))
-    if (all && loaded().length) tearNext()
+    if (unloaded) {
+      unloaded()
+      unloaded = undefined
+    } else if (all && loaded().length) tearNext()
   }
   function tearNext() {
     const roll = loaded()[0]
@@ -308,7 +313,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
     active = pick.roll
     const length = rolls[active].length
     const previous = resting[active]
-    paper = ribbon(length, curl(length), pick, previous?.sample, previous?.settled ? undefined : previous?.velocityAt)
+    paper = ribbon(length, curl(length, 0, true, previous?.size), pick, previous?.sample, previous?.settled ? undefined : previous?.velocityAt)
     delete resting[active]
     // Hold the resting ribbon until the fingertip reaches its grip.
     pullTime = intro ? -520 : 0
@@ -477,8 +482,25 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       draw(travel, paper)
       wake()
     },
-    print(text: string, roll: Roll = 'right', silent = false, image?: CanvasImageSource, copies = 1, onRemaining?: (n: number) => void) {
-      if (frame) return false
+    async unload(roll: Roll) {
+      if (frame || grab || unloaded) throw new Error('Finish feeding or tearing the paper first.')
+      if (!rolls[roll].length) return
+      if (paper) stop()
+      // Use the ordinary animated tear, but leave the other outlet alone.
+      await new Promise<void>(resolve => {
+        unloaded = resolve
+        automatic = true
+        refreshCursor()
+        begin({ roll, s: .66, u: .2, move: () => new T.Vector3() })
+        if (motion.matches) rip()
+      })
+    },
+    print(text: string, roll: Roll = 'right', silent = false, image?: CanvasImageSource, copies = 1, onRemaining?: (n: number) => void, stockId?: string) {
+      if (frame || unloaded) return false
+      const size = paperSize(stockId)
+      const destination = selected() === 'twin' ? roll : 'right'
+      const previous = destination === active && paper ? paper : resting[destination]
+      if (previous && previous.size.id !== size.id) return false
       frame = requestAnimationFrame(advance)
       refreshCursor()
       while (automatic) rip()
@@ -486,11 +508,11 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
         finish()
         stop()
       }
-      active = selected() === 'twin' ? roll : 'right'
+      active = destination
       wake()
       epoch = performance.now() / 1000
       tear.disabled = true
-      batch = { text, image, copies, started: 0, onRemaining }
+      batch = { text, image, size, copies, started: 0, onRemaining }
       if (!silent) sound.print(epoch, copies)
       return true
     },
@@ -517,6 +539,8 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
       tearNext()
     },
     destroy() {
+      unloaded?.()
+      unloaded = undefined
       cancelAnimationFrame(physicsFrame)
       window.removeEventListener('pointerdown', press, true)
       window.removeEventListener('pointermove', hover, true)
@@ -630,11 +654,11 @@ function fallback(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, alig
       const length = maps.length - 1 + travel
       if (roll === 'left' && opening < .85) continue
       const origin = 500 + (roll === 'left' ? -205 : 205) * opening - 185 + 370 * guideInset
-      const point = curl(length)
+      const point = curl(length, 0, true, paper?.size)
       const tilt = .45 * T.MathUtils.smoothstep(length, 2, 5)
       const rows = projectStrip(length, paper?.sample ?? ((s, side) => {
         const { y, z } = point(s)
-        return new T.Vector3(side * stockWidth, y, z)
+        return new T.Vector3(side * point.size.stockWidth, y, z)
       }), p => project(p, tilt, origin))
       for (const row of rows) for (const p of row) bounds.include(p.y / 800)
       strips.set(roll, { origin, tilt, rows, order: [], bands: detail(length) })
@@ -934,7 +958,7 @@ function build(scene: T.Scene) {
       // Ink coordinates and shading depend only on the exposed length.
       // Pulls, recoil and rotation update positions and normals alone.
       if (panelMesh.inkLength !== length || panelMesh.inkEnd !== end) {
-        profile ??= curl(length)
+        profile ??= curl(length, 0, true, ribbon?.size)
         const uv = geo.getAttribute('uv')
         const colors = geo.getAttribute('color')
         for (let j = 0; j <= rows; j++) {
@@ -959,7 +983,7 @@ function build(scene: T.Scene) {
           return [paperLeft + p.x / 10, outlet.y + p.y / 10, outlet.z + p.z / 10]
         }
         const { y, z } = (profile ??= curl(length))(s)
-        return [paperLeft + i * stockWidth / 10, outlet.y + y / 10, outlet.z + z / 10]
+        return [paperLeft + i * profile.size.stockWidth / 10, outlet.y + y / 10, outlet.z + z / 10]
       })
     })
   }
@@ -1193,7 +1217,7 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     // Zero is straight-on; Home is the angled opening view.
     const next = T.MathUtils.clamp(angle, -Math.PI / 2, Math.PI / 2)
     if (next === yaw) return
-    strip.turn(next - yaw, roll => (stock[roll].position.x + outlet.x) * 10)
+    strip.turn(next - yaw, roll => (stock[roll].position.x + paperLeft) * 10)
     yaw = next
     redraw()
   }

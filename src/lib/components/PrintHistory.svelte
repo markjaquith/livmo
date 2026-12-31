@@ -1,5 +1,6 @@
 <script lang="ts">
   import { stock } from '../label-stock';
+  import RowDelete from './RowDelete.svelte';
   import type { EditorEngine, VirtualPrinter } from '#lib/editor-engine.js';
   import { onMount } from 'svelte';
   import type { PrintHistoryEntry, PrintHistorySummary } from '#lib/print-history.js';
@@ -23,6 +24,7 @@
   let loading = $state(false);
   let detailLoading = $state(false);
   let printing = $state(false);
+  let deleting = $state(false);
   let recentError = $state('');
   let error = $state('');
   let message = $state('');
@@ -102,6 +104,28 @@
     }
   }
 
+  async function deletePrint(entry: PrintHistorySummary) {
+    if (deleting || printing || detailLoading) return;
+    deleting = true;
+    error = message = '';
+    try {
+      await engine.deleteHistory(entry.id);
+      if (selected?.id === entry.id) selected = null;
+      entries = entries.filter(item => item.id !== entry.id);
+      recent = recent.filter(item => item.id !== entry.id);
+      void refreshRecent();
+      if (dialog?.open && entries.length === 199) {
+        try { entries = await historyList(200); } catch { /* Keep the updated list. */ }
+      }
+    } catch (cause) {
+      const failure = cause instanceof Error ? cause.message : 'Could not delete this print.';
+      if (dialog?.open) error = failure;
+      else recentError = failure;
+    } finally {
+      deleting = false;
+    }
+  }
+
   async function reprint() {
     if (!selected || printing || !canPrint) return;
     const entry = selected;
@@ -153,11 +177,14 @@
   {/if}
   <div class="grid gap-1">
     {#each recent as entry (entry.id)}
-      <button class="recentPrint grid min-w-0 gap-1 rounded-[3px] bg-transparent px-2.5 py-[9px] text-left text-[var(--text)] hover:bg-[var(--panel-subtle)]" type="button" onclick={() => openHistory(entry)}>
-        <strong class="truncate text-sm">{entry.name}</strong>
-        <span class="truncate text-[13px] text-[var(--text-muted)]">{entry.text}</span>
-        <span class="text-[11px] text-[var(--text-muted)]">{printedDate(entry.printedAt)} · {entry.quantity} {entry.quantity === 1 ? 'label' : 'labels'}</span>
-      </button>
+      <div class="historyRow group flex min-w-0 items-center rounded-[3px] hover:bg-[var(--panel-subtle)] focus-within:bg-[var(--panel-subtle)]">
+        <button class="recentPrint grid min-w-0 flex-1 gap-1 bg-transparent px-2.5 py-[9px] text-left text-[var(--text)]" type="button" disabled={deleting} onclick={() => openHistory(entry)}>
+          <strong class="truncate text-sm">{entry.name}</strong>
+          <span class="truncate text-[13px] text-[var(--text-muted)]">{entry.text}</span>
+          <span class="text-[11px] text-[var(--text-muted)]">{printedDate(entry.printedAt)} · {entry.quantity} {entry.quantity === 1 ? 'label' : 'labels'}</span>
+        </button>
+        {@render trash(entry)}
+      </div>
     {/each}
   </div>
 </section>
@@ -174,11 +201,14 @@
       {#if loading}<p class="p-3 text-sm text-[var(--text-muted)]">Loading…</p>{/if}
       {#if !loading && !error && entries.length === 0}<p class="p-3 text-sm text-[var(--text-muted)]">No printed labels yet.</p>{/if}
       {#each entries as entry (entry.id)}
-        <button type="button" class={['historyEntry', { active: selected?.id === entry.id }]} aria-pressed={selected?.id === entry.id} onclick={() => selectEntry(entry)} disabled={printing}>
-          <strong class="truncate">{entry.name}</strong>
-          <span class="truncate text-[var(--text-muted)]">{entry.text}</span>
-          <span class="text-xs text-[var(--text-muted)]">{printedDate(entry.printedAt)} · {entry.quantity} {entry.quantity === 1 ? 'label' : 'labels'}</span>
-        </button>
+        <div class="historyRow group">
+          <button type="button" class={['historyEntry', { active: selected?.id === entry.id }]} aria-pressed={selected?.id === entry.id} onclick={() => selectEntry(entry)} disabled={printing || deleting}>
+            <strong class="truncate">{entry.name}</strong>
+            <span class="truncate text-[var(--text-muted)]">{entry.text}</span>
+            <span class="text-xs text-[var(--text-muted)]">{printedDate(entry.printedAt)} · {entry.quantity} {entry.quantity === 1 ? 'label' : 'labels'}</span>
+          </button>
+          <div class="absolute top-1/2 right-0 -translate-y-1/2">{@render trash(entry)}</div>
+        </div>
       {/each}
     </div>
     <section class="historyDetail" aria-label="Printed label details" aria-busy={detailLoading}>
@@ -188,12 +218,12 @@
         <h3 class="m-0 break-words text-lg font-bold">{selected.name}</h3>
         <div class="snapshotFrame" style:--ratio={paper.pageHeight / paper.pageWidth}><img class="snapshotImage" src={selected.preview ?? `/api/history/${selected.id}/preview`} alt="Printed label snapshot" /></div>
         <p class="text-xs text-[var(--text-muted)]">{paper.name} · {paper.size}</p>
-        <p class="text-sm whitespace-pre-wrap break-words">{selected.text}</p>
+        <p class="historyText text-sm whitespace-pre-wrap break-words">{selected.text}</p>
         <p class="text-xs text-[var(--text-muted)]">{printedDate(selected.printedAt)} · {selected.quantity} {selected.quantity === 1 ? 'label' : 'labels'}{#if showRollSelector} · {selected.slot} roll{/if}</p>
         <p class="text-xs text-[var(--text-muted)]">Frozen snapshot. Changes to the original label or template do not change this print.</p>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="historyAction primaryAction" disabled={printing || !canPrint} onclick={reprint}>{printing ? 'Printing…' : virtualPrinter ? 'Reprint virtually' : 'Reprint 1 label'}</button>
-          <button type="button" class="historyAction" disabled={printing} onclick={useAsNewLabel}>Use as new label</button>
+          <button type="button" class="historyAction primaryAction" disabled={printing || deleting || !canPrint} onclick={reprint}>{printing ? 'Printing…' : virtualPrinter ? 'Reprint virtually' : 'Reprint 1 label'}</button>
+          <button type="button" class="historyAction" disabled={printing || deleting} onclick={useAsNewLabel}>Use as new label</button>
           {#if engine.kind === 'server'}<a class="historyAction" href={`/api/history/${selected.id}/pdf`} target="_blank" rel="noreferrer">Original PDF</a>{/if}
         </div>
       {:else}
@@ -203,14 +233,23 @@
   </div>
 </dialog>
 
+{#snippet trash(entry: PrintHistorySummary)}
+  <RowDelete label={`Delete ${entry.name} from print history`} disabled={printing || deleting || detailLoading}
+    onclick={() => deletePrint(entry)} />
+{/snippet}
+
 <style>
-  .historyDialog { margin: auto; width: min(920px, calc(100vw - 32px)); max-height: min(85dvh, 800px); padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-bg); color: var(--text-strong); box-shadow: 0 24px 80px #0005; }
+  .historyDialog { margin: auto; width: min(920px, calc(100vw - 32px)); height: min(85dvh, 680px); padding: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-bg); color: var(--text-strong); box-shadow: 0 24px 80px #0005; }
+  .historyDialog[open] { display: flex; flex-direction: column; }
   .historyDialog::backdrop { background: #10182888; }
-  .historyBody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); min-height: 320px; }
-  .historyList { overflow: auto; max-height: 58dvh; padding: 8px; border-right: 1px solid var(--border); }
+  .historyBody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: minmax(0, 1fr); }
+  .historyList { overflow: auto; padding: 8px; border-right: 1px solid var(--border); }
   .historyEntry { display: grid; width: 100%; min-width: 0; gap: 5px; padding: 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); text-align: left; font-size: 13px; }
-  .historyEntry:hover, .historyEntry.active { background: var(--panel-subtle); border-color: var(--border); }
-  .historyDetail { min-width: 0; padding: 20px; }
+  .historyRow { position: relative; --delete-color: #d9480f; }
+  .historyRow .historyEntry { padding-right: 48px; }
+  .historyRow:hover .historyEntry, .historyEntry.active { background: var(--panel-subtle); border-color: var(--border); }
+  .historyDetail { min-width: 0; overflow: auto; padding: 20px; }
+  .historyText { min-height: 2lh; }
   .historyDetail p { margin: 10px 0; }
   .snapshotFrame { position: relative; overflow: hidden; width: 100%; aspect-ratio: var(--ratio); margin-top: 20px; border: 1px solid var(--border); border-radius: 5px; background: white; }
   .snapshotImage { position: absolute; top: 50%; left: 50%; width: calc(100% / var(--ratio)); height: calc(100% * var(--ratio)); max-width: none; transform: translate(-50%, -50%) rotate(-90deg); }
@@ -218,5 +257,5 @@
   .historyAction:disabled { opacity: .5; }
   .primaryAction { background: #d9480f; color: white; border-color: #d9480f; }
   button:focus-visible, a:focus-visible { outline: 2px solid #d9480f; outline-offset: 2px; }
-  @media (max-width: 640px) { .historyBody { grid-template-columns: minmax(0, 1fr); } .historyList { max-height: 26dvh; border-right: 0; border-bottom: 1px solid var(--border); } .historyAction { min-height: 44px; } .historyDetail { padding: 16px; } }
+  @media (max-width: 640px) { .historyBody { grid-template-columns: minmax(0, 1fr); grid-template-rows: 30% minmax(0, 1fr); } .historyList { border-right: 0; border-bottom: 1px solid var(--border); } .historyAction { min-height: 44px; } .historyDetail { padding: 16px; } }
 </style>
