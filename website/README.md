@@ -12,6 +12,9 @@ this origin and browser profile. Reprints use the saved raster. No label
 server, account or sync is involved. Use the installed app for PDF archives,
 the REST API, CLI and Tailscale. The USB interface is released between jobs.
 
+In the editor, **⌘P** on Mac or **Ctrl+P** on Windows and Linux runs the
+Print button directly, using the selected printer, roll and quantity.
+
 Choose **Try a virtual printer** in `/print` to run the same 450-series
 simulation as the home page, even with a USB printer connected. **Print**
 feeds the rendered label onto the selected virtual roll. Pull the paper
@@ -91,6 +94,7 @@ paths, the pile at the bottom of the page, and the touch/software fallback in he
 ```sh
 bun x playwright-core install chromium --only-shell
 bun tests/hosted.mjs http://localhost:4321
+bun tests/print-shortcut.mjs http://localhost:4321
 bun tests/paper.mjs http://localhost:4321
 bun tests/intro.mjs http://localhost:4321
 bun tests/rotation.mjs http://localhost:4321

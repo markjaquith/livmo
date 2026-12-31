@@ -869,6 +869,14 @@
 <svelte:window
   onkeydown={(event) => {
     if (event.key === 'Escape') mobileMenuOpen = false;
+    if (event.defaultPrevented || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'p') return;
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+    if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
+
+    event.preventDefault();
+    // Never print the underlying draft while reviewing history or another dialog.
+    if (event.repeat || event.isComposing || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+    void printCurrentLabel();
   }}
 />
 
