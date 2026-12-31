@@ -51,16 +51,15 @@ export function createUsb(run: Run, env: Record<string, string | undefined>) {
   } finally { jobs--; }
  }
 
- async function printerStatus() {
+ async function readStatus() {
   let status = 'Busy';
   let message = '';
-  const queued = jobs > 0;
   try {
    if (offline) detected = capabilities(offlineId());
-   if (!queued) {
+   if (!jobs) {
     if (offline) status = 'Idle';
     else {
-     const {stdout} = await exclusive(() => run(['status-json']));
+     const {stdout} = await run(['status-json']);
      const value = JSON.parse(stdout);
      if (!Number.isInteger(value?.status) || value.status < 0 || value.status > 255)
       throw new Error('Invalid USB status');
@@ -73,13 +72,24 @@ export function createUsb(run: Run, env: Record<string, string | undefined>) {
    status = (error as {code?:number})?.code === 2 ? 'Disconnected' : 'Unavailable';
    message = error instanceof Error ? error.message : status;
   }
+  // A job queued during the probe supersedes the pre-print reading.
+  if (jobs && !offline) {
+   status = 'Busy';
+   message = '';
+  }
   const connected = status !== 'Disconnected' && status !== 'Unavailable';
   // Paper-out describes only the selected roll. A Twin can switch sides.
   const ok = status === 'Idle' || (status === 'Out of labels' && detected?.rollCount === 2)
-   || (status === 'Busy' && queued);
+   || (status === 'Busy' && jobs > 0);
   const info = detected ?? {printer:null, model:null, rollCount:null, slots:[]};
   return {ok, ...info, status, connected, enabled:connected, accepting:ok,
    jobCount:jobs, message:message || status, checkedAt:new Date().toISOString()};
+ }
+ // Share only overlapping probes: the next check must see device changes.
+ let pending: ReturnType<typeof readStatus> | undefined;
+ function printerStatus() {
+  if (jobs || offline) return readStatus();
+  return pending ??= exclusive(readStatus).finally(() => { pending = undefined; });
  }
  return {sendJob, printerStatus};
 }
