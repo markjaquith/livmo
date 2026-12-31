@@ -90,6 +90,7 @@
   let editorElement = $state<HTMLElement | null>(null);
   let editPreviewElement = $state<HTMLElement | null>(null);
   let bubbleMenuElement = $state<HTMLElement | null>(null);
+  let formattingDismissed = false;
   let editor = $state<Editor | null>(null);
   let editorVersion = $state(0);
   let previewScale = $state(1);
@@ -568,6 +569,7 @@
             element: bubbleMenuElement,
             appendTo: () => document.body,
             shouldShow: ({ editor: currentEditor, element, state, from, to }) => {
+              if (formattingDismissed) return false;
               const menuHasFocus = element.contains(document.activeElement);
               const selectedText = state.doc.textBetween(from, to).trim();
               return currentEditor.isEditable && (currentEditor.isFocused || menuHasFocus) && selectedText.length > 0;
@@ -595,6 +597,7 @@
           editorVersion += 1;
         },
         onSelectionUpdate: () => {
+          formattingDismissed = false;
           editorVersion += 1;
         },
         onFocus: () => {},
@@ -872,7 +875,18 @@
 
 <svelte:window
   onkeydown={(event) => {
-    if (event.key === 'Escape') mobileMenuOpen = false;
+    if (event.key === 'Escape' && !event.isComposing) {
+      const menuFocused = bubbleMenuElement?.contains(document.activeElement);
+      if (editor && !editor.state.selection.empty && (editor.isFocused || menuFocused)) {
+        // Keep a pending delayed menu update from reopening this selection.
+        formattingDismissed = true;
+        editor.commands.setMeta('bubbleMenu', 'hide');
+        if (menuFocused) editor.commands.focus();
+      } else {
+        mobileMenuOpen = false;
+      }
+      return;
+    }
     if (event.defaultPrevented || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'p') return;
     const mac = /Mac|iPhone|iPad/.test(navigator.platform);
     if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;

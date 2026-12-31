@@ -144,10 +144,6 @@
         <option value={name}>{name}</option>
       {/each}
     </select>
-    <button type="button" disabled={!choice} onclick={toggleFavorite}>
-      {saved ? 'Remove from My Fonts' : 'Add to My Fonts'}
-    </button>
-    {#if storageError}<p role="alert">{storageError}</p>{/if}
     <div class="sample" role="status">
       {#if preview}
         <span style:font-family={preview} style:font-weight={bold ? 700 : 400} style:font-style={italic ? 'italic' : 'normal'}>{sample}</span>
@@ -160,9 +156,12 @@
     {#if selection.from === selection.to}
       <p>Select text first to format it, or apply at the cursor to type in this font.</p>
     {/if}
+    {#if storageError}<p role="alert">{storageError}</p>{/if}
     <div class="actions">
-      <button type="button" onclick={() => dialog.close()}>Cancel</button>
       <button type="button" disabled={!preview} onclick={apply}>Apply</button>
+      <button type="button" disabled={!choice} onclick={toggleFavorite} title={saved ? 'Remove from My Fonts' : 'Add to My Fonts'}>
+        {saved ? 'Remove' : 'Add'}
+      </button>
     </div>
   </form>
 </dialog>

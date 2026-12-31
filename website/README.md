@@ -27,8 +27,8 @@ one quantity setting, which resets to one after printing.
 
 Select text and open **Google Fonts…** beside Fit. Search by family, choose
 a match, then **Apply**. The sample updates automatically when you select
-a family or pause typing. **Add to My Fonts** saves the
-family in this browser’s font menu. **Remove from My Fonts** leaves saved
+a family or pause typing. **Add** saves the family under **My Fonts**
+in this browser’s font menu. **Remove** leaves saved
 labels unchanged. Search and saving favorites run locally. Preview and
 opening or editing a label that uses Google Fonts can contact
 `fonts.googleapis.com` and `fonts.gstatic.com`. Google sees the requested
