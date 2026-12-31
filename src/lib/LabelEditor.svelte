@@ -473,6 +473,21 @@
     }
   }
 
+  let printerInterval: number | undefined;
+  function stopPrinterPolling() {
+    window.clearInterval(printerInterval);
+    printerInterval = undefined;
+    statusRequest++; // Ignore late responses after hiding or unmounting.
+  }
+
+  function syncPrinterPolling() {
+    if (engine.kind !== 'server') return;
+    if (document.hidden) return stopPrinterPolling();
+    if (printerInterval !== undefined) return;
+    void refreshPrinterStatus();
+    printerInterval = window.setInterval(refreshPrinterStatus, 15000);
+  }
+
   async function refreshPrinterStatus() {
     const request = ++statusRequest;
     try {
@@ -627,9 +642,11 @@
     mediaQuery.addEventListener('change', refreshSystemTheme);
     loadSystemFonts();
     usbAvailable = typeof (navigator as Navigator & { usb?: { requestDevice?: unknown } }).usb?.requestDevice === 'function';
-    refreshPrinterStatus();
-    const printerInterval = engine.kind === 'server' ? window.setInterval(refreshPrinterStatus, 15000) : undefined;
-    if (engine.kind === 'webusb') window.addEventListener('storage', refreshPrinterStatus);
+    if (engine.kind === 'server') syncPrinterPolling();
+    else {
+      void refreshPrinterStatus();
+      window.addEventListener('storage', refreshPrinterStatus);
+    }
     const previewResizeObserver = new ResizeObserver(updatePreviewScale);
     if (editPreviewElement) previewResizeObserver.observe(editPreviewElement);
     previewResizeObserver.observe(printControls);
@@ -687,7 +704,7 @@
     restoreSelection();
     return () => {
       mediaQuery.removeEventListener('change', refreshSystemTheme);
-      window.clearInterval(printerInterval);
+      stopPrinterPolling();
       window.removeEventListener('storage', refreshPrinterStatus);
       window.removeEventListener('resize', updatePreviewScale);
       previewResizeObserver.disconnect();
@@ -1010,6 +1027,8 @@
 <svelte:head>
   <title>Livmo Labels</title>
 </svelte:head>
+
+<svelte:document onvisibilitychange={syncPrinterPolling} />
 
 <svelte:window
   onkeydown={(event) => {
