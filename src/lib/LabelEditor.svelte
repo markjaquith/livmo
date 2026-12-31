@@ -1187,12 +1187,12 @@
             }
           }}
         />
-        <div class="titleActions flex min-w-0 flex-wrap items-center gap-2 max-[1020px]:grid max-[1020px]:w-full max-[1020px]:grid-cols-2 max-[1020px]:gap-3">
+        <div class="titleActions flex min-w-0 flex-wrap items-center gap-2 max-[1020px]:grid max-[1020px]:w-full max-[1020px]:grid-cols-2 max-[1020px]:gap-3 max-[420px]:grid-cols-[2fr_3fr]">
           <Button class="titleSaveButton w-fit self-start shadow-[var(--control-shadow)] disabled:border-[color-mix(in_srgb,var(--border),transparent_35%)] disabled:bg-transparent disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_20%)] disabled:shadow-none max-[1020px]:h-auto max-[1020px]:min-h-[50px] max-[1020px]:w-full max-[1020px]:justify-center max-[1020px]:overflow-hidden max-[1020px]:text-ellipsis max-[1020px]:[&_svg]:flex-none [&_svg]:fill-current" type="button" variant="outline" tabindex={-2} onclick={saveLabel} disabled={busy || !hasLabelName}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4ZM12 19c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3ZM15 9H5V5h10v4Z"></path></svg>
             Save
           </Button>
-          <Button class="titleSaveButton w-fit self-start shadow-[var(--control-shadow)] disabled:border-[color-mix(in_srgb,var(--border),transparent_35%)] disabled:bg-transparent disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_20%)] disabled:shadow-none max-[1020px]:h-auto max-[1020px]:min-h-[50px] max-[1020px]:w-full max-[1020px]:justify-center max-[1020px]:overflow-hidden max-[1020px]:text-ellipsis max-[1020px]:[&_svg]:flex-none [&_svg]:fill-current" type="button" variant="outline" tabindex={-1} onclick={saveTemplate} disabled={busy || !hasLabelName}>
+          <Button class="titleSaveButton w-fit self-start shadow-[var(--control-shadow)] disabled:border-[color-mix(in_srgb,var(--border),transparent_35%)] disabled:bg-transparent disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_20%)] disabled:shadow-none max-[1020px]:h-auto max-[1020px]:min-h-[50px] max-[1020px]:w-full max-[1020px]:justify-center max-[1020px]:overflow-hidden max-[1020px]:whitespace-normal max-[1020px]:[&_svg]:flex-none [&_svg]:fill-current" type="button" variant="outline" tabindex={-1} onclick={saveTemplate} disabled={busy || !hasLabelName}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3V3Zm2 2v4h14V5H5Zm0 6v8h6v-8H5Zm8 0v8h6v-8h-6Z"></path></svg>
             Save as Template
           </Button>
