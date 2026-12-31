@@ -4,6 +4,29 @@ import { rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { printLabel } from './printer';
 import { decodeStatus, usbHelper } from './usb';
+import { stocks } from '../label-stock';
+import { encodeLabel } from '../webusb';
+
+test('all six DYMO pages encode at their native feed length and printable stride', async () => {
+ execFileSync('make', ['-C','native']);
+ expect(stocks.map(s => [s.id,s.pageHeight,s.stride])).toEqual([
+  ['30252',1050,38],['30321',1046,49],['30330',600,25],
+  ['30336',638,34],['30323',1191,76],['30256',1200,84]
+ ]);
+ for (const s of stocks) {
+  const result = await printLabel({text:'CR1220',stockId:s.id}, true);
+  try {
+   const bytes = execFileSync(usbHelper,['encode',...result.command.slice(2)]);
+   const dots = new Uint8Array(s.width*s.height);
+   dots[dots.length-1] = 1;
+   const { page } = encodeLabel(dots,34,'Left',s.id);
+   expect([...bytes.subarray(170,180)]).toEqual([...page.slice(0,10)]);
+   expect(page.length).toBe(12+s.height*(s.stride+1));
+   expect(page.at(-3)).toBe(128 >> ((s.width-1)%8));
+   if (s.id !== '30252') expect(spawnSync(usbHelper,['encode','Left',result.pdfPath]).status).toBe(1);
+  } finally { rmSync(dirname(result.pdfPath), {recursive:true,force:true}); }
+ }
+});
 
 test('USB status distinguishes ready, feeding, paper out and error', () => {
  expect([3, 0x43, 0x23, 0x83].map(decodeStatus)).toEqual(['Idle','Busy','Out of labels','Printer error']);

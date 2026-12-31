@@ -1,4 +1,5 @@
-import { getLabelTextLayout, labelSafeArea, labelStock, resolveFontCss, type LabelInput, type RichSegment } from './label';
+import { getLabelTextLayout, resolveFontCss, type LabelInput, type RichSegment } from './label';
+import { stock, StockError } from './label-stock';
 
 export function escapeXml(value: string) {
   return value
@@ -36,6 +37,12 @@ function normalizeBoundarySpaces(segments: RichSegment[]) {
 
 export function renderLabelSvg(input: LabelInput, measureSegmentWidth?: (segment: RichSegment) => number) {
   const layout = getLabelTextLayout(input, measureSegmentWidth);
+  const labelStock = stock(input.stockId);
+  const { safe, widthPt, heightPt } = labelStock;
+  // A full-page raster cannot detect glyphs that fell entirely off the page.
+  if (measureSegmentWidth && (layout.blockHeight > widthPt || layout.lines.some(line =>
+    line.fontSize * line.segments.reduce((sum, segment) => sum + measureSegmentWidth(segment), 0) > heightPt
+  ))) throw new StockError('Text exceeds the label size. Shorten the label or reduce the font size.');
   let y = -layout.blockHeight / 2;
   const textElements = layout.lines
     .map((line) => {
@@ -54,8 +61,8 @@ export function renderLabelSvg(input: LabelInput, measureSegmentWidth?: (segment
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${labelStock.widthPt}pt" height="${labelStock.heightPt}pt" viewBox="0 0 ${labelStock.widthPt} ${labelStock.heightPt}">
   <rect x="0" y="0" width="${labelStock.widthPt}" height="${labelStock.heightPt}" fill="white"/>
-  <rect x="${labelSafeArea.verticalInsetPt}" y="${labelSafeArea.horizontalInsetPt}" width="${labelStock.widthPt - labelSafeArea.verticalInsetPt * 2}" height="${labelStock.heightPt - labelSafeArea.horizontalInsetPt * 2}" fill="none" stroke="#d5d9df" stroke-width="0.4" stroke-dasharray="2 2"/>
-  <g transform="translate(${labelStock.widthPt / 2} ${labelStock.heightPt / 2}) rotate(90)">
+  <rect x="${safe.bottom}" y="${safe.left}" width="${widthPt - (safe.top + safe.bottom)}" height="${heightPt - (safe.left + safe.right)}" fill="none" stroke="#d5d9df" stroke-width="0.4" stroke-dasharray="2 2"/>
+  <g transform="translate(${(widthPt + (safe.bottom - safe.top)) / 2} ${(heightPt + (safe.left - safe.right)) / 2}) rotate(90)">
     ${textElements}
   </g>
 </svg>`;

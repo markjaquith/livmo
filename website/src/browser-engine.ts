@@ -3,6 +3,7 @@ import type { EditorEngine, PrinterStatus } from '../../src/lib/editor-engine.js
 import { normalizeRichFont, richTextFonts, type LabelRecord } from '../../src/lib/label.js';
 import type { PrintHistoryEntry, PrintHistorySummary } from '../../src/lib/print-history.js';
 import { connectWebUSB } from '../../src/lib/webusb.js';
+import { stock, checkStock, type Rolls } from '../../src/lib/label-stock';
 import { googleFamily, isGoogleFont, rasterizeHosted } from './google-fonts';
 
 type Snapshot = Omit<PrintHistoryEntry, 'id'> & { preview: string; dots: Uint8Array };
@@ -56,6 +57,11 @@ export async function browserEngine(): Promise<EditorEngine> {
     slots: [], jobCount: 0, checkedAt: new Date().toISOString()
   });
   let current = disconnected();
+  const key = (slot: keyof Rolls) => `livmo-stock-${slot}`;
+  function rolls(): Rolls {
+    const read = (slot: keyof Rolls) => stock(localStorage.getItem(key(slot)) ?? undefined).id;
+    return { Left: read('Left'), Right: read('Right') };
+  }
 
   async function snapshot(id: number) {
     const saved = await db.get('snapshots', id);
@@ -65,8 +71,11 @@ export async function browserEngine(): Promise<EditorEngine> {
 
   async function submit(record: Snapshot) {
     if (!printer) throw new Error('Connect your DYMO before printing.');
+    checkStock(record.slot, rolls()[record.slot], record.stockId);
+    if (record.profile && record.profile.version !== stock(record.stockId).version)
+      throw new Error('Archived stock geometry has changed.');
     try {
-      await printer.print(record.dots, record.slot, record.quantity);
+      await printer.print(record.dots, record.slot, record.quantity, record.stockId);
     } catch (error) {
       throw new Error(`${error instanceof Error ? error.message : 'USB error'}. Check the printer before retrying.`);
     }
@@ -74,7 +83,7 @@ export async function browserEngine(): Promise<EditorEngine> {
     try {
       const tx = db.transaction(['history', 'snapshots'], 'readwrite');
       const { name, text, quantity, slot, printedAt, sourceKind } = record;
-      const id = await tx.objectStore('history').add({ name, text, quantity, slot, printedAt, sourceKind });
+      const id = await tx.objectStore('history').add({ name, text, quantity, slot, printedAt, sourceKind, stockId: record.stockId });
       await tx.objectStore('snapshots').add(record, id);
       await tx.done;
       return {};
@@ -109,7 +118,12 @@ export async function browserEngine(): Promise<EditorEngine> {
       }
       usb.addEventListener('disconnect', disconnect);
     },
-    async status() { return current; },
+    async status() { return { ...current, rolls: rolls() }; },
+    async assignStock(slot, stockId, previous) {
+      checkStock(slot, rolls()[slot], previous);
+      localStorage.setItem(key(slot), stock(stockId).id);
+      return rolls();
+    },
     async labels() {
       const records: LabelRecord[] = [];
       let cursor = await db.transaction('labels').store.openCursor();
@@ -138,6 +152,7 @@ export async function browserEngine(): Promise<EditorEngine> {
       const { dots, canvas } = await rasterizeHosted(job);
       const { text, name, content, fitMode, source, quantity, slot } = job;
       return submit({
+        stockId: job.stockId, profile: stock(job.stockId),
         text, content, fitMode, source, quantity, slot, name: name.trim() || text.slice(0, 40),
         printedAt: new Date().toISOString(), sourceKind: source.kind, dots, preview: canvas.toDataURL()
       });

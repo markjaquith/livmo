@@ -1,23 +1,11 @@
-export const labelStock = {
-  id: 'w79h252',
-  name: 'DYMO 30252 Address',
-  widthPt: 78.96,
-  heightPt: 252,
-  widthIn: 1.0967,
-  heightIn: 3.5,
-  physicalMarginsMm: {
-    top: 5,
-    right: 1.5,
-    bottom: 3,
-    left: 0.5
-  }
-} as const;
+import { stock } from './label-stock';
+export const labelStock = stock();
 
 // Landscape/text coordinates: the printer's portrait page is rotated 90°.
 // Keep the nominal 3.5-inch stock size (88.9 mm) for archived PDFs and USB output.
 export const labelSafeArea = {
-  horizontalInsetPt: 0.2 * 72,
-  verticalInsetPt: 6
+  horizontalInsetPt: labelStock.safe.left,
+  verticalInsetPt: labelStock.safe.top
 } as const;
 
 export const fonts = [
@@ -63,6 +51,7 @@ export function printQuantity(value: unknown) {
 }
 
 export type LabelInput = {
+  stockId?: string;
   text?: string;
   fontFamily?: FontId;
   lines?: RichLine[];
@@ -344,8 +333,9 @@ export function averageGlyphWidth(fontFamily: FontId, bold = false, italic = fal
 // Optional renderer-specific measurement returns segment width at font size 1.
 export function getLabelTextLayout(input: LabelInput, measureSegmentWidth?: (segment: RichSegment) => number) {
   const lines = richLinesFromInput(input);
-  const availableAlongText = labelStock.heightPt - labelSafeArea.horizontalInsetPt * 2;
-  const availableAcrossText = labelStock.widthPt - labelSafeArea.verticalInsetPt * 2;
+  const { heightPt, widthPt, safe } = stock(input.stockId);
+  const availableAlongText = heightPt - (safe.left + safe.right);
+  const availableAcrossText = widthPt - (safe.top + safe.bottom);
   const lineHeightRatio = 1.12;
   const widthSafetyFactor = 1.08;
   const lineWidths = lines.map((line) =>

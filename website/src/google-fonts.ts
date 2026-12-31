@@ -1,5 +1,5 @@
 import { richLinesFromInput, type LabelInput, type RichSegment } from '../../src/lib/label';
-import { rasterize30252 } from '../../src/lib/webusb';
+import { rasterizeLabel } from '../../src/lib/webusb';
 import { catalog, groups } from './google-fonts.json';
 
 // Stable, CSS-safe TipTap mark, distinct even if the same family is installed.
@@ -145,5 +145,5 @@ function unavailable(family: string): never {
 
 export async function rasterizeHosted(input: LabelInput) {
   const css = await prepareFonts(richLinesFromInput(input).flatMap(line => line.segments));
-  return rasterize30252(input, css);
+  return rasterizeLabel(input, css);
 }

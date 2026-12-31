@@ -10,9 +10,11 @@ import { productionPrintHistory, type ArchiveInput, type PrintHistoryRepository 
 import { renderLabelSvg } from '../label-render';
 import { measurePrintedText } from './text-measure';
 import { dirname } from 'node:path';
+import { stock, defaultStock, StockError, checkStock } from '../label-stock';
 
 const execFileAsync = promisify(execFile);
 export type PrintResult = {
+ stockId?: string;
  dryRun: boolean;
  command: string[];
  pdfPath: string;
@@ -24,7 +26,7 @@ export type PrintResult = {
 };
 export type PrintSlot = 'Left' | 'Right';
 export function printRequestError(error: unknown) {
- if (error instanceof UnsupportedRollError) return {error:error.message};
+ if (error instanceof UnsupportedRollError || error instanceof StockError) return {error:error.message};
  throw error;
 }
 
@@ -44,8 +46,10 @@ function paths() {
 export function createPrinter(deps: Dependencies) {
  async function submit(archive: ArchiveInput, files: ReturnType<typeof paths>, dryRun: boolean): Promise<PrintResult> {
   const args = ['print', archive.slot, files.pdfPath];
+  const stockId = stock(archive.stockId).id;
+  if (stockId !== defaultStock) args.push(`--stock=${stockId}`);
   const command = [usbHelper, ...args];
-  if (dryRun) return {dryRun, command, ...files, stdout: '', stderr: ''};
+  if (dryRun) return {stockId, dryRun, command, ...files, stdout: '', stderr: ''};
   const history = await deps.history();
   // Durable archive first: a storage failure must never submit an unrecorded job.
   const historyId = history.pending(archive);
@@ -62,11 +66,12 @@ export function createPrinter(deps: Dependencies) {
    // The durable pending archive remains recoverable, but hidden until reconciled.
    historyWarning = 'Print accepted, but history confirmation failed. Do not retry the print; its durable archive awaits reconciliation.';
   }
-  return {dryRun, command, ...files, ...output, historyId, ...(historyWarning ? {historyWarning} : {})};
+  return {stockId, dryRun, command, ...files, ...output, historyId, ...(historyWarning ? {historyWarning} : {})};
  }
  async function printLabel(input: LabelInput, dryRun = false, quantity = 1, slot: PrintSlot = 'Left', metadata: PrintMetadata = {}): Promise<PrintResult> {
   const copies = printQuantity(quantity);
   const inputSlot = printSlot(slot);
+  const profile = stock(input.stockId);
   const lines = richLinesFromInput(input);
   const content = tiptapDocFromLines(lines);
   const text = plainTextFromLines(lines);
@@ -75,12 +80,12 @@ export function createPrinter(deps: Dependencies) {
   const source = structuredClone(metadata.source ?? {kind:'label' as const,id:null,name:metadata.name ?? text.slice(0,40),content,values:{}});
   const name = metadata.name?.trim() || source.name || text.slice(0,40) || 'Untitled label';
   const files = paths();
-  const measure = fitMode === 'none' ? undefined : await measurePrintedText(lines, dirname(files.svgPath));
-  const svg = Buffer.from(renderLabelSvg({lines, fitMode}, measure));
+  const measure = await measurePrintedText(lines, dirname(files.svgPath));
+  const svg = Buffer.from(renderLabelSvg({lines, fitMode, stockId: profile.id}, measure));
   writeFileSync(files.svgPath, svg);
   // Each frozen PDF page maps to one physical label.
   await deps.exec('rsvg-convert', ['--format=pdf', '--output', files.pdfPath, ...Array(copies).fill(files.svgPath)]);
-  return submit({name,text,content,fitMode,quantity:copies,slot:inputSlot,sourceKind:source.kind,source,svg,pdf:readFileSync(files.pdfPath)}, files, dryRun);
+  return submit({profile,stockId:profile.id,name,text,content,fitMode,quantity:copies,slot:inputSlot,sourceKind:source.kind,source,svg,pdf:readFileSync(files.pdfPath)}, files, dryRun);
  }
  async function reprintHistory(id: number, quantity = 1, slot: PrintSlot = 'Left', dryRun = false): Promise<PrintResult | undefined> {
   const history = await deps.history();
@@ -104,10 +109,20 @@ export function createPrinter(deps: Dependencies) {
   const files = paths();
   writeFileSync(files.svgPath, artifacts.svg);
   writeFileSync(files.pdfPath, pdf);
-  return submit({name:entry.name,text:entry.text,content:entry.content,fitMode:entry.fitMode,quantity:copies,slot:printSlot(slot),sourceKind:'history',source:{kind:'history',id,originalSource:entry.source},reprintOfId:id,svg:artifacts.svg,pdf}, files, dryRun);
+  const profile = entry.profile ?? stock(entry.stockId);
+  if (profile.version !== stock(profile.id).version) throw new StockError('Archived stock geometry has changed.');
+  return submit({profile,stockId:profile.id,name:entry.name,text:entry.text,content:entry.content,fitMode:entry.fitMode,quantity:copies,slot:printSlot(slot),sourceKind:'history',source:{kind:'history',id,originalSource:entry.source},reprintOfId:id,svg:artifacts.svg,pdf}, files, dryRun);
  }
  return { printLabel, reprintHistory };
 }
 const printer = createPrinter({exec: (command,args) => command === usbHelper ? sendJob(args) : execFileAsync(command,args), history: productionPrintHistory});
 export const printLabel = printer.printLabel;
+// Resolve at the API boundary. Standalone rendering and tests never open the live database.
+export const printAssigned: typeof printLabel = async (input, dryRun, quantity, slot = 'Left', metadata) => {
+ const { rolls } = await import('./rolls');
+ const assigned = rolls()[slot];
+ const stockId = input.stockId === undefined ? assigned : stock(input.stockId).id;
+ if (!dryRun) checkStock(slot, assigned, stockId);
+ return printLabel({...input, stockId}, dryRun, quantity, slot, metadata);
+};
 export const reprintHistory = printer.reprintHistory;

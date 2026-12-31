@@ -3,7 +3,7 @@ import { desc, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db.js';
 import { labels } from '#lib/server/schema.js';
 import { normalizeFont, normalizeRichLines, plainTextFromLines } from '#lib/label.js';
-import { printLabel } from '#lib/server/printer.js';
+import { printAssigned } from '#lib/server/printer.js';
 
 function parseLines(value: FormDataEntryValue | null) {
   try {
@@ -56,7 +56,7 @@ export const actions = {
 
     if (!text) return fail(400, { message: 'Text is required.' });
 
-    const result = await printLabel({ text, fontFamily, lines: richLines, content }, dryRun);
+    const result = await printAssigned({ text, fontFamily, lines: richLines, content }, dryRun);
     return { message: dryRun ? 'Dry run PDF generated.' : 'Print submitted.', result };
   }
 };

@@ -1,8 +1,10 @@
 import type { LabelRecord, LabelFitMode, TipTapDoc } from './label';
 import type { PrintHistoryEntry, PrintHistorySummary, PrintSource } from './print-history';
+import type { Rolls } from './label-stock';
 
 export type Slot = 'Left' | 'Right';
 export type PrinterStatus = {
+  rolls?: Rolls;
   ok: boolean;
   status: string;
   message: string;
@@ -13,6 +15,7 @@ export type PrinterStatus = {
   slots?: Slot[];
 };
 export type PrintJob = {
+  stockId: string;
   name: string;
   text: string;
   content: TipTapDoc;
@@ -35,6 +38,7 @@ export interface EditorEngine {
   googleFamily?(id: string): string | undefined;
   connect?(onDisconnect: () => void): Promise<void>;
   status(): Promise<PrinterStatus>;
+  assignStock(slot: Slot, stockId: string, previous: string): Promise<Rolls>;
   labels(): Promise<LabelRecord[]>;
   save(id: number | null, label: Pick<LabelRecord, 'kind' | 'name' | 'text'> & { content: TipTapDoc }): Promise<LabelRecord>;
   remove(id: number): Promise<void>;

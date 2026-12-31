@@ -10,7 +10,7 @@ import {
   type TemplateValues,
   type TipTapDoc
 } from '#lib/label.js';
-import { printLabel, printRequestError, printSlot, type PrintSlot } from './printer';
+import { printAssigned, printRequestError, printSlot, type PrintSlot } from './printer';
 import { labels, type LabelRow } from './schema';
 
 function parseContent(contentJson: string | null, fallbackText: string, fallbackFont: string): TipTapDoc {
@@ -62,7 +62,7 @@ export async function templateByName(name: string) {
   return template;
 }
 
-export async function printTemplate(template: LabelRow, values: TemplateValues, dryRun: boolean, quantity: number, slot: PrintSlot, print: typeof printLabel = printLabel) {
+export async function printTemplate(template: LabelRow, values: TemplateValues, dryRun: boolean, quantity: number, slot: PrintSlot, print = printAssigned, stockId?: string) {
   const content = parseContent(template.contentJson, template.text, template.fontFamily);
   const variables = extractTemplateVariables(content);
   const missing = variables.filter((variable) => !hasTemplateValue(values, variable));
@@ -72,7 +72,7 @@ export async function printTemplate(template: LabelRow, values: TemplateValues, 
   const lines = richLinesFromTipTapDoc(renderedContent, template.text, template.fontFamily);
   const text = plainTextFromLines(lines);
   if (!text.trim()) return { error: 'Text is required.', missing: [] } as const;
-  const result = await print({ text, content: renderedContent, lines, fontFamily: normalizeFont(template.fontFamily) }, dryRun, quantity, slot, {
+  const result = await print({ stockId, text, content: renderedContent, lines, fontFamily: normalizeFont(template.fontFamily) }, dryRun, quantity, slot, {
     name: template.name,
     source: { kind: 'template', id: template.id, name: template.name, content, values: structuredClone(values), updatedAt: template.updatedAt }
   }).catch(printRequestError);

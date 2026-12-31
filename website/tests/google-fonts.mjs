@@ -129,6 +129,7 @@ try {
   assert.equal(await rows.count(), 0);
   await group.selectOption('Display');
   assert.equal(await selected(), 'Lobster');
+  assert.match(await select.locator('[aria-selected=true]').evaluate(el => getComputedStyle(el).boxShadow), /rgb\(217, 72, 15\)/);
   await search.clear();
   await group.selectOption('All');
   assert.deepEqual(await layout(), initialLayout);
@@ -347,6 +348,22 @@ try {
   await samples.first().waitFor();
   assert.equal(await samples.first().evaluate(el => getComputedStyle(el).fontFamily), 'LivmoGoogle_Lobster');
   assert.ok(await select.evaluate(el => el === document.activeElement));
+  await close.click();
+  const sizePicker = page.locator('.previewMeta');
+  for (const [sku, feed, stride] of [['30321',1046,49], ['30330',600,25], ['30336',638,34], ['30323',1191,76], ['30256',1200,84]]) {
+    await sizePicker.click();
+    await page.getByRole('menuitemradio', { name: new RegExp(sku) }).click();
+    await page.evaluate(() => { window.writes = []; });
+    await print.click();
+    await page.waitForFunction(() => window.writes.some(bytes => bytes[0] === 27 && bytes[1] === 69));
+    const header = await page.evaluate(() => window.writes.find(bytes => bytes[0] === 27 && bytes[1] === 76).slice(0, 10));
+    assert.deepEqual(header, [27,76,feed >> 8,feed & 255,27,66,0,27,68,stride]);
+  }
+  await page.reload();
+  await page.getByRole('button', {name:/Label size.*30256/}).waitFor();
+  await button('Try a virtual printer').click();
+  await page.getByRole('button', {name:/Label size.*30252/}).waitFor();
+  assert.ok(await sizePicker.isDisabled());
   assert.deepEqual(errors, []);
   console.log('Hosted Google Fonts passed');
 } finally {

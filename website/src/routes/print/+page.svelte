@@ -31,7 +31,7 @@
 
 <svelte:head>
   <title>Livmo Labels</title>
-  <meta name="description" content="Design and print DYMO 30252 address labels from a browser over USB." />
+  <meta name="description" content="Design and print six DYMO LabelWriter label sizes from a browser over USB." />
 </svelte:head>
 
 <noscript><div class="editorLoading">Enable JavaScript to open the label editor.</div></noscript>

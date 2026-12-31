@@ -12,6 +12,7 @@ export function printRequest(args: string[]) {
       quantity: { type: 'string', short: 'q', default: '1' },
       slot: { type: 'string' },
       roll: { type: 'string' },
+      stock: { type: 'string' },
       'dry-run': { type: 'boolean' },
       json: { type: 'boolean' }
     }
@@ -28,7 +29,9 @@ export function printRequest(args: string[]) {
   const slot = (values.slot ?? values.roll ?? 'Left').toLowerCase();
   if (!['left', 'right'].includes(slot)) throw new Error('Use --slot Left or Right.');
   if (!/^[1-9]\d?$/.test(values.quantity)) throw new Error('Quantity must be 1–99.');
+  if (values.stock !== undefined && !/^\d{5}$/.test(values.stock)) throw new Error('Use --stock with a five-digit DYMO SKU.');
   const options = {
+    ...(values.stock !== undefined ? { stockId: values.stock } : {}),
     slot: slot === 'right' ? 'Right' : 'Left',
     quantity: Number(values.quantity),
     dryRun: values['dry-run'] ?? false

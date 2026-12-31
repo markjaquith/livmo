@@ -51,7 +51,7 @@ test('production initialization adds history without changing legacy saved label
     } finally { before.close(); }
     const db = new Database(path, { readonly: true });
     try {
-      expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+      expect(db.query('PRAGMA user_version').get()).toEqual({ user_version: 2 });
       expect(db.query('SELECT * FROM labels').all()).toEqual([{
         id: 9, name: 'WAL Label', text: '{{text}}', font_family: 'Helvetica-Bold',
         created_at: 'original-created', updated_at: 'original-updated', kind: 'label', content_json: null
@@ -65,6 +65,20 @@ test('production initialization adds history without changing legacy saved label
   }
 });
 
+test('version one upgrades both rolls once and preserves subsequent assignments', () => {
+  const db = new Database(':memory:');
+  try {
+    db.exec('PRAGMA user_version = 1');
+    migrate(db);
+    expect(db.query('SELECT * FROM roll_stock ORDER BY slot').all()).toEqual([
+      {slot:'Left', stock_id:'30252'}, {slot:'Right', stock_id:'30252'}
+    ]);
+    db.exec("UPDATE roll_stock SET stock_id='30330' WHERE slot='Right'");
+    migrate(db);
+    expect(db.query("SELECT stock_id FROM roll_stock WHERE slot='Right'").get()).toEqual({stock_id:'30330'});
+  } finally { db.close(); }
+});
+
 test('empty databases and populated memory databases need no backup', () => {
   const dir = mkdtempSync(join(tmpdir(), 'livmo-migration-'));
   const memory = new Database(':memory:');
@@ -76,7 +90,7 @@ test('empty databases and populated memory databases need no backup', () => {
     expect(backups(dir)).toEqual([]);
     memory.exec('CREATE TABLE extra (id INTEGER)');
     migrate(memory);
-    expect(memory.query('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+    expect(memory.query('PRAGMA user_version').get()).toEqual({ user_version: 2 });
   } finally {
     memory.close();
     rmSync(dir, { recursive: true, force: true });

@@ -3,6 +3,40 @@ import { expect, test } from '@playwright/test';
 const idle = { ok: true, status: 'Idle', jobCount: 0 };
 const twin = { ...idle, model: 'LabelWriter 450 Twin Turbo', rollCount: 2, slots: ['Left', 'Right'] };
 
+test('independent stocks persist and frozen jobs require matching paper', async ({ page, request }) => {
+  await page.goto('/new');
+  const picker = page.getByRole('button', {name: /Label size for/});
+  await page.locator('.tiptap').fill('Stock test');
+  const assign = async (sku: string) => {
+    await picker.click();
+    await expect(page.getByRole('menuitemradio')).toHaveCount(6);
+    await page.getByRole('menuitemradio', {name: new RegExp(sku)}).click();
+    await expect(picker).toContainText(sku);
+  };
+  const rolls = page.getByRole('group', {name: 'Print roll'});
+  try {
+    await assign('30330');
+    await rolls.getByText('Right').click();
+    await expect(picker).toContainText('30252');
+    await assign('30256');
+    await expect(page.locator('.tiptap')).toHaveText('Stock test');
+    await page.reload();
+    await expect(picker).toContainText('30256');
+    await rolls.getByText('Left').click();
+    await expect(picker).toContainText('30330');
+    const result = await request.post('/api/print', {data:{text:'Stock test',slot:'Right'}});
+    const job = await result.json();
+    expect(job.stockId).toBe('30256');
+    expect(job.stdout).toBe('Offline USB simulation');
+    const repeat = await request.post(`/api/history/${job.historyId}/print`, {data:{slot:'Left'}});
+    expect(repeat.status()).toBe(400);
+    expect(await repeat.text()).toContain('30330');
+  } finally {
+    for (const [slot, previous] of [['Left','30330'],['Right','30256']])
+      await request.put('/api/printer/rolls', {data:{slot,previous,stockId:'30252'}});
+  }
+});
+
 for (const [model, width, height] of [
   ['LabelWriter 450', 1280, 800],
   ['LabelWriter 450 Turbo', 390, 844]

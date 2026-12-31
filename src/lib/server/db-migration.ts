@@ -26,6 +26,13 @@ const migrations = [
       sqlite.exec("ALTER TABLE labels ADD COLUMN kind TEXT NOT NULL DEFAULT 'label'");
     }
     sqlite.exec(historyDDL);
+  },
+  function rollSettings(sqlite: Database) {
+    sqlite.exec(`CREATE TABLE roll_stock (
+      slot TEXT PRIMARY KEY CHECK(slot IN ('Left','Right')),
+      stock_id TEXT NOT NULL
+    );
+    INSERT INTO roll_stock VALUES ('Left','30252'), ('Right','30252');`);
   }
 ];
 

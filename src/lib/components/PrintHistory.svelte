@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { stock } from '../label-stock';
   import type { EditorEngine, VirtualPrinter } from '#lib/editor-engine.js';
   import { onMount } from 'svelte';
   import type { PrintHistoryEntry, PrintHistorySummary } from '#lib/print-history.js';
@@ -15,6 +16,7 @@
   let recent = $state<PrintHistorySummary[]>([]);
   let entries = $state<PrintHistorySummary[]>([]);
   let selected = $state<(PrintHistoryEntry & { preview?: string }) | null>(null);
+  const paper = $derived(selected?.profile ?? stock(selected?.stockId));
   let dialog = $state<HTMLDialogElement | null>(null);
   let mounted = $state(false);
   let recentLoading = $state(true);
@@ -184,7 +186,8 @@
         <p class="text-sm text-[var(--text-muted)]">Loading snapshot…</p>
       {:else if selected}
         <h3 class="m-0 break-words text-lg font-bold">{selected.name}</h3>
-        <div class="snapshotFrame"><img class="snapshotImage" src={selected.preview ?? `/api/history/${selected.id}/preview`} alt="Printed label snapshot" /></div>
+        <div class="snapshotFrame" style:--ratio={paper.pageHeight / paper.pageWidth}><img class="snapshotImage" src={selected.preview ?? `/api/history/${selected.id}/preview`} alt="Printed label snapshot" /></div>
+        <p class="text-xs text-[var(--text-muted)]">{paper.name} · {paper.size}</p>
         <p class="text-sm whitespace-pre-wrap break-words">{selected.text}</p>
         <p class="text-xs text-[var(--text-muted)]">{printedDate(selected.printedAt)} · {selected.quantity} {selected.quantity === 1 ? 'label' : 'labels'}{#if showRollSelector} · {selected.slot} roll{/if}</p>
         <p class="text-xs text-[var(--text-muted)]">Frozen snapshot. Changes to the original label or template do not change this print.</p>
@@ -209,8 +212,8 @@
   .historyEntry:hover, .historyEntry.active { background: var(--panel-subtle); border-color: var(--border); }
   .historyDetail { min-width: 0; padding: 20px; }
   .historyDetail p { margin: 10px 0; }
-  .snapshotFrame { position: relative; overflow: hidden; width: 100%; aspect-ratio: 252 / 78.96; margin-top: 20px; border: 1px solid var(--border); border-radius: 5px; background: white; }
-  .snapshotImage { position: absolute; top: 50%; left: 50%; width: 31.333333%; height: 319.148936%; max-width: none; transform: translate(-50%, -50%) rotate(-90deg); }
+  .snapshotFrame { position: relative; overflow: hidden; width: 100%; aspect-ratio: var(--ratio); margin-top: 20px; border: 1px solid var(--border); border-radius: 5px; background: white; }
+  .snapshotImage { position: absolute; top: 50%; left: 50%; width: calc(100% / var(--ratio)); height: calc(100% * var(--ratio)); max-width: none; transform: translate(-50%, -50%) rotate(-90deg); }
   .historyAction { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-subtle); color: var(--text-strong); font-size: 12px; font-weight: 700; text-decoration: none; }
   .historyAction:disabled { opacity: .5; }
   .primaryAction { background: #d9480f; color: white; border-color: #d9480f; }

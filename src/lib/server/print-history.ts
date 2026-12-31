@@ -31,8 +31,8 @@ export function createPrintHistoryRepository(sqlite: Database) {
   list(limit = 200): PrintHistorySummary[] {
    const cap = Number.isFinite(limit) ? Math.min(200, Math.max(1, Math.trunc(limit))) : 200;
    return sqlite.query("SELECT id,entry_json,printed_at FROM print_history WHERE status='submitted' ORDER BY printed_at DESC,id DESC LIMIT ?").all(cap).map(row => {
-    const {id,name,text,quantity,slot,printedAt,sourceKind} = decode(row)!;
-    return {id,name,text,quantity,slot,printedAt,sourceKind};
+    const {id,name,text,quantity,slot,printedAt,sourceKind,stockId} = decode(row)!;
+    return {id,name,text,quantity,slot,printedAt,sourceKind,...(stockId ? {stockId} : {})};
    });
   }
  };

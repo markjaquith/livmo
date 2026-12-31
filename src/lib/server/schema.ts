@@ -1,5 +1,10 @@
 import { blob, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
+export const rollStock = sqliteTable('roll_stock', {
+  slot: text('slot', { enum: ['Left', 'Right'] }).primaryKey(),
+  stockId: text('stock_id').notNull()
+});
+
 export const labels = sqliteTable('labels', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   kind: text('kind', { enum: ['label', 'template'] }).notNull().default('label'),

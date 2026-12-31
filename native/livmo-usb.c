@@ -79,47 +79,60 @@ static uint8_t status(void) {
     return reply[received - 1];
 }
 
-// 30252 stock at 300 dpi: 329 x 1050 dots. The former w79h252
-// imageable area starts 18 dots from the left and 69 from the top.
-enum { WIDTH = 299, HEIGHT = 963, STRIDE = (WIDTH + 7) / 8 };
 typedef struct {
-    uint8_t data[HEIGHT * (STRIDE + 1) + 16];
+    const char *id;
+    int w, h, x, y, width, height;
+} Stock;
+static const Stock profiles[] = {
+#include "profiles.h"
+};
+typedef struct {
+    uint8_t data[1200 * (84 + 1) + 16];
     int size;
 } Page;
 
-static void encode(CGPDFPageRef page, Page *result) {
+static void encode(CGPDFPageRef page, Page *result, Stock s) {
     CGRect box = CGPDFPageGetBoxRect(page, kCGPDFMediaBox);
-    if (fabs(box.size.width - 78.96) > .1 || fabs(box.size.height - 252) > .1 ||
-        CGPDFPageGetRotationAngle(page)) errx(1, "Expected a portrait 30252 PDF");
-    uint8_t pixels[WIDTH * HEIGHT];
-    memset(pixels, 255, sizeof pixels);
+    if (fabs(box.size.width - s.w * .24) > .1 || fabs(box.size.height - s.h * .24) > .1 ||
+        CGPDFPageGetRotationAngle(page)) errx(1, "Expected a portrait %s PDF", s.id);
+    int stride = (s.width + 7) / 8;
+    uint8_t *pixels = malloc(s.w * s.h);
+    if (!pixels) err(1, "Allocate bitmap");
+    memset(pixels, 255, s.w * s.h);
     CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
-    CGContextRef ctx = CGBitmapContextCreate(pixels, WIDTH, HEIGHT, 8, WIDTH, gray, kCGImageAlphaNone);
+    CGContextRef ctx = CGBitmapContextCreate(pixels, s.w, s.h, 8, s.w, gray, kCGImageAlphaNone);
     CGColorSpaceRelease(gray);
     if (!ctx) errx(1, "Cannot allocate label bitmap");
-    CGContextTranslateCTM(ctx, -18, -18);
     CGContextScaleCTM(ctx, 300.0 / 72, 300.0 / 72);
     CGContextTranslateCTM(ctx, -box.origin.x, -box.origin.y);
     CGContextDrawPDFPage(ctx, page);
     CGContextRelease(ctx);
 
     // ESC L: stock length, ESC B: byte offset, ESC D: bytes per scan line.
-    const uint8_t header[] = {27,'L',4,26, 27,'B',0, 27,'D',STRIDE};
+    const uint8_t header[] = {27,'L',s.h >> 8,s.h & 255, 27,'B',0, 27,'D',stride};
     uint8_t *p = result->data;
     memcpy(p, header, sizeof header);
     p += sizeof header;
     uint8_t *end = p;
-    for (int y = 0; y < HEIGHT; y++) {
+    for (int y = 0; y < s.h; y++) {
+        for (int x = 0; x < s.w; x++) {
+            if (pixels[y * s.w + x] < 128 &&
+                (x < s.x || x >= s.x + s.width || y < s.y || y >= s.y + s.height))
+                errx(4, "Text extends outside the printable area. Shorten the label.");
+        }
+    }
+    for (int y = 0; y < s.height; y++) {
         *p++ = 0x16; // SYN: uncompressed row, black dots MSB first.
-        memset(p, 0, STRIDE);
-        for (int x = 0; x < WIDTH; x++) {
-            if (pixels[y * WIDTH + x] < 128) {
+        memset(p, 0, stride);
+        for (int x = 0; x < s.width; x++) {
+            if (pixels[(s.y + y) * s.w + s.x + x] < 128) {
                 p[x / 8] |= 0x80 >> (x % 8);
-                end = p + STRIDE;
+                end = p + stride;
             }
         }
-        p += STRIDE;
+        p += stride;
     }
+    free(pixels);
     if (end == result->data + sizeof header) errx(1, "Empty label; check layout");
     *end++ = 27;
     *end++ = 'G'; // Short feed between labels; eject once at the end.
@@ -153,6 +166,15 @@ int main(int argc, char **argv) {
         return 0;
     }
     bool offline = argc > 1 && !strcmp(argv[1], "encode");
+    const Stock *stock = profiles;
+    if (argc >= 5 && !strncmp(argv[4], "--stock=", 8)) {
+        stock = NULL;
+        for (size_t i = 0; i < sizeof profiles / sizeof *profiles; i++)
+            if (!strcmp(argv[4] + 8, profiles[i].id)) stock = profiles + i;
+        if (!stock) errx(1, "Unknown DYMO label size");
+        argv[4] = argv[5];
+        argc--;
+    }
     if ((argc != 4 && !(offline && argc == 5)) || (!offline && strcmp(argv[1], "print")) ||
         (strcmp(argv[2], "Left") && strcmp(argv[2], "Right")))
         errx(1, "Usage: livmo-usb status | status-json | print (Left|Right) label.pdf | encode (Left|Right) label.pdf [32|33|34]");
@@ -174,7 +196,7 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < count; i++) {
         CGPDFPageRef page = CGPDFDocumentGetPage(doc, i + 1);
         if (!page) errx(1, "Missing PDF page");
-        encode(page, &pages[i]);
+        encode(page, &pages[i], *stock);
     }
     CGPDFDocumentRelease(doc);
 

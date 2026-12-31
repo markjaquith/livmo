@@ -2,6 +2,7 @@
   import { onDestroy, tick } from 'svelte';
   import type { VirtualPrinter, Slot } from '../../src/lib/editor-engine.js';
   import { rasterizeHosted } from './google-fonts';
+  import { defaultStock } from '../../src/lib/label-stock';
   import { capabilities } from '../../src/lib/dymo.js';
   import type { setupPrinter } from './printer';
   import Printer from './Printer.svelte';
@@ -30,10 +31,12 @@
         checkedAt: new Date().toISOString(), message: 'Virtual printer'
       },
       async print(job) {
+        if (job.stockId !== defaultStock) throw new Error('Virtual printing supports 30252 only.');
         const { canvas } = await rasterizeHosted(job);
         await feed(canvas, job.text, job.slot, job.quantity);
       },
       async reprint(entry, slot) {
+        if (entry.stockId && entry.stockId !== defaultStock) throw new Error('Virtual printing supports 30252 only.');
         if (!entry.preview) throw new Error('Missing printed label snapshot.');
         const image = new Image();
         image.src = entry.preview;

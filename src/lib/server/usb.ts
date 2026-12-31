@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { dirname, join } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { capabilities, decodeStatus, UnsupportedRollError } from '../dymo';
+import { checkStock, StockError } from '../label-stock';
 export { decodeStatus, UnsupportedRollError } from '../dymo';
 
 const exec = promisify(execFile);
@@ -45,6 +46,7 @@ export function createUsb(run: Run, env: Record<string, string | undefined>) {
   } catch (error) {
    // livmo-usb exits with UNSUPPORTED_ROLL before transferring any bytes.
    if ((error as {code?:number})?.code === 3) throw new UnsupportedRollError();
+   if ((error as {code?:number})?.code === 4) throw new StockError('Text extends outside the printable area. Shorten the label.');
    throw error;
   } finally { jobs--; }
  }
@@ -83,8 +85,13 @@ export function createUsb(run: Run, env: Record<string, string | undefined>) {
 }
 
 export const {sendJob, printerStatus} = createUsb(async args => {
+ if (args[0] === 'encode' || args[0] === 'print') {
+  const slot = args[1] as 'Left' | 'Right';
+  const { rolls } = await import('./rolls');
+  checkStock(slot, rolls()[slot], args.find(arg => arg.startsWith('--stock='))?.slice(8));
+ }
  if (args[0] === 'encode') {
-  await exec(usbHelper, args, {encoding:'buffer', maxBuffer: 4 * 1024 * 1024});
+  await exec(usbHelper, args, {encoding:'buffer', maxBuffer: 12 * 1024 * 1024});
   return {stdout:'Offline USB simulation', stderr:''};
  }
  return exec(usbHelper, args, args[0] === 'status-json' ? {timeout:5000} : {});

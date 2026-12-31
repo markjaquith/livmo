@@ -144,6 +144,18 @@ try {
   await serve(async url => {
     assert.equal((await api(url, `/history/${id}`)).entry.text, text);
     assert.equal((await api(url, `/history/${repeat}`)).entry.reprintOfId, id);
+    const assign = async (previous: string, stockId: string) => {
+      const saved = await fetch(`${url}/api/printer/rolls`, {
+        method: 'PUT', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({slot:'Right',previous,stockId})
+      });
+      assert.equal(saved.status, 200);
+    };
+    await assign('30252','30256');
+    assert.equal(run('printers').printers[0].rolls.Right, '30256');
+    await print(url, '/print', { text, slot:'Right', stockId:'30256', quantity:99 });
+    await api(url, `/history/${id}/print`, {slot:'Right'}, 400);
+    await assign('30256','30252');
     console.log('Restart preserved the original and linked reprint');
   });
   for (const pid of ['32', '33']) {

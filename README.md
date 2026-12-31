@@ -1,6 +1,6 @@
 # Livmo Labels
 
-Design, save and print labels from a browser or CLI. Livmo runs on a Mac and automatically detects one USB DYMO LabelWriter 450, 450 Turbo or 450 Twin Turbo at a time. It supports **30252 Address** labels only. Remote browsers can connect through optional owner-only Tailscale HTTPS.
+Design, save and print labels from a browser or CLI. Livmo runs on a Mac and automatically detects one USB DYMO LabelWriter 450, 450 Turbo or 450 Twin Turbo at a time. Remote browsers can connect through optional owner-only Tailscale HTTPS.
 
 **Upgrading an existing checkout?** [Back up and migrate first](docs/operations.md#move-from-an-old-checkout). The production launcher uses a different database location from development.
 
@@ -94,7 +94,7 @@ The build script supplies one `BUILD_ID` to both the server and client builds so
 
 ## Printing
 
-Connect one of these DYMO printers over USB and load **30252 Address** labels:
+Connect one of these DYMO printers over USB:
 
 | Model | USB ID |
 | --- | --- |
@@ -108,7 +108,13 @@ Only the 450 Twin Turbo has been verified on physical hardware. If you own a 450
 
 Livmo talks directly to the printer. It needs no macOS print queue, DYMO software, or Rosetta. Avoid printing from other apps at the same time. If the interface is busy, finish any other jobs and close other printer utilities.
 
-Labels are rendered to SVG and converted to PDF with `rsvg-convert`. Core Graphics rasterizes the frozen pages at 300 dpi, preserving the 30252 printable area. The native helper sends monochrome rows directly over libusb. Custom fonts must be installed and visible to `rsvg-convert` on the Mac running the app.
+Choose the loaded stock by clicking the size below the label. The printer cannot detect it. The Twin Turbo remembers each roll independently. The installed app shares these assignments across clients; the hosted editor remembers them in the current browser. Check them when changing printers. Saved designs refit on the active roll. Frozen reprints require matching stock.
+
+The default is **30252 Address**. Additional sizes are **30321 Large address**, **30330 Return address**, **30336 Multipurpose**, **30323 Shipping** and **30256 Large shipping**. Their printable rectangles come from [DYMO's driver](https://download.dymo.com/Software/Linux/dymo-cups-drivers-1.4.0.tar.gz). These five sizes still need physical calibration. The virtual printer uses 30252 only.
+
+`livmo printers` lists assigned sizes. `livmo print text "Example" --roll right --stock 30256` verifies the size before printing. Supply `stockId` as a string to the print or template API for the same check. Omit it to use the assigned size. Dry runs can specify any supported size. Read `rolls` from `GET /api/printer/status`; update an assignment with `PUT /api/printer/rolls` and `{"slot":"Right","previous":"30252","stockId":"30256"}`.
+
+Labels are rendered to SVG and converted to PDF with `rsvg-convert`. Core Graphics rasterizes the frozen pages at 300 dpi, preserving the selected printable area. The native helper sends monochrome rows directly over libusb. Custom fonts must be installed and visible to `rsvg-convert` on the Mac running the app.
 
 Auto fit and Shrink to fit measure the installed fonts with that same renderer before sizing the final label. This avoids approximate character-width estimates that can clip wide/bold text such as Avenir Next `CR1220` at the DYMO's nonprintable edge. The existing 0.2-inch layout insets and safety allowance remain; None preserves explicit font sizes. Archived reprints bypass fitting and retain their original frozen PDF.
 

@@ -10,6 +10,7 @@ export type PrintSource = {
 };
 export type PrintMetadata = { name?: string; source?: PrintSource };
 export type PrintHistorySummary = {
+ stockId?: string;
  id: number;
  name: string;
  text: string;
@@ -19,6 +20,7 @@ export type PrintHistorySummary = {
  sourceKind: 'label' | 'template' | 'history';
 };
 export type PrintHistoryEntry = PrintHistorySummary & {
+ profile?: import('./label-stock').Stock;
  content: TipTapDoc;
  fitMode: LabelFitMode;
  source: PrintSource | { kind: 'history'; id: number; originalSource: unknown };

@@ -17,7 +17,7 @@ export async function POST({ params, request, url }) {
     return Response.json({ error: 'Template not found.' }, { status: 404 });
   }
 
-  const result = await printTemplate(template, values, Boolean(dryRun), quantity, slot);
+  const result = await printTemplate(template, values, Boolean(dryRun), quantity, slot, undefined, body.stockId);
   if ('error' in result) return Response.json(result, { status: 400 });
   return Response.json(result);
 }

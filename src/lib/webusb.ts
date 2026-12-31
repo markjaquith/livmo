@@ -1,6 +1,7 @@
 import { capabilities, decodeStatus, UnsupportedRollError } from './dymo';
 import { resolveFontCss, type LabelInput } from './label';
 import { escapeXml, renderLabelSvg } from './label-render';
+import { stock } from './label-stock';
 
 // The subset of WebUSB used by the 450 series. No native modules or server calls.
 type Endpoint = { type: string; direction: string; endpointNumber: number };
@@ -25,11 +26,11 @@ type Slot = 'Left' | 'Right';
 const filters = [32, 33, 34].map(productId => ({ vendorId: 0x0922, productId }));
 
 // Match the 300 dpi portrait page and crop in native/livmo-usb.c.
-const width = 299, height = 963, stride = Math.ceil(width / 8);
-export async function rasterize30252(input: LabelInput, fontCss = '') {
+export async function rasterizeLabel(input: LabelInput, fontCss = '') {
+  const { width, height, pageWidth, pageHeight, x: left, y: top } = stock(input.stockId);
   const canvas = document.createElement('canvas');
-  canvas.width = 329;
-  canvas.height = 1050;
+  canvas.width = pageWidth;
+  canvas.height = pageHeight;
   const ctx = canvas.getContext('2d')!;
   const svg = renderLabelSvg(input, segment => {
     ctx.font = `${segment.italic ? 'italic' : 'normal'} ${segment.bold ? 700 : 400} 100px ${resolveFontCss(segment.fontFamily)}`;
@@ -42,21 +43,21 @@ export async function rasterize30252(input: LabelInput, fontCss = '') {
   try {
     await image.decode();
     ctx.fillStyle = 'white';
-    ctx.fillRect(0, 0, 329, 1050);
-    ctx.drawImage(image, 0, 0, 329, 1050);
+    ctx.fillRect(0, 0, pageWidth, pageHeight);
+    ctx.drawImage(image, 0, 0, pageWidth, pageHeight);
   } finally {
     URL.revokeObjectURL(image.src);
   }
-  const pixels = ctx.getImageData(0, 0, 329, 1050);
+  const pixels = ctx.getImageData(0, 0, pageWidth, pageHeight);
   const dots = new Uint8Array(width * height);
-  for (let y = 0; y < 1050; y++) {
-    for (let x = 0; x < 329; x++) {
-      const i = 4 * (y * 329 + x);
+  for (let y = 0; y < pageHeight; y++) {
+    for (let x = 0; x < pageWidth; x++) {
+      const i = 4 * (y * pageWidth + x);
       const black = pixels.data[i + 1] < 128;
       if (black) {
-        if (x < 18 || x >= 18 + width || y < 69 || y >= 69 + height)
+        if (x < left || x >= left + width || y < top || y >= top + height)
           throw new Error('Text extends outside the printable area. Shorten the label.');
-        dots[(y - 69) * width + x - 18] = 1;
+        dots[(y - top) * width + x - left] = 1;
       }
       pixels.data.fill(black ? 0 : 255, i, i + 3);
     }
@@ -65,7 +66,8 @@ export async function rasterize30252(input: LabelInput, fontCss = '') {
   return { canvas, dots };
 }
 
-export function encode30252(dots: Uint8Array, product: number, slot: Slot) {
+export function encodeLabel(dots: Uint8Array, product: number, slot: Slot, stockId?: string) {
+  const { width, height, stride, pageHeight } = stock(stockId);
   const { rollCount } = capabilities(product);
   if (slot !== 'Left' && slot !== 'Right') throw new Error('Choose a roll.');
   if (rollCount === 1 && slot === 'Right') throw new UnsupportedRollError();
@@ -74,7 +76,7 @@ export function encode30252(dots: Uint8Array, product: number, slot: Slot) {
   const setup = [27,81,0,0, 27,66,0, 27,104, 27,101];
   if (rollCount === 2) setup.push(27,113,slot === 'Left' ? 49 : 50);
   const page = new Uint8Array(10 + height * (stride + 1) + 2);
-  page.set([27,76,4,26, 27,66,0, 27,68,stride]);
+  page.set([27,76,pageHeight >> 8,pageHeight & 255, 27,66,0, 27,68,stride]);
   let end = 10;
   for (let y = 0; y < height; y++) {
     const row = 10 + y * (stride + 1);
@@ -109,7 +111,7 @@ export async function connectWebUSB(usb = (navigator as Navigator & { usb?: USB 
 
   // Claim only for the duration of a single operation so the API can use
   // the same printer between jobs. Never reset it or detach a driver.
-  async function session(job?: ReturnType<typeof encode30252>, copies = 1) {
+  async function session(job?: ReturnType<typeof encodeLabel>, copies = 1) {
     if (!Number.isInteger(copies) || copies < 1 || copies > 99) throw new Error('Expected 1–99 copies.');
     if (busy) throw new Error('Another USB operation is in progress.');
     busy = true;
@@ -166,6 +168,8 @@ export async function connectWebUSB(usb = (navigator as Navigator & { usb?: USB 
     ...printer,
     device,
     status: () => session(),
-    print: (dots: Uint8Array, slot: Slot, copies = 1) => session(encode30252(dots, device.productId, slot), copies)
+    print: (dots: Uint8Array, slot: Slot, copies = 1, stockId?: string) => session(encodeLabel(dots, device.productId, slot, stockId), copies)
   };
 }
+
+export { encodeLabel as encode30252 };

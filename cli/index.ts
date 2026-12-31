@@ -23,6 +23,7 @@ const help = `Usage: livmo COMMAND [options]
   print template NAME_OR_ID    Use --set key=value (alias --value, repeatable)
                                or --values '{"key":"value"}'
 Print options: --roll left|right (alias --slot, default left), --quantity 1–99 (default 1),
+               --stock SKU (verify the assigned label size),
                --dry-run (render without printing or recording history)
 Add --json for machine-readable output.`;
 
@@ -175,7 +176,8 @@ async function main() {
     // Older servers supported only the Twin and omitted slots.
     const slots = printer.slots ?? (printer.connected === false ? [] : ['Left', 'Right']);
     const rolls = slots.length === 1 ? 'Single roll' : slots.length ? `Slots: ${slots.join(', ')}` : 'Rolls: unavailable';
-    return show({ printers: [{ ...printer, slots }] }, `${summary}\n${rolls}`);
+    const sizes = printer.rolls ? slots.map((s: string) => `\n${s}: ${printer.rolls[s]}`).join('') : '';
+    return show({ printers: [{ ...printer, slots }] }, `${summary}\n${rolls}${sizes}`);
   }
   show({ url, printer }, `${url}\n${summary}`);
 }

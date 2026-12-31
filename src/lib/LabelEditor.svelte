@@ -16,13 +16,12 @@
   import { cn } from '#lib/utils.js';
   import { shellQuote } from '#lib/frontend-command.js';
   import PrintHistory from '#lib/components/PrintHistory.svelte';
+  import { stock, stocks } from './label-stock';
   import type { PrintHistoryEntry } from '#lib/print-history.js';
   import {
     extractTemplateVariables,
     hasTemplateValue,
     getLabelTextLayout,
-    labelSafeArea,
-    labelStock,
     parseStoredRichLines,
     plainTextFromLines,
     renderTemplateContent,
@@ -141,8 +140,11 @@
       ? renderTemplateContent(content, templateValues)
       : content
   );
-  let textLayout = $derived(getLabelTextLayout({ content, fitMode }));
-  let previewTextLayout = $derived(renderedContent === content ? textLayout : getLabelTextLayout({ content: renderedContent, fitMode }));
+  const labelStock = $derived(stock(virtualPrinter ? undefined : physicalStatus.rolls?.[physicalSlot]));
+  const stockId = $derived(labelStock.id);
+  const safe = $derived(labelStock.safe);
+  let textLayout = $derived(getLabelTextLayout({ content, fitMode, stockId }));
+  let previewTextLayout = $derived(renderedContent === content ? textLayout : getLabelTextLayout({ content: renderedContent, fitMode, stockId }));
   let text = $derived(plainTextFromLines(textLayout.lines));
   let previewText = $derived(plainTextFromLines(previewTextLayout.lines));
   let hasLabelName = $derived(name.trim().length > 0);
@@ -171,6 +173,7 @@
     const variables = extractTemplateVariables(parseStoredContent(selectedTemplate));
     const payload = {
       slot: printSlot,
+      stockId,
       quantity: 1
     };
     if (variables.length > 0) {
@@ -208,7 +211,7 @@
                 const decorations: Decoration[] = [];
                 // Browser fonts can be wider than the printer's approximate
                 // metrics, especially for proportional/custom bold fonts.
-                const browserLayout = getLabelTextLayout({ content: renderedContent, fitMode }, measureContext ? (segment) => {
+                const browserLayout = getLabelTextLayout({ content: renderedContent, fitMode, stockId }, measureContext ? (segment) => {
                   measureContext.font = `${segment.italic ? 'italic' : 'normal'} ${segment.bold ? '700' : '400'} 100px ${resolveFontCss(segment.fontFamily)}`;
                   return measureContext.measureText(segment.text).width / 100;
                 } : undefined);
@@ -297,7 +300,7 @@
     const availableHeight = Math.max(0, window.innerHeight - bounds.top - 180 - paddingY);
     const visualWidth = Math.max(previewWidth, previewHeight);
     const visualHeight = previewWidth;
-    const nextScale = Math.max(0.42, Math.min(1, availableWidth / visualWidth, availableHeight / visualHeight));
+    const nextScale = Math.min(1, availableWidth / visualWidth, Math.max(0.42, availableHeight / visualHeight));
     previewScale = Number.isFinite(nextScale) ? nextScale : 1;
   }
 
@@ -384,6 +387,20 @@
   }
 
   let statusRequest = 0;
+  async function assignStock(next: string) {
+    if (busy || virtualPrinter || next === stockId) return;
+    busy = true;
+    try {
+      const rolls = await engine.assignStock(physicalSlot, next, stockId);
+      statusRequest++;
+      physicalStatus = { ...physicalStatus, rolls };
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Could not save label size.', 'error');
+      await refreshPrinterStatus();
+    } finally {
+      busy = false;
+    }
+  }
   let usbAvailable = $state(false);
   async function connectPrinter() {
     if (!engine.connect || busy) return;
@@ -554,6 +571,7 @@
     usbAvailable = typeof (navigator as Navigator & { usb?: { requestDevice?: unknown } }).usb?.requestDevice === 'function';
     refreshPrinterStatus();
     const printerInterval = engine.kind === 'server' ? window.setInterval(refreshPrinterStatus, 15000) : undefined;
+    if (engine.kind === 'webusb') window.addEventListener('storage', refreshPrinterStatus);
     const previewResizeObserver = new ResizeObserver(updatePreviewScale);
     if (editPreviewElement) previewResizeObserver.observe(editPreviewElement);
     window.addEventListener('resize', updatePreviewScale);
@@ -610,6 +628,7 @@
     return () => {
       mediaQuery.removeEventListener('change', refreshSystemTheme);
       window.clearInterval(printerInterval);
+      window.removeEventListener('storage', refreshPrinterStatus);
       window.removeEventListener('resize', updatePreviewScale);
       previewResizeObserver.disconnect();
     };
@@ -840,7 +859,7 @@
       const job = $state.snapshot({
         text: printableText, content: printableContent, fitMode, name,
         source: { kind: selectedKind ?? 'label', id: selectedId, name, content, values: templateValues },
-        dryRun: submittedDryRun, quantity: submittedQuantity, slot: submittedSlot
+        dryRun: submittedDryRun, quantity: submittedQuantity, slot: submittedSlot, stockId
       });
       if (virtualPrinter) {
         await virtualPrinter.print(job);
@@ -1185,18 +1204,37 @@
           style:height={`${previewWidth}px`}
           style:--font-size={`${fontSize * (previewWidth / labelStock.widthPt)}px`}
           style:--line-height={`${lineHeight}px`}
-          style:--safe-horizontal={`${labelSafeArea.horizontalInsetPt * (previewWidth / labelStock.widthPt)}px`}
-          style:--safe-vertical={`${labelSafeArea.verticalInsetPt * (previewWidth / labelStock.widthPt)}px`}
+          style:--safe-left={`${safe.left * previewWidth / labelStock.widthPt}px`}
+          style:--safe-right={`${safe.right * previewWidth / labelStock.widthPt}px`}
+          style:--safe-top={`${safe.top * previewWidth / labelStock.widthPt}px`}
+          style:--safe-bottom={`${safe.bottom * previewWidth / labelStock.widthPt}px`}
         >
-          <div class="safeArea absolute border border-dashed border-[#c9ced6] [inset:var(--safe-vertical)_var(--safe-horizontal)]" aria-hidden="true"></div>
-          <div class="rotatedText absolute top-1/2 left-1/2 flex w-[calc(100%_-_2_*_var(--safe-horizontal))] max-w-[calc(100%_-_2_*_var(--safe-horizontal))] -translate-x-1/2 -translate-y-1/2 flex-col justify-center overflow-hidden text-center text-[length:var(--font-size)] leading-[var(--line-height)] whitespace-pre text-[#111827]" bind:this={editorElement}></div>
+          <div class="safeArea absolute border border-dashed border-[#c9ced6]" style="inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)" aria-hidden="true"></div>
+          <div class="rotatedText absolute flex -translate-y-1/2 flex-col justify-center overflow-hidden text-center text-[length:var(--font-size)] leading-[var(--line-height)] whitespace-pre text-[#111827]" style="left:var(--safe-left);right:var(--safe-right);top:calc((100% + var(--safe-top) - var(--safe-bottom)) / 2)" bind:this={editorElement}></div>
         </div>
         </div>
       </div>
-      <div class="previewMeta flex max-w-full min-w-0 flex-wrap justify-center gap-2.5 text-[13px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
-        <span class="max-w-full truncate">{labelStock.name}</span>
-        <span class="max-w-full truncate">{labelStock.widthIn.toFixed(3)}&quot; x {labelStock.heightIn.toFixed(1)}&quot;</span>
-      </div>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger class="previewMeta" disabled={busy || !!virtualPrinter} tabindex={115}
+          title={virtualPrinter ? 'Virtual printer supports 30252 only' : 'Choose loaded label size'}
+          aria-label={`Label size${showRollSelector ? ` for ${printSlot} roll` : ''}: ${labelStock.name} ${labelStock.size}`}>
+          <span>{labelStock.name}</span><span>{labelStock.size}</span>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5" stroke="currentColor" fill="none" stroke-width="1.6"/></svg>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="center" class="z-[100] w-[min(340px,92vw)] max-h-[min(75dvh,var(--bits-dropdown-menu-content-available-height))] border border-[var(--border)] bg-[var(--toast-bg)] p-2 text-[var(--text)] shadow-xl backdrop-blur-xl">
+          <DropdownMenu.Label>Label size{showRollSelector ? ` · ${printSlot} roll` : ''}</DropdownMenu.Label>
+          <DropdownMenu.RadioGroup value={stockId} onValueChange={assignStock}>
+            {#each stocks as item (item.id)}
+              <DropdownMenu.RadioItem value={item.id} class="min-h-12 cursor-pointer gap-3 focus:bg-[var(--panel-subtle)] focus:text-[var(--text-strong)]">
+                <span class="grid w-14 place-items-center" aria-hidden="true">
+                  <span class="rounded-[3px] border border-[var(--border-strong)] bg-white" style:width={`${item.pageHeight / 22}px`} style:height={`${item.pageWidth / 22}px`}></span>
+                </span>
+                <span>{item.name}<small class="block text-[var(--text-muted)]">{item.size}</small></span>
+              </DropdownMenu.RadioItem>
+            {/each}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
       <div
         class={cn(
           'templateVars mt-6 flex max-w-full min-w-0 flex-wrap gap-1.5',
@@ -1319,6 +1357,33 @@
 </div>
 
 <style>
+  :global(button.previewMeta) {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 2px 10px;
+    max-width: 100%;
+    padding: 5px 24px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    font-size: 13px;
+    letter-spacing: .08em;
+    border: 1px solid transparent;
+    border-radius: 5px;
+  }
+  :global(button.previewMeta) svg { position: absolute; right: 6px; opacity: 0; }
+  :global(button.previewMeta:enabled:is(:hover,:focus-visible,[aria-expanded=true])) {
+    cursor: pointer;
+    background: var(--panel-subtle);
+    border-color: var(--border);
+  }
+  :global(button.previewMeta:enabled:is(:hover,:focus-visible,[aria-expanded=true])) svg { opacity: 1; }
+  @media (hover: none) {
+    :global(button.previewMeta) { min-height: 44px; }
+    :global(button.previewMeta:enabled) svg { opacity: 1; }
+  }
   .shell.hosted .buttonRow { position: fixed; z-index: 60; }
   .shell.hosted .editorPanel { padding-bottom: 112px; }
   .shell .editorPanel:has(.tryPrinter) { padding-bottom: 168px; }
