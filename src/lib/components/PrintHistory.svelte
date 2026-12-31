@@ -3,6 +3,7 @@
   import RowDelete from './RowDelete.svelte';
   import type { EditorEngine, VirtualPrinter } from '#lib/editor-engine.js';
   import { onMount } from 'svelte';
+  import { getRecentPrints, hasRecentPrints } from '#lib/recent-prints.js';
   import type { PrintHistoryEntry, PrintHistorySummary } from '#lib/print-history.js';
 
   let { engine, virtualPrinter, canPrint, showRollSelector, refreshKey = 0, onUse, onPrinted }: {
@@ -14,13 +15,14 @@
     onUse: (entry: PrintHistoryEntry) => void | Promise<void>;
     onPrinted: () => void;
   } = $props();
-  let recent = $state<PrintHistorySummary[]>([]);
+  const cache = hasRecentPrints() ? getRecentPrints() : undefined;
+  let recent = $state.raw<PrintHistorySummary[]>(cache?.entries ?? []);
   let entries = $state<PrintHistorySummary[]>([]);
   let selected = $state<(PrintHistoryEntry & { preview?: string }) | null>(null);
   const paper = $derived(selected?.profile ?? stock(selected?.stockId));
   let dialog = $state<HTMLDialogElement | null>(null);
   let mounted = $state(false);
-  let recentLoading = $state(true);
+  let recentLoading = $state(cache?.entries === undefined);
   let loading = $state(false);
   let detailLoading = $state(false);
   let printing = $state(false);
@@ -37,12 +39,18 @@
     return engine.history(limit);
   }
 
+  function updateRecent(summaries: PrintHistorySummary[]) {
+    recent = summaries;
+    if (cache) cache.entries = summaries;
+  }
+
   async function refreshRecent() {
+    if (!mounted) return;
     const request = ++recentRequest;
     try {
       const result = await historyList(2);
       if (request !== recentRequest) return;
-      recent = result;
+      updateRecent(result);
       recentError = '';
     } catch (cause) {
       if (request === recentRequest) recentError = cause instanceof Error ? cause.message : 'History could not be loaded.';
@@ -61,6 +69,7 @@
     const interval = window.setInterval(refreshRecent, 30000);
     window.addEventListener('focus', refreshRecent);
     return () => {
+      mounted = false;
       window.clearInterval(interval);
       window.removeEventListener('focus', refreshRecent);
       recentRequest += 1;
@@ -121,9 +130,10 @@
     error = message = '';
     try {
       await engine.deleteHistory(entry.id);
+      if (!mounted) return;
       if (selected?.id === entry.id) selected = null;
       entries = entries.filter(item => item.id !== entry.id);
-      recent = recent.filter(item => item.id !== entry.id);
+      updateRecent(recent.filter(item => item.id !== entry.id));
       void refreshRecent();
       if (dialog?.open && (loading || entries.length === 199)) await loadEntries(undefined, true);
     } catch (cause) {
