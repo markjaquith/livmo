@@ -93,7 +93,12 @@ try {
   assert.deepEqual(await dialog.locator('.actions button').allInnerTexts(), ['Apply', 'Add']);
   await button('Add').click();
   await button('Remove').waitFor();
-  await page.locator('dialog[open] .sample span').waitFor();
+  const samples = dialog.locator('.sample');
+  await samples.nth(1).waitFor();
+  assert.deepEqual(await samples.allTextContents(), [
+    'Private WWW label', 'The quick brown fox jumps over the lazy dog.\n0 1 2 3 4 5 6 7 8 9'
+  ]);
+  assert.ok(await samples.evaluateAll(nodes => nodes.every(el => getComputedStyle(el).fontFamily === 'LivmoGoogle_Lobster')));
   assert.equal(requests.length, 2);
   assert.ok(requests.every(r => !/private|www|label|text=/i.test(r)));
   if (!live) assert.equal(requests[1], 'https://fonts.gstatic.com/s/1.woff2');
@@ -219,6 +224,8 @@ try {
   }
   await button('Google Fonts…').click();
   await select.selectOption('Roboto');
+  await samples.nth(1).waitFor();
+  assert.equal(await samples.first().textContent(), 'One');
   await apply.click();
   assert.equal(await edit.locator('[style*="LivmoGoogle_Roboto"]').innerText(), 'One');
   assert.ok(requests.some(url => url.endsWith('Roboto:ital,wght@1,700')), JSON.stringify([requests, await edit.innerHTML()]));

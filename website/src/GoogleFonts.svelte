@@ -48,6 +48,7 @@
     }
   }
   let sample = $state('');
+  const standardSample = 'The quick brown fox jumps over the lazy dog.\n0 1 2 3 4 5 6 7 8 9';
   let bold = $state(false);
   let italic = $state(false);
   let preview = $state('');
@@ -94,7 +95,7 @@
   function open() {
     const { from, to } = editor.state.selection;
     selection = { from, to };
-    sample = editor.state.doc.textBetween(from, to, ' ').trim() || 'Label sample 123';
+    sample = editor.state.doc.textBetween(from, to, '\n').trim() || editor.getText({ blockSeparator: '\n' }).trim();
     bold = editor.isActive('bold');
     italic = editor.isActive('italic');
     query = '';
@@ -109,7 +110,7 @@
     error = '';
     const fontFamily = alias(choice);
     try {
-      await prepareFonts([{ fontFamily, text: sample, bold, italic }]);
+      await prepareFonts([{ fontFamily, text: sample + standardSample, bold, italic }]);
       if (id === attempt) preview = fontFamily;
     } catch (reason) {
       if (id === attempt) error = (reason as Error).message;
@@ -144,9 +145,14 @@
         <option value={name}>{name}</option>
       {/each}
     </select>
-    <div class="sample" role="status">
+    <div class="previews" role="status">
       {#if preview}
-        <span style:font-family={preview} style:font-weight={bold ? 700 : 400} style:font-style={italic ? 'italic' : 'normal'}>{sample}</span>
+        <div class="labels" style:font-family={preview} style:font-weight={bold ? 700 : 400} style:font-style={italic ? 'italic' : 'normal'}>
+          {#if sample}
+            <div class="sample" dir="auto">{sample}</div>
+          {/if}
+          <div class="sample" lang="en">{standardSample}</div>
+        </div>
       {:else if error}
         {error} <button type="button" onclick={load}>Retry</button>
       {:else}
@@ -196,8 +202,9 @@
   button:disabled { opacity: .5; cursor: default; }
   button:enabled:hover { border-color: var(--text-muted); }
   .trigger { min-height: 32px; font-size: 13px; }
-  .sample { padding: 12px; background: white; color: #111827; border-radius: 6px; min-height: 80px; max-height: 22dvh; overflow: auto; overflow-wrap: anywhere; }
-  .sample span { font-size: 32px; }
+  .labels { display: grid; gap: 10px; font-size: clamp(22px, 6vw, 26px); line-height: 1.3; }
+  .sample { padding: 12px; background: white; color: #111827; border: 1px solid var(--border); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sample:first-child:not(:only-child) { max-height: 22dvh; overflow: auto; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .actions button { flex: 1; }
   [role=alert] { font-size: 14px; }
