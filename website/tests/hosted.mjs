@@ -65,7 +65,7 @@ try {
   assert.equal(await page.locator('.shell').evaluate(el => getComputedStyle(el).display), 'grid');
   await page.getByPlaceholder('Untitled label').fill('USB test');
   await edit.fill('Hello from Chrome');
-  await button('Save').click();
+  await button('Save Label').click();
   await page.getByText('USB test', { exact: true }).first().waitFor();
   await page.reload();
   await edit.waitFor();
@@ -112,8 +112,20 @@ try {
   await button('Use as new label').click();
   await edit.fill('Hi {{name}}');
   await page.getByPlaceholder('Untitled label').fill('Greeting');
-  await button('Save as Template').click();
+  await button('Save Template').click();
   await page.getByText('Greeting', { exact: true }).first().waitFor();
+  const greeting = page.locator('.savedRowMain').filter({ hasText: 'Greeting' });
+  const saveWidth = (await button('Save Template').boundingBox()).width;
+  await page.locator('.compactList').getByText('Greeting', { exact: true }).waitFor();
+  await edit.fill('Hello');
+  assert.equal((await button('Save Label').boundingBox()).width, saveWidth);
+  await button('Save Label').click();
+  await page.locator('.savedList:not(.compactList)').getByText('Greeting', { exact: true }).waitFor();
+  assert.equal(await greeting.count(), 1);
+  await edit.fill('Hi {{name}}');
+  await button('Save Template').click();
+  await page.locator('.compactList').getByText('Greeting', { exact: true }).waitFor();
+  assert.equal(await greeting.count(), 1);
   await page.getByLabel('Value for name').fill('Sam');
   const hoverColors = async locator => {
     await locator.hover();
@@ -151,7 +163,7 @@ try {
   }
   await checkPrinterCenter(page);
   const tabs = await selector.boundingBox();
-  const save = await button('Save as Template').boundingBox();
+  const save = await button('Save Template').boundingBox();
   assert.equal(tabs.y, save.y);
   assert.equal(tabs.height, save.height);
   assert.ok(tabs.x > save.x + save.width);

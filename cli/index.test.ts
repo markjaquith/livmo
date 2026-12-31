@@ -207,6 +207,10 @@ test('text dry run and template submissions use the HTTP contracts', async () =>
   const text = await run('print', 'text', 'Hi', '--slot', 'right', '-q', '2', '--dry-run', '--json');
   expect(JSON.parse(text.out).dryRun).toBe(true);
   expect(requests.at(-1)).toEqual({ path: '/api/print', body: { text: 'Hi', quantity: 2, slot: 'Right', dryRun: true } });
+  await run('print', 'label', 'Fragile', '--dry-run');
+  expect(requests.at(-1)).toEqual({ path: '/api/templates/print', body: {
+    name: 'Fragile', values: {}, quantity: 1, slot: 'Left', dryRun: true
+  } });
   const template = await run('print', 'template', '42', '--value', 'code=a=b', '--values', '{"count":3}');
   expect(template.out).toContain('Do not retry.');
   expect(requests.at(-1)).toEqual({ path: '/api/templates/print', body: {

@@ -197,7 +197,7 @@ try {
   assert.equal(await picker.locator('option:checked').innerText(), 'Lobster');
   assert.equal(await picker.locator('option[value="Lobster"]').count(), 1);
   await page.getByPlaceholder('Untitled label').fill('Font example');
-  await button('Save').click();
+  await button('Save Label').click();
   await page.getByText('Font example', { exact: true }).first().waitFor();
   await page.reload();
   await edit.locator('[style*="LivmoGoogle_Lobster"]').waitFor();
@@ -306,7 +306,7 @@ try {
   assert.deepEqual(await layout(), mobileLayout);
   await apply.click();
   await page.getByPlaceholder('Untitled label').fill('Font template');
-  await button('Save as Template').click();
+  await button('Save Template').click();
   await page.getByText('Saved template "Font template".', { exact: true }).waitFor();
   await page.reload();
   await page.getByLabel('Value for name').fill('Sam');

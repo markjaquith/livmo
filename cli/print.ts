@@ -36,13 +36,13 @@ export function printRequest(args: string[]) {
     quantity: Number(values.quantity),
     dryRun: values['dry-run'] ?? false
   };
-  const explicitMode = positionals[0] === 'text' || positionals[0] === 'template';
+  const explicitMode = positionals[0] === 'text' || positionals[0] === 'template' || (positionals[0] === 'label' && positionals.length > 1);
   const mode = values.text !== undefined ? 'text' : values.template !== undefined ? 'template'
     : explicitMode ? positionals.shift() : 'text';
   const input = values.text ?? values.template ?? positionals.shift();
   if (!input?.trim() || positionals.length || (values.text !== undefined && values.template !== undefined)
-      || (mode !== 'text' && mode !== 'template')) {
-    throw new Error('Use print text "Hello" or print template NAME_OR_ID.');
+      || (mode !== 'text' && mode !== 'template' && mode !== 'label')) {
+    throw new Error('Use print text "Hello" or print label NAME_OR_ID.');
   }
   if (mode === 'text') {
     if (values.value || values.set || values.values !== undefined) throw new Error('Values require a template.');

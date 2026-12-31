@@ -20,7 +20,8 @@ const help = `Usage: livmo COMMAND [options]
   config [show|path|edit]      Show settings, locate file or open in $VISUAL/$EDITOR
   backup [FILE]                Snapshot SQLite (default: dataDir/backups/)
   print "CR1220"               Submit text (also: print text "CR1220")
-  print template NAME_OR_ID    Use --set key=value (alias --value, repeatable)
+  print label NAME_OR_ID       Print a saved label or template; repeat --set key=value for variables
+  print template NAME_OR_ID    Alias for print label
                                or --values '{"key":"value"}'
 Print options: --roll left|right (alias --slot, default left), --quantity 1–99 (default 1),
                --stock SKU (verify the assigned label size),

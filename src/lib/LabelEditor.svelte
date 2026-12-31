@@ -20,8 +20,8 @@
   import PrintHistory from '#lib/components/PrintHistory.svelte';
   import CommandPalette, { type Command } from '#lib/components/CommandPalette.svelte';
   import Copy from '@lucide/svelte/icons/copy';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import FilePlus from '@lucide/svelte/icons/file-plus';
-  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
   import Monitor from '@lucide/svelte/icons/monitor';
   import Moon from '@lucide/svelte/icons/moon';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -32,7 +32,7 @@
   import RowDelete from '#lib/components/RowDelete.svelte';
   import { stock, stocks } from './label-stock';
   import type { PrintHistoryEntry } from '#lib/print-history.js';
-  import { libraryEntry, parseStoredContent } from '#lib/label-library.js';
+  import { labelKind, libraryEntry, parseStoredContent } from '#lib/label-library.js';
   import {
     extractTemplateVariables,
     renderTemplateText,
@@ -195,10 +195,11 @@
   let library = $derived(labels.map(libraryEntry));
   let savedLabels = $derived(library.filter(({ label }) => label.kind === 'label'));
   let templateLabels = $derived(library.filter(({ label }) => label.kind === 'template'));
-  let selectedTemplate = $derived(selectedKind === 'template' ? templateLabels.find(({ label }) => label.id === selectedId) : undefined);
+  const saveTitle = $derived(templateVariables.length ? 'Save Template' : 'Save Label');
+  const selectedEntry = $derived(library.find(({ label }) => label.id === selectedId));
   let selectedLabelCurl = $derived.by(() => {
-    if (!selectedTemplate || !appOrigin) return '';
-    const { label, variables } = selectedTemplate;
+    if (!selectedEntry || !appOrigin) return '';
+    const { label, variables } = selectedEntry;
     const payload = {
       slot: printSlot,
       stockId,
@@ -458,7 +459,7 @@
     try {
       const parsed = JSON.parse(storedSelection) as { id?: unknown; kind?: unknown };
       if (typeof parsed.id !== 'number' || (parsed.kind !== 'label' && parsed.kind !== 'template')) return;
-      const storedLabel = labels.find((label) => label.id === parsed.id && label.kind === parsed.kind);
+      const storedLabel = library.find(({ label }) => label.id === parsed.id)?.label;
       if (storedLabel) {
         selectLabel(storedLabel);
       } else {
@@ -790,11 +791,11 @@
     return !dirty || window.confirm('Discard unsaved edits and template values?');
   }
 
-  function paletteSave(save: () => Promise<void>) {
+  function paletteSave() {
     if (busy || printing) return;
     if (selectedId === null && Object.values(templateValues).some(Boolean) &&
       !window.confirm('Save the document and clear the temporary template values?')) return;
-    void save();
+    void saveLabel();
   }
 
   let commands = $derived.by(() => {
@@ -805,11 +806,7 @@
     if (!busy && !printing) {
       add('new', 'New label', FilePlus, () => { if (allowReplacement()) void newLabel(); });
       if (hasLabelName && text.trim()) {
-        if (selectedKind !== 'template') add('save', 'Save label', Save, () => paletteSave(saveLabel));
-        // Converting a saved label in place requires the explicit editor button.
-        if (selectedKind !== 'label') {
-          add('save-template', selectedTemplate ? 'Save template' : 'Save as template', LayoutTemplate, () => paletteSave(saveTemplate));
-        }
+        add('save', saveTitle, Save, paletteSave);
       }
       if (templateVariables.some((variable) => templateValues[variable])) {
         add('reset-variables', 'Reset variables', RotateCcw, resetTemplateValues);
@@ -945,7 +942,7 @@
     const context = documentContext;
     const revision = documentRevision;
     const body = {
-      kind: 'label' as const,
+      kind: labelKind(templateVariables),
       name: name.trim() || text.trim().slice(0, 40) || 'Untitled label',
       text,
       content
@@ -957,49 +954,7 @@
 
     busy = true;
     try {
-      const shouldUpdateLabel = selectedId && selectedKind === 'label';
-      const saved = await engine.save(shouldUpdateLabel ? selectedId : null, body);
-      await refreshLabels();
-      if (context === documentContext) {
-        if (selectedId !== saved.id || selectedKind !== saved.kind) templateValues = {};
-        selectedId = saved.id;
-        selectedKind = saved.kind;
-        persistSelection();
-        // Adopt the ID even after edits, but avoid a route remount losing them.
-        if (revision === documentRevision) {
-          cleanRevision = revision;
-          name = saved.name;
-          // The editor already holds this save; route data must not reload it.
-          appliedRouteKey = `${saved.id}::false:`;
-          await navigate(`/label/${saved.id}`);
-        }
-      }
-      toast(`Saved "${saved.name}".`);
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Save failed.', 'error');
-    } finally {
-      busy = false;
-    }
-  }
-
-  async function saveTemplate() {
-    const context = documentContext;
-    const revision = documentRevision;
-    const body = {
-      kind: 'template' as const,
-      name: name.trim() || text.trim().slice(0, 40) || 'Untitled template',
-      text,
-      content
-    };
-    if (!body.text.trim()) {
-      toast('Enter text before saving a template.', 'error');
-      return;
-    }
-
-    busy = true;
-    try {
-      const shouldUpdateExisting = selectedId !== null;
-      const saved = await engine.save(shouldUpdateExisting ? selectedId : null, body);
+      const saved = await engine.save(selectedId, body);
       await refreshLabels();
       if (context === documentContext) {
         if (selectedId !== saved.id || selectedKind !== saved.kind) templateValues = {};
@@ -1012,11 +967,11 @@
         if (revision === documentRevision) {
           cleanRevision = revision;
           name = saved.name;
-          appliedRouteKey = `:${saved.id}:false:`;
-          await navigate(`/template/${saved.id}`);
+          appliedRouteKey = saved.kind === 'template' ? `:${saved.id}:false:` : `${saved.id}::false:`;
+          await navigate(`/${saved.kind}/${saved.id}`);
         }
       }
-      toast(`Saved template "${saved.name}".`);
+      toast(`Saved ${saved.kind} "${saved.name}".`);
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Template save failed.', 'error');
     } finally {
@@ -1064,7 +1019,7 @@
       const printableText = templateVariables.length > 0 ? previewText : text;
       const job = $state.snapshot({
         text: printableText, content: printableContent, fitMode, name,
-        source: { kind: selectedKind ?? 'label', id: selectedId, name, content, values: templateValues },
+        source: { kind: labelKind(templateVariables), id: selectedId, name, content, values: templateValues },
         dryRun: submittedDryRun, quantity: submittedQuantity, slot: submittedSlot, stockId
       });
       if (virtualPrinter) {
@@ -1211,7 +1166,7 @@
       </div>
     </div>
 
-    {#if selectedTemplate && selectedLabelCurl}
+    {#if selectedLabelCurl}
       <div class="mobileApiControl hidden max-[1020px]:mb-[22px] max-[1020px]:block">
         <button class="inline-flex min-h-12 min-w-[108px] items-center justify-center gap-2.5 rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-3.5 py-0 text-[13px] font-black uppercase tracking-[0.08em] text-[var(--text-strong)] hover:bg-[var(--panel-bg)] [&_svg]:size-5 [&_svg]:fill-current" type="button" onclick={copyCurlCommand} aria-label="Copy API curl command">
           <span>API</span>
@@ -1278,14 +1233,10 @@
             }
           }}
         />
-        <div class="titleActions flex min-w-0 flex-wrap items-center gap-2 max-[1020px]:grid max-[1020px]:w-full max-[1020px]:grid-cols-2 max-[1020px]:gap-3 max-[420px]:grid-cols-[2fr_3fr]">
+        <div class="titleActions flex min-w-0 flex-wrap items-center gap-2 max-[1020px]:grid max-[1020px]:w-full max-[1020px]:grid-cols-1 max-[1020px]:gap-3">
           <Button class="titleSaveButton w-fit self-start shadow-[var(--control-shadow)] disabled:border-[color-mix(in_srgb,var(--border),transparent_35%)] disabled:bg-transparent disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_20%)] disabled:shadow-none max-[1020px]:h-auto max-[1020px]:min-h-[50px] max-[1020px]:w-full max-[1020px]:justify-center max-[1020px]:overflow-hidden max-[1020px]:text-ellipsis max-[1020px]:[&_svg]:flex-none [&_svg]:fill-current" type="button" variant="outline" tabindex={-2} onclick={saveLabel} disabled={busy || !hasLabelName}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4ZM12 19c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3ZM15 9H5V5h10v4Z"></path></svg>
-            Save
-          </Button>
-          <Button class="titleSaveButton w-fit self-start shadow-[var(--control-shadow)] disabled:border-[color-mix(in_srgb,var(--border),transparent_35%)] disabled:bg-transparent disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_20%)] disabled:shadow-none max-[1020px]:h-auto max-[1020px]:min-h-[50px] max-[1020px]:w-full max-[1020px]:justify-center max-[1020px]:overflow-hidden max-[1020px]:whitespace-normal max-[1020px]:[&_svg]:flex-none [&_svg]:fill-current" type="button" variant="outline" tabindex={-1} onclick={saveTemplate} disabled={busy || !hasLabelName}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3V3Zm2 2v4h14V5H5Zm0 6v8h6v-8H5Zm8 0v8h6v-8h-6Z"></path></svg>
-            Save as Template
+            <span class="saveTitle">{saveTitle}</span>
           </Button>
           {#if virtualPrinter}
             {@render printerSelector?.(busy || !virtualPrinter.status.ok)}
@@ -1366,10 +1317,12 @@
               if (currentTarget.validity.valid) setEditorTextFontSize(currentTarget.valueAsNumber);
             }}
             onblur={({ currentTarget }) => currentTarget.value = String(activeTextFontSize)} />
-          <button type="button" aria-label="Decrease font size" disabled={activeTextFontSize <= 5}
-            onmousedown={event => event.preventDefault()} onclick={() => setEditorTextFontSize(activeTextFontSize - 1)}>−</button>
-          <button type="button" aria-label="Increase font size" disabled={activeTextFontSize >= 72}
-            onmousedown={event => event.preventDefault()} onclick={() => setEditorTextFontSize(activeTextFontSize + 1)}>+</button>
+          <div class="fontSizeStepper" role="group" aria-label="Adjust font size">
+            <button type="button" aria-label="Decrease font size" disabled={activeTextFontSize <= 5}
+              onmousedown={event => event.preventDefault()} onclick={() => setEditorTextFontSize(activeTextFontSize - 1)}>−</button>
+            <button type="button" aria-label="Increase font size" disabled={activeTextFontSize >= 72}
+              onmousedown={event => event.preventDefault()} onclick={() => setEditorTextFontSize(activeTextFontSize + 1)}>+</button>
+          </div>
         </div>
         {#if editor}
           <button class="googleFonts" type="button" aria-haspopup="dialog" onclick={() => {
@@ -1398,13 +1351,14 @@
               Use local fonts…
             </button>
           {/if}
-          <label class="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+          <label class="relative flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.06em] text-[var(--text-muted)]">
             <span>Fit</span>
-            <select class="h-8 w-auto rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-[9px] py-0 text-[13px] tracking-normal text-[var(--text-strong)] normal-case focus-visible:border-[var(--accent)] focus-visible:bg-[var(--panel-bg)]" value={fitMode} onchange={(event) => setFitMode(event.currentTarget.value as LabelFitMode)}>
+            <select class="h-8 w-auto appearance-none rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] py-0 pr-8 pl-[9px] text-[13px] tracking-normal text-[var(--text-strong)] normal-case focus-visible:border-[var(--accent)] focus-visible:bg-[var(--panel-bg)]" value={fitMode} onchange={(event) => setFitMode(event.currentTarget.value as LabelFitMode)}>
               <option value="auto">Auto fit</option>
               <option value="shrink">Shrink to fit</option>
               <option value="none">None</option>
             </select>
+            <ChevronDown size={15} class="pointer-events-none absolute right-2 text-[var(--text-strong)]" aria-hidden="true" />
           </label>
         </div>
       </div>
@@ -1534,7 +1488,7 @@
       {/if}
     </div>
 
-    {#if selectedTemplate && selectedLabelCurl}
+    {#if selectedLabelCurl}
       <section class={cn('curlPanel pointer-events-none absolute bottom-7 left-7 w-[min(520px,calc(100%_-_360px))] max-[1020px]:hidden max-[760px]:hidden', apiWide && 'z-[70]')} aria-label="Print API command">
         <div class={cn('apiChit pointer-events-auto relative block h-[68px] w-[108px] overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--border-strong),transparent_20%)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--panel-bg),white_10%),var(--panel-subtle))] text-[var(--text-strong)] shadow-[var(--bottom-control-shadow)] transition-[width,height] duration-[250ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]', apiWide && 'h-[68px] w-full', apiWide && apiCommandVisible && 'h-[160px]')}>
           <span class="absolute inset-x-0 top-0 grid h-[34px] place-items-center px-[18px] text-[10px] font-extrabold uppercase tracking-[0.12em] opacity-[0.78]">API</span>
@@ -1828,19 +1782,47 @@
     }
   }
 
+  /* Keep the adjacent printer selector still when a variable is completed. */
+  .saveTitle {
+    display: grid;
+    text-align: center;
+  }
+
+  .saveTitle::after {
+    content: 'Save Template';
+    visibility: hidden;
+    height: 0;
+  }
+
   .fontSizeControls {
     display: flex;
     align-items: center;
     gap: 3px;
   }
 
-  .fontSizeControls button {
+  .fontSizeStepper {
+    display: flex;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+  }
+
+  .fontSizeStepper button {
     width: 34px;
     height: 34px;
     padding: 0;
-    border-color: var(--border);
-    border-radius: 5px;
+    border: 0;
+    border-radius: 4px 0 0 4px;
     font: 600 19px/1 system-ui;
+  }
+
+  .fontSizeStepper button + button {
+    border-left: 1px solid var(--border);
+    border-radius: 0 4px 4px 0;
+  }
+
+  .fontSizeStepper button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
   .fontSizeControls input {

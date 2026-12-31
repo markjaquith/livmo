@@ -3,6 +3,26 @@ import { PDFDocument } from 'pdf-lib';
 
 // This server uses an in-memory DB and offline USB encoding.
 // Rendering and all HTTP/SQLite paths are real; no physical printer is contacted.
+test('API derives kind and prints fixed labels by name or ID', async ({ request }) => {
+  const name = 'Fixed parcel test';
+  const create = async () => (await request.post('/api/labels', { data: { kind: 'template', name, text: 'Fragile' } })).json();
+  const label = await create();
+  expect(label.kind).toBe('label');
+  const byName = () => request.post('/api/templates/print', { data: { name, dryRun: true } });
+  expect(await (await byName()).json()).toMatchObject({ dryRun: true, variables: [], template: { id: label.id } });
+  const path = `/api/templates/${label.id}/print`;
+  const result = await (await request.post(path, { data: { dryRun: true } })).json();
+  expect(result).toMatchObject({ dryRun: true, variables: [] });
+  const duplicate = await create();
+  expect((await byName()).status()).toBe(409);
+  await request.delete(`/api/labels/${duplicate.id}`);
+  const update = await request.put(`/api/labels/${label.id}`, { data: { name, kind: 'label', text: 'For {{name}}' } });
+  expect(await update.json()).toMatchObject({ id: label.id, kind: 'template' });
+  expect(await (await request.get('/api/templates')).json()).toContainEqual(expect.objectContaining({ id: label.id, variables: ['name'] }));
+  expect((await byName()).status()).toBe(400);
+  await request.delete(`/api/labels/${label.id}`);
+});
+
 test('template API history keeps its version and frozen PDF after edit and deletion', async ({ request }) => {
   const content = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello {{name}}', marks: [{ type: 'bold' }, { type: 'textStyle', attrs: { fontFamily: 'Courier', fontSize: 18 } }] }] }] };
   const create = await request.post('/api/labels', { data: { kind: 'template', name: 'Immutable template', content } });
@@ -67,7 +87,7 @@ test('using the same history item again restores its snapshot and saves a separa
     }
   }
   const savedResponse = page.waitForResponse((response) => response.url().endsWith('/api/labels') && response.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Save Label', exact: true }).click();
   const saved = await (await savedResponse).json();
   expect(saved.id).not.toBe(source.id);
   expect(saved.kind).toBe('label');

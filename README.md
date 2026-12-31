@@ -59,6 +59,7 @@ livmo printers
 livmo doctor
 livmo open
 livmo print "Sample" --roll left --quantity 2 --dry-run
+livmo print label "Return address" --dry-run
 livmo print template "Visitor Badge" --set name=Guest --set date=Today --dry-run
 ```
 
@@ -193,9 +194,11 @@ History stores the rendered document, fit mode, original template content/versio
 
 The archive is persisted before USB submission; storage failure prevents printing. Only accepted submissions appear in history (not dry runs or rejected jobs). This records **submission**, not sensor-confirmed physical output. If history confirmation fails after USB transfer, the API returns success with `historyWarning` to prevent a duplicate print. Its pending archive remains in SQLite for manual reconciliation; do not automatically retry. Keep database backups, including the history blobs; the release rollback does not roll back the database.
 
-## Templates
+## Saved labels and templates
 
-Create a saved label containing placeholders like `{{name}}` and `{{date}}`. Formatting applied to the placeholder text is preserved when values are substituted.
+The editor and command palette offer one save action. With a placeholder like `{{name}}` or `{{date}}`, it reads **Save Template**. Without placeholders, it reads **Save Label**. Saving moves the same item to the appropriate sidebar section and keeps its ID. Temporary values are used for printing; the saved document retains the placeholders and their formatting.
+
+The installed app derives `kind` from content, even if an older API client supplies a different `kind`. Both `livmo print label` and `livmo print template` accept either kind by name or numeric ID. The existing `/api/templates/print` and `/api/templates/:id/print` endpoints also accept both. Omit `values` for a fixed label. If multiple items share a name, use the ID; a name-only request returns HTTP 409.
 
 List saved labels that contain template variables:
 

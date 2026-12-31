@@ -22,7 +22,15 @@ test('font size buttons stay put until the pointer leaves both the bar and label
   await page.goto('/new');
   const editor = page.locator('.tiptapProse');
   await expect(editor).toBeVisible();
-  await page.getByRole('combobox', { name: /^Fit/ }).selectOption('none');
+  const fit = page.getByRole('combobox', { name: /^Fit/ });
+  const arrow = page.locator('.fitControls label svg');
+  await expect(fit).toHaveCSS('appearance', 'none');
+  await expect(arrow).toHaveCSS('pointer-events', 'none');
+  const box = (await fit.boundingBox())!;
+  const icon = (await arrow.boundingBox())!;
+  expect(box.x + box.width - icon.x - icon.width).toBeGreaterThanOrEqual(8);
+  expect(Math.abs(box.y + box.height / 2 - icon.y - icon.height / 2)).toBeLessThan(1);
+  await fit.selectOption('none');
   await editor.fill('Aa');
   await editor.selectText();
   const bar = page.locator('.selectionMenu');
@@ -31,6 +39,10 @@ test('font size buttons stay put until the pointer leaves both the bar and label
   const less = bar.getByRole('button', { name: 'Decrease font size' });
   await more.hover();
   const start = (await more.boundingBox())!;
+  const minus = (await less.boundingBox())!;
+  expect(minus.x + minus.width).toBe(start.x);
+  await expect(bar.getByRole('group', { name: 'Adjust font size' })).toHaveCSS('border-top-width', '1px');
+  await expect(more).toHaveCSS('border-left-width', '1px');
   for (let i = 0; i < 4; i++) await page.mouse.click(start.x + 12, start.y + 12);
   await expect(size).toHaveValue('28');
   await less.click();

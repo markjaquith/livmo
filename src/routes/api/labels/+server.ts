@@ -2,13 +2,11 @@ import { desc } from 'drizzle-orm';
 import { db } from '#lib/server/db.js';
 import { labels } from '#lib/server/schema.js';
 import { normalizeFont, normalizeRichLines, plainTextFromLines } from '#lib/label.js';
-
-function labelKind(value: unknown) {
-  return value === 'template' ? 'template' : 'label';
-}
+import { kindFromLines, libraryEntry } from '#lib/label-library.js';
 
 export async function GET() {
-  return Response.json(await db.select().from(labels).orderBy(desc(labels.updatedAt)));
+  const rows = await db.select().from(labels).orderBy(desc(labels.updatedAt));
+  return Response.json(rows.map(row => libraryEntry(row).label));
 }
 
 export async function POST({ request }) {
@@ -17,7 +15,7 @@ export async function POST({ request }) {
   const text = plainTextFromLines(richLines);
   const name = String(body.name || '').trim() || text.slice(0, 40) || 'Untitled label';
   const fontFamily = normalizeFont(body.fontFamily);
-  const kind = labelKind(body.kind);
+  const kind = kindFromLines(richLines);
 
   if (!text) return Response.json({ error: 'Text is required.' }, { status: 400 });
 

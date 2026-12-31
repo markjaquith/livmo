@@ -29,7 +29,14 @@ test('legacy lines supply variables and malformed or missing JSON falls back to 
   }
 });
 
-test('palette searches beyond 120 characters for labels and variable-free templates', () => {
+test('existing records are grouped by variables without changing the stored object', () => {
+  const fixed = { ...template, text: 'Fragile' };
+  expect(libraryEntry(fixed).label).toEqual({ ...fixed, kind: 'label' });
+  expect(fixed.kind).toBe('template');
+  expect(libraryEntry({ ...template, kind: 'label' }).label.kind).toBe('template');
+});
+
+test('palette searches beyond 120 characters for labels and legacy variable-free templates', () => {
   const text = 'x'.repeat(160) + ' Café';
   for (const kind of ['label', 'template'] as const) {
     const { preview } = libraryEntry({ ...template, kind, text });

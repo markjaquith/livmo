@@ -4,6 +4,7 @@ import { db } from '#lib/server/db.js';
 import { labels } from '#lib/server/schema.js';
 import { normalizeFont, normalizeRichLines, plainTextFromLines } from '#lib/label.js';
 import { printAssigned } from '#lib/server/printer.js';
+import { kindFromLines } from '#lib/label-library.js';
 
 function parseLines(value: FormDataEntryValue | null) {
   try {
@@ -35,14 +36,15 @@ export const actions = {
     if (!text) return fail(400, { message: 'Text is required.' });
 
     const now = new Date().toISOString();
+    const kind = kindFromLines(richLines);
     if (id > 0) {
-      await db.update(labels).set({ name, text, fontFamily, contentJson: JSON.stringify(content), updatedAt: now }).where(eq(labels.id, id));
+      await db.update(labels).set({ kind, name, text, fontFamily, contentJson: JSON.stringify(content), updatedAt: now }).where(eq(labels.id, id));
       return { message: 'Label saved.', id };
     }
 
     const [label] = await db
       .insert(labels)
-      .values({ name, text, fontFamily, contentJson: JSON.stringify(content), createdAt: now, updatedAt: now })
+      .values({ kind, name, text, fontFamily, contentJson: JSON.stringify(content), createdAt: now, updatedAt: now })
       .returning();
     return { message: 'Label saved.', id: label.id };
   },

@@ -31,7 +31,7 @@ try {
     for (const name of ['Orchard North', 'Orchard South']) {
       await page.getByPlaceholder('Untitled label').fill(name);
       await editor.fill(`Parcel for ${name}`);
-      await button('Save').click();
+      await button('Save Label').click();
       await page.locator('.savedRowMain').getByText(name, { exact: true }).waitFor();
       await button('New Label').click();
     }

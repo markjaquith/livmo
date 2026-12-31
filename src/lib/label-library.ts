@@ -1,5 +1,5 @@
 import {
-  extractTemplateVariables, normalizeRichLines, tiptapDocFromLines, type LabelRecord, type TipTapDoc
+  extractTemplateVariables, normalizeRichLines, tiptapDocFromLines, type LabelRecord, type RichLine, type TipTapDoc
 } from './label.js';
 
 export function parseStoredContent({ contentJson, text, fontFamily }: LabelRecord): TipTapDoc {
@@ -15,8 +15,20 @@ export function parseStoredContent({ contentJson, text, fontFamily }: LabelRecor
   return tiptapDocFromLines(normalizeRichLines(null, text, fontFamily));
 }
 
-export function libraryEntry(label: LabelRecord) {
-  const variables = label.kind === 'template' ? extractTemplateVariables(parseStoredContent(label)) : [];
+export function labelKind(variables: string[]): LabelRecord['kind'] {
+  return variables.length ? 'template' : 'label';
+}
+
+export function kindFromLines(lines: RichLine[]) {
+  return labelKind(extractTemplateVariables(tiptapDocFromLines(lines)));
+}
+
+export function libraryEntry(record: LabelRecord) {
+  // Legacy records had a manually chosen kind. Only parse possible placeholders.
+  const variables = record.text.includes('{{') || record.contentJson?.includes('{{')
+    ? extractTemplateVariables(parseStoredContent(record)) : [];
+  const kind = labelKind(variables);
+  const label = record.kind === kind ? record : { ...record, kind };
   // The palette searches the entire preview. Only truncate visually in the sidebar.
   const preview = variables.map((key) => `{{${key}}}`).join(' ') || label.text;
   return { label, variables, preview };

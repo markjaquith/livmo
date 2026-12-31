@@ -129,6 +129,47 @@ test('search previews, open templates and labels, and guard temporary values wit
   expect(collections).toEqual([]);
 });
 
+test('one Save action follows the variables and moves the same record between sections', async ({ page, request }) => {
+  const { editor, palette, search } = await newDraft(page);
+  const name = 'Reusable parcel';
+  const save = page.locator('.titleSaveButton');
+  const row = page.locator('.savedRowMain').filter({ hasText: name });
+  await page.locator('.titleInput').fill(name);
+  await editor.fill('Parcel');
+  await expect(save).toHaveCount(1);
+  await expect(save).toHaveText('Save Label');
+  await save.click();
+  await expect(page).toHaveURL(/\/label\/\d+$/);
+  const id = page.url().split('/').pop();
+  await expect(row).toHaveCount(1);
+  await editor.fill('Parcel {{to}');
+  await expect(save).toHaveText('Save Label');
+  await editor.fill('Parcel {{to}}');
+  await expect(save).toHaveText('Save Template');
+  await editor.press('Control+k');
+  await search.fill('save');
+  await expect(palette.getByRole('option', { name: /^Actions: Save/ })).toHaveAccessibleName('Actions: Save Template');
+  await search.press('Enter');
+  await expect(page).toHaveURL(`/template/${id}`);
+  await expect(page.locator('.compactList').getByText(name)).toBeVisible();
+  await expect(row).toHaveCount(1);
+  await page.goto(`/label/${id}`);
+  await expect(page).toHaveURL(`/template/${id}`);
+  await expect(editor).toHaveText('Parcel {{to}}');
+  await editor.fill('Parcel {{to}} {{from}}');
+  await save.click();
+  await expect(row).toContainText('{{from}}');
+  await editor.fill('Parcel for Ada');
+  await expect(save).toHaveText('Save Label');
+  await page.locator('.titleInput').press('Enter');
+  await expect(page).toHaveURL(`/label/${id}`);
+  await expect(row).toHaveCount(1);
+  await expect(page.locator('.savedList:not(.compactList)').getByText(name)).toBeVisible();
+  await expect(page.locator('.curlPanel')).toBeVisible();
+  expect(await (await request.get(`/api/labels/${id}`)).json()).toMatchObject({ kind: 'label', text: 'Parcel for Ada' });
+  await request.delete(`/api/labels/${id}`);
+});
+
 test('first save guards temporary values and Reset variables preserves placeholders', async ({ page }) => {
   const { editor, palette, search } = await newDraft(page);
   const source = 'Hello {{name}} in {{city}}';
@@ -142,7 +183,7 @@ test('first save guards temporary values and Reset variables preserves placehold
   await city.fill('London');
   await expect(widgets).toHaveText(['Ada', 'London']);
   await city.press('Control+k');
-  await search.fill('save as template');
+  await search.fill('save template');
   expect(await cancelConfirmation(page, () => search.press('Enter'))).toMatch(/clear/i);
   await expect(page).toHaveURL('/new');
   await expect(widgets).toHaveText(['Ada', 'London']);
@@ -217,7 +258,7 @@ test('desktop title text stays aligned with Save at rest, on hover and on focus'
   await page.setViewportSize({ width: 1280, height: 800 });
   const { editor } = await newDraft(page);
   const title = page.getByRole('textbox', { name: 'Label name', exact: true });
-  const save = page.getByRole('button', { name: 'Save', exact: true });
+  const save = page.getByRole('button', { name: 'Save Label', exact: true });
   const checkAlignment = async (state: string) => {
     const textLeft = await title.evaluate(input => {
       const style = getComputedStyle(input);

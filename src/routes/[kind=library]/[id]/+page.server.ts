@@ -1,4 +1,5 @@
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
+import { libraryEntry } from '#lib/label-library.js';
 import { desc } from 'drizzle-orm';
 import { db } from '#lib/server/db.js';
 import { labels } from '#lib/server/schema.js';
@@ -9,7 +10,12 @@ export async function load({ params }) {
   if (!Number.isSafeInteger(id) || id < 1) error(404, missing);
 
   const library = await db.select().from(labels).orderBy(desc(labels.updatedAt));
-  if (!library.some((item) => item.id === id && item.kind === params.kind)) error(404, missing);
+  const index = library.findIndex(item => item.id === id);
+  if (index === -1) error(404, missing);
+  const { label } = libraryEntry(library[index]);
+  // Saved links remain valid after adding or removing the last variable.
+  if (label.kind !== params.kind) redirect(307, `/${label.kind}/${id}`);
+  library[index] = label;
 
   return {
     labels: library,

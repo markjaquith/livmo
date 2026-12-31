@@ -59,7 +59,7 @@ try {
         await edit.selectText();
         await picker.selectOption({ label: 'Arial Black' });
         await page.getByPlaceholder('Untitled label').fill('Font example');
-        await page.getByRole('button', { name: 'Save', exact: true }).click();
+        await page.getByRole('button', { name: 'Save Label', exact: true }).click();
         await page.getByText('Font example', { exact: true }).first().waitFor();
         await page.reload();
         await edit.waitFor();
