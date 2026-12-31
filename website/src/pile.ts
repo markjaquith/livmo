@@ -2,20 +2,22 @@ import { Quaternion, Vector2, Vector3, type CanvasTexture } from 'three'
 import { curl, recoveryHz, stockWidth, type Grab, type Ribbon } from './paper'
 import { fit, sleeping, stripWorld } from './strip-world'
 import { depthBuffer } from './strip-raster'
+import { gpuPile } from './strip-gpu'
 
 type Project = (point: Vector3) => Vector3
 
 // Calibrate once at the printer fascia (about 59 cm from the camera).
 // Only the stage width sets the loose world's pixels per millimetre.
 // Camera rotation is rigid; perspective belongs to the attached view.
-export function tearView(width: number, screen: Project, rotation = new Quaternion()) {
+export function tearView(width: number, screen: Project, rotation = new Quaternion(),
+  lens?: { origin: Vector3, focal: number }) {
   const scale = width / (2 * 590 * Math.tan(Math.PI / 18) * 1.25)
   const physical = (p: Vector3) => {
     const q = p.clone().applyQuaternion(rotation).multiplyScalar(scale)
     q.y = -q.y
     return q
   }
-  return { screen, physical, scale }
+  return { screen, physical, scale, lens }
 }
 export type TearView = ReturnType<typeof tearView>
 export function detail(length: number) {
@@ -34,6 +36,26 @@ function centroid(rows: Rows) {
   const center = new Vector3()
   for (const [a,b] of rows) center.add(a).add(b)
   return center.multiplyScalar(.5 / rows.length)
+}
+
+// Project the current curl about its centre while easing out of the
+// printer camera. A fixed offset per vertex would stretch a recoiling
+// coil. The simulation always sees the unprojected, rigidly scaled rows.
+export function projectCurl(rows: Rows, eye: Vector3, focal: number, weight: number) {
+  const perspective = weight / -eye.z
+  const zoom = focal / -eye.z
+  const scale = 1 + (zoom - 1) * weight
+  const project = (p: Vector3) => new Vector3(
+    scale * p.x + zoom * eye.x * perspective * p.z,
+    scale * p.y + zoom * eye.y * perspective * p.z, p.z
+  ).divideScalar(1 - perspective * p.z)
+  const display = rows.map(([a,b]) => [project(a), project(b)] as const)
+  const center = centroid(display)
+  for (const row of display) for (const point of row) {
+    point.x -= center.x
+    point.y -= center.y
+  }
+  return { display, perspective }
 }
 
 // Use a single affine deformation for the whole curl. Weighting by distance
@@ -55,16 +77,26 @@ export function flexStrip(base: Rows, pivot: Vector3, orientation: Quaternion, g
   return base.map(([a,b]) => [shift(a), shift(b)] as const)
 }
 
-// Keep one bounded sheet of ink for re-grabs, never the print-resolution
-// textures. Pack the labels in a grid so even long rolls fit in 768² pixels.
-function compact(maps: CanvasTexture[]) {
+// Reuse the original canvas for singles. Pack longer rolls once, with
+// a fixed per-strip budget even when the roll is hundreds of labels long.
+function compact(maps: CanvasTexture[], gpu: boolean) {
+  if (gpu && maps.length === 1) {
+    const image = maps[0]!.image
+    return [{ image, x: 0, y: 0, width: image.width, height: image.height }]
+  }
+  const limit = gpu ? 1536 : 768
   const columns = Math.min(maps.length, Math.ceil(Math.sqrt(3.2 * maps.length)))
-  const width = Math.min(192, Math.floor(768 / columns))
-  const height = Math.min(Math.round(width * 3.2), Math.floor(768 / Math.ceil(maps.length / columns)))
+  const width = Math.min(gpu ? 329 : 192, Math.floor(limit / columns))
+  const height = Math.min(Math.round(width * 3.2), Math.floor(limit / Math.ceil(maps.length / columns)))
   const image = document.createElement('canvas')
   image.width = columns * width
   image.height = Math.ceil(maps.length / columns) * height
   const ctx = image.getContext('2d')!
+  if (gpu) {
+    // Keep empty neighbours paper-coloured at the coarser mip levels.
+    ctx.fillStyle = '#dedbd3'
+    ctx.fillRect(0, 0, image.width, image.height)
+  }
   return maps.map((map, i) => {
     const x = i % columns * width, y = Math.floor(i / columns) * height
     ctx.drawImage(map.image, x, y, width, height)
@@ -181,16 +213,17 @@ const starters = [
 type Tear = { paper: Ribbon, view: TearView, grab: Grab, event?: PointerEvent }
 type Starter = { index: number, scale: number }
 
-export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
-  // Clip the rotating canvases to the document so their padded corners
+export function pile(clear: HTMLButtonElement, motion: MediaQueryList, webgl = true) {
+  // Clip the rotating targets to the document so their padded corners
   // can never extend the scroll range and move the floor beneath them.
   const layer = document.createElement('div')
   layer.className = 'label-pile'
   document.body.append(layer)
+  const gpu = webgl ? gpuPile(layer) : undefined
   const sim = stripWorld()
   const raster = depthBuffer()
-  // Held paper rotates with its canvas and sits above the pile. Resolve
-  // its own depth in canvas pixels without changing the pile's pick map.
+  // Software fallback: held paper rotates with its canvas and sits above
+  // the pile. Resolve its depth without changing the pile's pick map.
   const heldRaster = depthBuffer()
   const pieces: ReturnType<typeof piece>[] = []
   let depth = 0
@@ -201,12 +234,12 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
   let width = 0
   let cancelRefine: (() => void) | undefined
 
-  // Redraw once at 2x after motion stops. Keep the CSS-pixel depth and
+  // Software only: refine once after motion stops. Keep the CSS-pixel depth and
   // picking map intact, and skip unusually large piles to bound memory.
   function refine() {
     cancelRefine = undefined
     if (frame || pieces.some(p => p.canvas.classList.contains('held'))) return
-    if (pieces.reduce((sum, p) => sum + p.canvas.width * p.canvas.height, 0) > 1_000_000) return
+    if (pieces.reduce((sum, p) => sum + p.pixels(), 0) > 1_000_000) return
     const detailRaster = depthBuffer()
     detailRaster.begin(width * 2, Math.ceil(floor) * 2)
     for (const piece of pieces) piece.refine(detailRaster)
@@ -227,10 +260,11 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
       clock += 1000 / 240
     }
     let active = false
-    if (pieces.length) raster.begin(width, Math.ceil(floor))
+    if (!gpu && pieces.length) raster.begin(width, Math.ceil(floor))
     for (const p of pieces) if (p.render(now)) active = true
+    gpu?.draw()
     frame = active ? requestAnimationFrame(tick) : 0
-    if (!active && pieces.length) {
+    if (!gpu && !active && pieces.length) {
       if (typeof requestIdleCallback === 'function') {
         const id = requestIdleCallback(refine)
         cancelRefine = () => cancelIdleCallback(id)
@@ -252,18 +286,21 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
   }
   function piece(maps: CanvasTexture[], velocity: Vector2, source: Tear | Starter) {
     const tear = 'paper' in source ? source : undefined
-    const canvas = document.createElement('canvas')
+    // The transparent target owns CSS clipping, touch-action and capture.
+    // Only the software path needs a per-strip drawing buffer.
+    const canvas = gpu ? document.createElement('div') : document.createElement('canvas')
     canvas.className = 'torn-label'
     canvas.setAttribute('aria-hidden', 'true')
     layer.append(canvas)
-    const ctx = canvas.getContext('2d')!
+    const ctx = canvas instanceof HTMLCanvasElement ? canvas.getContext('2d')! : undefined
     const event = tear?.event
     const physical = tear?.view.physical
-    // Reduced motion keeps the exact geometry at separation.
+    // Reduced motion skips recoil and goes straight to physical scale.
     let recoil = motion.matches ? undefined : tear?.paper
     recoil?.detach()
-    const ink = compact(maps)
+    const ink = compact(maps, !!gpu)
     const bands = detail(ink.length)
+    const strip = gpu?.add(ink, bands)
     let grip = { s: (tear?.grab.s ?? .5) * bands, u: tear?.grab.u ?? .5 }
     const span = stockWidth * ('scale' in source ? source.scale : source.view.scale)
     const required = Math.ceil(span * Math.max(5.6, 1 + Math.sqrt(ink.length) * .74))
@@ -274,11 +311,12 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
     const offset = new Vector3(scrollX, scrollY, 0)
     let handoff = tear && projectStrip(ink.length, tear.paper.sample, p => tear.view.screen(p).add(offset))
     let rows = base
+    let displayed = base
     const body = sim.create(ink.length)
     const orientation = new Quaternion()
     const axis = new Vector3(0, 0, 1)
     const image = ink[0]!.image
-    const atlas = image.getContext('2d')!.getImageData(0, 0, image.width, image.height)
+    const atlas = ctx && image.getContext('2d')!.getImageData(0, 0, image.width, image.height)
     let buffer: ImageData | undefined
     let cached = false
     let angle = 0
@@ -292,13 +330,16 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
     // Before the tear the pointer can travel beyond the tensioned stock.
     // Close that gap over the first few frames instead of teleporting.
     const gap = handoff ? anchor(handoff, grip.s, grip.u).sub(hand) : new Vector2()
-    // Match the final attached pixels, then ease away their screen-space
-    // offset during recoil. Never feed that offset to the collision body.
+    const lens = tear?.view.lens
+    const duration = lens ? recoveryHz / 8 : 18
+    const initial = tear ? centroid(base) : new Vector3()
+    const eye = lens && new Vector3(lens.origin.x, -lens.origin.y, lens.origin.z)
+      .multiplyScalar(tear!.view.scale).add(initial)
+    // Only the software printer uses fixed screen offsets.
     if (handoff) {
       const center = centroid(handoff)
       body.position.set(center.x, center.y, 0)
-      const initial = centroid(base)
-      handoff.forEach((row, i) => row.forEach((p, j) => {
+      if (!lens) handoff.forEach((row, i) => row.forEach((p, j) => {
         p.sub(center).sub(base[i]![j]!).add(initial).setZ(0)
       }))
     }
@@ -438,79 +479,96 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
         handoff = undefined
       }
       if (recoil) {
-        while ((!recoil.settled || ticks < 18) && previous < now) {
+        while ((!recoil.settled || ticks < duration) && previous < now) {
           recoil.tick()
           previous += 1000 / recoveryHz
           ticks++
         }
         if (ticks && painted !== ticks) base = projectStrip(ink.length, recoil.sample, physical!)
-        if (recoil.settled && held === undefined && ticks >= 18) recoil = undefined
+        if (recoil.settled && held === undefined && ticks >= duration) recoil = undefined
       }
       const changed = painted !== ticks || dirty
       // A sleeping label still participates in the shared depth test.
       // Reuse its projected rails, canvas size and clip path until it wakes.
-      if (cached && !changed && held === undefined && sleeping(body)) {
+      const q = body.quaternion
+      const rotated = orientation.x !== q.x || orientation.y !== q.y || orientation.z !== q.z || orientation.w !== q.w
+      if (strip && !recoil && !changed && !rotated && held === undefined && sleeping(body) &&
+          strip.mesh.position.x === body.position.x && strip.mesh.position.y === -body.position.y &&
+          strip.mesh.position.z === body.position.z) return false
+      if (ctx && cached && !changed && held === undefined && sleeping(body)) {
         const { x, y, z } = body.position
-        raster.draw(ctx, Math.round(x)-w, Math.round(y)-h, z, rows, bands, ink, atlas, buffer!)
-      } else if (changed || held === undefined) {
+        raster.draw(ctx, Math.round(x)-w, Math.round(y)-h, z, rows, bands, ink, atlas!, buffer!)
+      } else if (changed || (held === undefined && (!strip || rotated))) {
         painted = ticks
         dirty = false
         const pivot = centroid(base)
-        const q = body.quaternion
         orientation.set(q.x, q.y, q.z, q.w)
         rows = flexStrip(base, pivot, orientation, grip.s, lag)
         if (changed && held === undefined) refit()
-        if (ticks >= 18) handoff = undefined
-        const display = handoff ? rows.map(([a,b], i) => {
+        if (ticks >= duration) handoff = undefined
+        const weight = handoff ? (1 - ticks / duration) ** 2 : 0
+        const projection = handoff && lens && eye && projectCurl(rows, eye, lens.focal, weight)
+        const display = projection?.display ?? (handoff ? rows.map(([a,b], i) => {
           const [da, db] = handoff![i]!
-          const weight = (1 - ticks / 18) ** 2
           return [a.clone().addScaledVector(da, weight), b.clone().addScaledVector(db, weight)] as const
-        }) : rows
-        const points = display.flat()
+        }) : rows)
+        displayed = display
         if (held !== undefined) {
           local = anchor(display, grip.s, grip.u)
           place()
         }
-        w = Math.ceil(points.reduce((max, p) => Math.max(max, Math.abs(p.x)), 0) + 2)
-        h = Math.ceil(points.reduce((max, p) => Math.max(max, Math.abs(p.y)), 0) + 2)
+        w = h = 0
+        for (const [a,b] of display) {
+          w = Math.max(w, Math.abs(a.x), Math.abs(b.x))
+          h = Math.max(h, Math.abs(a.y), Math.abs(b.y))
+        }
+        w = Math.ceil(w + 2)
+        h = Math.ceil(h + 2)
         radius = Math.max(25, Math.min(90, w * .84))
         const loose = held === undefined && now !== begun
         cached = loose && !handoff && sleeping(body)
-        const ratio = loose ? 1 : Math.min(2, devicePixelRatio, 900 / Math.max(w,h))
-        const pixels = Math.ceil(w * 2 * ratio), lines = Math.ceil(h * 2 * ratio)
-        if (canvas.width !== pixels || canvas.height !== lines) {
-          canvas.width = pixels
-          canvas.height = lines
-        }
         canvas.style.width = (2*w) + 'px'
         canvas.style.height = (2*h) + 'px'
         canvas.style.clipPath = paperClip(display, w, h)
-        if (!buffer || buffer.width !== pixels || buffer.height !== lines) buffer = ctx.createImageData(pixels, lines)
-        if (loose) {
-          const { x,y,z } = body.position
-          raster.draw(ctx, Math.round(x)-w, Math.round(y)-h, z, display, bands, ink, atlas, buffer)
-        } else {
-          heldRaster.begin(pixels, lines)
-          const scale = new Vector3(pixels / (2*w), lines / (2*h), 1)
-          const scaled = ratio === 1 ? display : display.map(([a,b]) =>
-            [a.clone().multiply(scale), b.clone().multiply(scale)] as const)
-          heldRaster.draw(ctx, 0, 0, 0, scaled, bands, ink, atlas, buffer)
-        }
+        strip?.update(display, projection?.perspective ?? 0)
+        if (ctx) software(ctx, display, loose)
       }
-      const { x, y } = body.position
-      const tx = held === undefined ? Math.round(x) : x, ty = held === undefined ? Math.round(y) : y
+      const { x, y, z } = body.position
+      const snap = !strip && held === undefined
+      const tx = snap ? Math.round(x) : x, ty = snap ? Math.round(y) : y
+      strip?.place(x, y, z, angle, held !== undefined)
       canvas.style.transform = `translate(${tx}px,${ty}px) translate(-50%,-50%) rotate(${angle}rad)`
-      return !!(recoil && (!recoil.settled || ticks < 18)) || !!(lag.lengthSq() || speed.lengthSq()) ||
+      return !!(recoil && (!recoil.settled || ticks < duration)) || !!(lag.lengthSq() || speed.lengthSq()) ||
         (!motion.matches && !sleeping(body) && held === undefined)
     }
+    function software(ctx: CanvasRenderingContext2D, display: Rows, loose: boolean) {
+      const ratio = loose ? 1 : Math.min(2, devicePixelRatio, 900 / Math.max(w,h))
+      const pixels = Math.ceil(w * 2 * ratio), lines = Math.ceil(h * 2 * ratio)
+      if (ctx.canvas.width !== pixels || ctx.canvas.height !== lines) {
+        ctx.canvas.width = pixels
+        ctx.canvas.height = lines
+      }
+      if (!buffer || buffer.width !== pixels || buffer.height !== lines) buffer = ctx.createImageData(pixels, lines)
+      if (loose) {
+        const { x,y,z } = body.position
+        raster.draw(ctx, Math.round(x)-w, Math.round(y)-h, z, display, bands, ink, atlas!, buffer)
+      } else {
+        heldRaster.begin(pixels, lines)
+        const scale = new Vector3(pixels / (2*w), lines / (2*h), 1)
+        const scaled = ratio === 1 ? display : display.map(([a,b]) =>
+          [a.clone().multiply(scale), b.clone().multiply(scale)] as const)
+        heldRaster.draw(ctx, 0, 0, 0, scaled, bands, ink, atlas!, buffer)
+      }
+    }
     function refine(detailRaster: ReturnType<typeof depthBuffer>) {
+      if (!ctx) return
       const { x, y, z } = body.position
       const scale = new Vector3(2, 2, 1)
       const scaled = rows.map(([a,b]) => [a.clone().multiply(scale), b.clone().multiply(scale)] as const)
-      canvas.width = 4 * w
-      canvas.height = 4 * h
+      ctx.canvas.width = 4 * w
+      ctx.canvas.height = 4 * h
       detailRaster.draw(ctx, 2 * (Math.round(x) - w), 2 * (Math.round(y) - h), z,
-        scaled, bands, ink, atlas, ctx.createImageData(canvas.width, canvas.height))
+        scaled, bands, ink, atlas!, ctx.createImageData(ctx.canvas.width, ctx.canvas.height))
       cached = false
     }
     function take(e: PointerEvent, band: number | undefined) {
@@ -521,8 +579,9 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
       sim.world.removeBody(body)
       wakeStack()
       hand = pointer(e)
-      local = hand.clone().sub(new Vector2(Math.round(body.position.x), Math.round(body.position.y)))
-      grip = locate(rows, band === undefined ? rows.slice(1).map((_, i) => i) : [band], local)
+      const { x, y } = body.position
+      local = hand.clone().sub(strip ? new Vector2(x, y) : new Vector2(Math.round(x), Math.round(y)))
+      grip = locate(displayed, band === undefined ? displayed.slice(1).map((_, i) => i) : [band], local)
       catchup = 0
       lag.setScalar(0)
       speed.setScalar(0)
@@ -532,6 +591,13 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
       last = performance.now()
     }
     canvas.onpointerdown = e => {
+      if (gpu) {
+        const hit = gpu.pick(e.pageX, e.pageY)
+        const target = hit && pieces.find(p => p.mesh === hit.mesh)
+        if (target) target.take(e, hit.band)
+        else take(e, undefined)
+        return
+      }
       const hit = raster.pick(e.pageX, e.pageY)
       const target = pieces.find(p => p.canvas === hit.canvas)
       if (target) target.take(e, hit.band)
@@ -547,16 +613,22 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
       sim.contain(body, motion.matches)
       if (motion.matches) body.sleep()
     } else if (!event) drop()
-    return { body, canvas, take, render, refine, move, drop, remove() {
-      window.removeEventListener('blur', blur)
-      sim.world.removeBody(body)
-      canvas.remove()
-    } }
+    return {
+      body, canvas, mesh: strip?.mesh, take, render, refine, move, drop,
+      pixels: () => ctx ? ctx.canvas.width * ctx.canvas.height : 0,
+      remove() {
+        window.removeEventListener('blur', blur)
+        sim.world.removeBody(body)
+        strip?.remove()
+        canvas.remove()
+      },
+    }
   }
   function empty() {
     cancelRefine?.()
     cancelRefine = undefined
     pieces.splice(0).forEach(p => p.remove())
+    gpu?.clear()
     clear.hidden = true
     cancelAnimationFrame(frame)
     frame = 0
@@ -592,12 +664,14 @@ export function pile(clear: HTMLButtonElement, motion: MediaQueryList) {
       }
       const p = piece(maps, velocity, { paper, view, grab, event })
       pieces.push(p)
+      gpu?.draw()
       clear.hidden = false
       wake()
       return p
     },
     destroy() {
       empty()
+      gpu?.destroy()
       clear.onclick = null
       observer.disconnect()
       layer.remove()

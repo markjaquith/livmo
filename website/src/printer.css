@@ -64,6 +64,13 @@
   overflow: clip;
   pointer-events: none;
 }
+.pile-surface {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: calc(var(--paper-layer) + 1);
+}
 .torn-label {
   position: absolute;
   pointer-events: auto;

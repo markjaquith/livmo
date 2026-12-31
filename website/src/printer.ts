@@ -106,7 +106,7 @@ function spool(canvas: HTMLCanvasElement, foreground: HTMLCanvasElement, render:
   tear: HTMLButtonElement, clear: HTMLButtonElement, hit: (e: PointerEvent) => Pick | undefined,
   projection: (roll: Roll) => TearView, selected: () => Model, seed: boolean, rotate?: (dx: number) => void) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  const pileup = pile(clear, motion)
+  const pileup = pile(clear, motion, !!rotate)
   const scale = tearView(canvas.getBoundingClientRect().width, p => p).scale
   if (seed) pileup.seed(scale, text => artwork(329, 1050, ink => label(ink, text)))
   // Single-feed housings share the original right-hand strip. Park the
@@ -1238,11 +1238,15 @@ export function mountPrinter(container: HTMLElement, tear: HTMLButtonElement, cl
     const box = canvas.getBoundingClientRect()
     const view = camera.clone()
     const transform = stock[roll].matrixWorld.clone()
+    const origin = new T.Vector3(paperLeft, outlet.y, outlet.z).applyMatrix4(transform)
+      .applyMatrix4(view.matrixWorldInverse).multiplyScalar(10)
     return tearView(box.width, p => {
       const q = new T.Vector3(paperLeft + p.x / 10, outlet.y + p.y / 10, outlet.z + p.z / 10)
         .applyMatrix4(transform).project(view)
       return new T.Vector3(box.left + (1 + q.x) * box.width / 2, box.top + (1 - q.y) * box.height / 2, -q.z)
-    }, view.quaternion.clone().invert())
+    }, view.quaternion.clone().invert(), {
+      origin, focal: box.height * view.projectionMatrix.elements[5]! / 2,
+    })
   }
   const strip = spool(canvas, foreground, feeds => {
     // A fast pointer can tear before even one expanded render. Hide the

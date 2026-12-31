@@ -79,8 +79,11 @@ Loose paper uses a Cannon rigid body with thin, oriented panels along the
 two rails. Recoil and hand flex reshape the panels; after recovery the curl
 is rigid. The front and back walls are normally 5.6 projected stock widths
 apart, expanding for large rolls. Drops start at staggered depths and can
-move and rotate freely inside those walls. A shared software depth buffer
-resolves visible ink and re-grabs, including in browsers without WebGL.
+move and rotate freely inside those walls. A shared Three.js canvas draws
+the visible pile at up to 2× resolution. The printer perspective fades over
+125 ms after separation, leaving an orthographic view of the collision rails.
+Re-grabs raycast the same triangles. Browsers without WebGL use a shared
+software depth buffer for drawing and picking.
 
 With the dev or preview server running, exercise the simulated paper, both tear
 paths, the pile at the bottom of the page, and the touch/software fallback in headless Chromium:
@@ -99,6 +102,7 @@ bun tests/print-lock.mjs http://localhost:4321
 bun tests/label-layer.mjs http://localhost:4321
 bun tests/scroll.mjs http://localhost:4321
 bun tests/handoff.mjs http://localhost:4321
+bun tests/pile-gpu.mjs http://localhost:4321
 bun tests/shake.mjs http://localhost:4321
 bun tests/long-strip.mjs http://localhost:4321
 bun tests/drag-bounds.mjs http://localhost:4321

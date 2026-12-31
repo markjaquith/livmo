@@ -1,9 +1,46 @@
 import assert from 'node:assert/strict'
-import { Quaternion, Vector3 } from 'three'
+import { PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { fit, sleeping, stripWorld } from '../src/strip-world.ts'
 import { depthBuffer } from '../src/strip-raster.ts'
 import { curl, pitch, stockWidth } from '../src/paper.ts'
-import { tearView } from '../src/pile.ts'
+import { projectCurl, projectStrip, tearView } from '../src/pile.ts'
+
+// Check every rail of a long off-axis curl, including the near and far
+// sides of overlapping turns. At separation the loose mesh must reproduce
+// the perspective camera; after the handoff it must recover physical scale.
+{
+  const camera = new PerspectiveCamera(20, 1.25, 1, 160)
+  camera.position.set(-30, 15, 55)
+  camera.lookAt(0, 0, 0)
+  camera.updateMatrixWorld()
+  const origin = new Vector3(5, 7, 6)
+  const view = tearView(500, p => {
+    const q = p.clone().multiplyScalar(.1).add(origin).project(camera)
+    return new Vector3(q.x * 250, -q.y * 200, 0)
+  }, camera.quaternion.clone().invert())
+  const curlAt = curl(32)
+  const sample = (s, u) => {
+    const { y, z } = curlAt(s)
+    return new Vector3(u * stockWidth, y, z)
+  }
+  const center = rows => rows.flat().reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(rows.length * 2)
+  const physical = projectStrip(32, sample, view.physical)
+  const pivot = center(physical)
+  const eye = origin.clone().applyMatrix4(camera.matrixWorldInverse)
+    .multiply(new Vector3(10, -10, 10)).multiplyScalar(view.scale).add(pivot)
+  physical.flat().forEach(p => p.sub(pivot))
+  const screen = projectStrip(32, sample, view.screen)
+  const offset = center(screen)
+  const focal = 200 * camera.projectionMatrix.elements[5]
+  const first = projectCurl(physical, eye, focal, 1)
+  const last = projectCurl(physical, eye, focal, 0)
+  const points = physical.flat(), projected = screen.flat()
+  first.display.flat().forEach((p, i) => {
+    assert.ok(p.clone().setZ(0).add(offset).distanceTo(projected[i]) < 1e-8)
+    assert.ok(Math.abs(1 / (1 + first.perspective * p.z) - (1 + points[i].z / eye.z)) < 1e-8)
+  })
+  last.display.flat().forEach((p, i) => assert.ok(p.distanceTo(points[i]) < 1e-8))
+}
 
 // Perspective and the choice of outlet must only affect the handoff.
 for (const yaw of [-Math.PI/2, -.48, 0, .48, Math.PI/2]) {

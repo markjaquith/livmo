@@ -44,7 +44,7 @@ try {
       function record(tear = false) {
         const time = Math.round(performance.now())
         const attached = bounds(document.querySelector('.attached-label'))
-        const loose = bounds(document.querySelector('.torn-label'))
+        const loose = bounds(document.querySelector('.pile-surface, canvas.torn-label'))
         window.trace.push({ time, attached, loose, tear })
       }
       window.addEventListener('livmo:tear', () => record(true))
