@@ -1234,9 +1234,9 @@
           }}
         />
         <div class="titleActions flex min-w-0 flex-wrap items-center gap-2 max-[1020px]:grid max-[1020px]:w-full max-[1020px]:grid-cols-1 max-[1020px]:gap-3">
-          <Button class="titleSaveButton w-fit self-start shadow-[var(--control-shadow)] disabled:border-[color-mix(in_srgb,var(--border),transparent_35%)] disabled:bg-transparent disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_20%)] disabled:shadow-none max-[1020px]:h-auto max-[1020px]:min-h-[50px] max-[1020px]:w-full max-[1020px]:justify-center max-[1020px]:overflow-hidden max-[1020px]:text-ellipsis max-[1020px]:[&_svg]:flex-none [&_svg]:fill-current" type="button" variant="outline" tabindex={-2} onclick={saveLabel} disabled={busy || !hasLabelName}>
+          <Button class="titleSaveButton w-fit self-start shadow-[var(--control-shadow)] disabled:border-[color-mix(in_srgb,var(--border),transparent_35%)] disabled:bg-transparent disabled:text-[color-mix(in_srgb,var(--text-muted),transparent_20%)] disabled:shadow-none max-[1020px]:h-auto max-[1020px]:min-h-[50px] max-[1020px]:[&_svg]:flex-none [&_svg]:fill-current" type="button" variant="outline" tabindex={-2} onclick={saveLabel} disabled={busy || !hasLabelName}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4ZM12 19c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3ZM15 9H5V5h10v4Z"></path></svg>
-            <span class="saveTitle">{saveTitle}</span>
+            {saveTitle}
           </Button>
           {#if virtualPrinter}
             {@render printerSelector?.(busy || !virtualPrinter.status.ok)}
@@ -1475,8 +1475,8 @@
           </p>
         {/if}
       {:else}
-      <Button class="printButton min-h-[68px] w-[180px] shrink-0 gap-3 bg-[var(--print-action)] pl-4 pr-7 text-[22px] font-black text-white shadow-[var(--bottom-control-shadow)] hover:bg-[#ad350b] focus-visible:shadow-[var(--bottom-control-shadow),0_0_0_4px_var(--focus-halo),0_0_0_7px_color-mix(in_srgb,var(--panel-bg),transparent_10%)] focus-visible:outline-none disabled:bg-[#9a3412] disabled:text-[rgba(255,255,255,0.84)] disabled:opacity-[0.82] max-[1020px]:col-span-full max-[1020px]:min-h-[58px] max-[1020px]:w-full max-[1020px]:min-w-0 max-[1020px]:text-[19px] [&_svg]:size-[30px] [&_svg]:fill-current [&_svg]:text-inherit" type="button" size="lg" tabindex={100} onclick={printCurrentLabel} disabled={busy || !canPrint} title={canPrint ? 'Print label' : 'Printer is not connected'}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3ZM16 19H8v-5h8v5ZM19 12c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1ZM18 3H6v4h12V3Z"></path></svg>
+      <Button class="printButton min-h-[68px] w-[180px] shrink-0 gap-3 bg-[var(--print-action)] pl-4 pr-7 text-[22px] font-black text-white shadow-[var(--bottom-control-shadow)] hover:bg-[#ad350b] focus-visible:shadow-[var(--bottom-control-shadow),0_0_0_4px_var(--focus-halo),0_0_0_7px_color-mix(in_srgb,var(--panel-bg),transparent_10%)] focus-visible:outline-none disabled:bg-[#9a3412] disabled:text-[rgba(255,255,255,0.84)] disabled:opacity-[0.82] max-[1020px]:col-span-full max-[1020px]:min-h-[58px] max-[1020px]:w-full max-[1020px]:min-w-0 max-[1020px]:text-[19px] [&_svg]:fill-current [&_svg]:text-inherit" type="button" size="lg" tabindex={100} onclick={printCurrentLabel} disabled={busy || !canPrint} title={canPrint ? 'Print label' : 'Printer is not connected'}>
+        <svg class="size-[30px]" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3ZM16 19H8v-5h8v5ZM19 12c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1ZM18 3H6v4h12V3Z"></path></svg>
         {printing ? 'Printing' : dryRun ? 'Dry Run' : 'Print'}
       </Button>
       {/if}
@@ -1780,18 +1780,6 @@
       border-left-color: transparent;
       border-top-color: var(--border);
     }
-  }
-
-  /* Keep the adjacent printer selector still when a variable is completed. */
-  .saveTitle {
-    display: grid;
-    text-align: center;
-  }
-
-  .saveTitle::after {
-    content: 'Save Template';
-    visibility: hidden;
-    height: 0;
   }
 
   .fontSizeControls {

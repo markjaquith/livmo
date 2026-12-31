@@ -12,6 +12,21 @@ test.beforeEach(async ({ page }) => {
   await page.locator('.tiptapProse').click();
 });
 
+test('Save fits its caption and Print keeps a large icon on desktop and mobile', async ({ page }) => {
+  const save = page.locator('.titleSaveButton');
+  const editor = page.locator('.tiptapProse');
+  for (const width of [1400, 360]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(page.locator('.printButton svg')).toHaveCSS('width', '30px');
+    await editor.fill('Parcel');
+    await expect(save).toHaveText('Save Label');
+    const labelWidth = (await save.boundingBox())!.width;
+    await editor.fill('Parcel {{name}}');
+    await expect(save).toHaveText('Save Template');
+    await expect.poll(async () => (await save.boundingBox())!.width).toBeGreaterThan(labelWidth);
+  }
+});
+
 test('blank label accepts clicks across the stock and starts at the first character size', async ({ page }) => {
   const editor = page.locator('.tiptapProse');
   const label = page.locator('.labelPreview');

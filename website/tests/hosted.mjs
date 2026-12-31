@@ -9,6 +9,7 @@ try {
     const print = page.locator('.printButton');
     const idle = await print.boundingBox();
     assert.equal(idle.width, 180);
+    assert.equal((await print.locator('svg').boundingBox()).width, 30);
     // A mocked USB job can finish before the next Playwright round trip.
     await print.evaluate(button => {
       window.printBounds = null;
@@ -118,7 +119,7 @@ try {
   const saveWidth = (await button('Save Template').boundingBox()).width;
   await page.locator('.compactList').getByText('Greeting', { exact: true }).waitFor();
   await edit.fill('Hello');
-  assert.equal((await button('Save Label').boundingBox()).width, saveWidth);
+  assert.ok((await button('Save Label').boundingBox()).width < saveWidth);
   await button('Save Label').click();
   await page.locator('.savedList:not(.compactList)').getByText('Greeting', { exact: true }).waitFor();
   assert.equal(await greeting.count(), 1);
