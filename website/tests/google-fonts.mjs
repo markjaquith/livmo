@@ -129,7 +129,9 @@ try {
   assert.equal(await rows.count(), 0);
   await group.selectOption('Display');
   assert.equal(await selected(), 'Lobster');
-  assert.match(await select.locator('[aria-selected=true]').evaluate(el => getComputedStyle(el).boxShadow), /rgb\(217, 72, 15\)/);
+  const dark = await page.evaluate(() => document.documentElement.dataset.theme === 'dark');
+  assert.match(await select.locator('[aria-selected=true]').evaluate(el => getComputedStyle(el).boxShadow),
+    dark ? /rgb\(112, 219, 224\)/ : /rgb\(0, 101, 115\)/);
   await search.clear();
   await group.selectOption('All');
   assert.deepEqual(await layout(), initialLayout);

@@ -204,11 +204,11 @@
     --border: color-mix(in srgb, var(--foreground) 16%, var(--card));
     --text-strong: var(--foreground);
     --text-muted: color-mix(in srgb, var(--foreground) 68%, var(--card));
-    --selection: color-mix(in srgb, var(--foreground) 10%, var(--card));
+    --selection: var(--accent-soft);
     -webkit-tap-highlight-color: transparent;
   }
   dialog button { color: inherit; cursor: pointer; background: transparent; }
-  dialog button:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+  dialog button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   dialog ::selection { background: var(--foreground); color: var(--card); }
   kbd, .icon { border: 1px solid var(--border); background: var(--panel-subtle); border-radius: 6px; }
   kbd { padding: 2px 5px; font: 600 11px/1.2 ui-monospace, monospace; color: var(--text-muted); border-bottom-width: 2px; }
@@ -225,7 +225,7 @@
   .filters { padding: 0 14px 10px; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; }
   .filters button { border-radius: 4px; padding: 6px 11px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
   .filters button:hover, .search button:hover { background: var(--panel-subtle); }
-  .filters button[aria-pressed=true] { background: var(--text-strong); color: var(--card); }
+  .filters button[aria-pressed=true] { background: var(--accent); color: var(--accent-foreground); }
   .results { overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; scroll-padding: 32px 0 8px; }
   .heading { position: sticky; top: 0; background: var(--panel-bg); padding: 12px 12px 6px; font: bold 11px/14px system-ui; text-transform: uppercase; letter-spacing: .09em; color: var(--text-muted); }
   [role=option] { width: 100%; gap: 12px; border-radius: 8px; padding: 8px 12px; text-align: left; }
@@ -233,7 +233,7 @@
     border-radius: 2px 8px 8px 2px;
     background: linear-gradient(to right, var(--foreground) 3px, var(--selection) 3px);
   }
-  [aria-selected=true] .icon { color: var(--foreground); background: var(--panel-bg); }
+  [aria-selected=true] .icon { color: var(--accent); background: var(--panel-bg); }
   .copy { display: grid; flex: 1; min-width: 0; }
   strong, small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   strong { font-size: 14px; font-weight: 600; }

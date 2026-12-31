@@ -307,7 +307,7 @@
   .track { position: relative; }
   [role=option] { position: absolute; inset-inline: 0; display: grid; align-items: center; padding: 0 14px; cursor: pointer; border-bottom: 1px solid #e5e7eb; }
   [role=option]:hover { background: #f6f7fa; }
-  [role=option][aria-selected=true] { background: #e8ebf0; box-shadow: inset 4px 0 #d9480f; }
+  [role=option][aria-selected=true] { background: var(--accent-soft); color: var(--text-strong); box-shadow: inset 4px 0 var(--accent); }
   .previews { height: 84px; overflow: auto; background: white; color: #111827; padding: 10px 12px; border-radius: 6px; }
   header { display: flex; align-items: center; justify-content: space-between; }
   .close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; margin: -10px -10px -6px 0; background: transparent; border-color: transparent; }

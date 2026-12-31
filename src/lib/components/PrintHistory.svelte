@@ -271,9 +271,10 @@
   .historyBody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: minmax(0, 1fr); }
   .historyList { overflow: auto; padding: 8px; border-right: 1px solid var(--border); }
   .historyEntry { display: grid; width: 100%; min-width: 0; gap: 5px; padding: 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); text-align: left; font-size: 13px; }
-  .historyRow { position: relative; --delete-color: #d9480f; }
+  .historyRow { position: relative; --delete-color: var(--danger); }
   .historyRow .historyEntry { padding-right: 48px; }
-  .historyRow:hover .historyEntry, .historyEntry.active { background: var(--panel-subtle); border-color: var(--border); }
+  .historyRow:hover .historyEntry:not(.active) { background: var(--panel-subtle); border-color: var(--border); }
+  .historyEntry.active { background: var(--accent-soft); border-color: var(--selection-border); color: var(--accent); }
   .historyDetail { min-width: 0; overflow: auto; padding: 20px; }
   .historyText { min-height: 2lh; }
   .historyDetail p { margin: 10px 0; }
@@ -281,7 +282,7 @@
   .snapshotImage { position: absolute; top: 50%; left: 50%; width: calc(100% / var(--ratio)); height: calc(100% * var(--ratio)); max-width: none; transform: translate(-50%, -50%) rotate(-90deg); }
   .historyAction { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-subtle); color: var(--text-strong); font-size: 12px; font-weight: 700; text-decoration: none; }
   .historyAction:disabled { opacity: .5; }
-  .primaryAction { background: #d9480f; color: white; border-color: #d9480f; }
-  button:focus-visible, a:focus-visible { outline: 2px solid #d9480f; outline-offset: 2px; }
+  .primaryAction { background: var(--print-action); color: white; border-color: var(--print-action); }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   @media (max-width: 640px) { .historyBody { grid-template-columns: minmax(0, 1fr); grid-template-rows: 30% minmax(0, 1fr); } .historyList { border-right: 0; border-bottom: 1px solid var(--border); } .historyAction { min-height: 44px; } .historyDetail { padding: 16px; } }
 </style>

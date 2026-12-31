@@ -1103,7 +1103,7 @@
     {:else}
       <div class="savedList grid max-h-[min(280px,calc(50vh_-_120px))] gap-0.5 overflow-auto max-[1020px]:max-h-60">
         {#each savedLabels as { label, preview } (label.id)}
-          <div class={cn('savedRow group flex items-center gap-1 rounded-[3px] border border-transparent bg-transparent text-[var(--text)] hover:bg-[var(--panel-subtle)] focus-within:bg-[var(--panel-subtle)]', label.id === selectedId && selectedKind === 'label' && 'border-[var(--border)] bg-[var(--panel-bg)] text-[var(--text-strong)]')}>
+          <div class={['savedRow group flex items-center gap-1 rounded-[3px] border border-transparent text-[var(--text)] hover:bg-[var(--panel-subtle)] focus-within:bg-[var(--panel-subtle)]', { active: label.id === selectedId && selectedKind === 'label' }]}>
             <button class="savedRowMain grid min-w-0 flex-1 gap-1 bg-transparent px-2.5 py-[9px] text-left text-inherit max-[760px]:min-h-11" type="button" onclick={() => openLabel(label)}>
               <strong>{label.name}</strong>
               <span class="truncate text-[13px] text-[var(--text-muted)]">{preview}</span>
@@ -1122,7 +1122,7 @@
     {:else}
       <div class="savedList compactList grid max-h-[min(280px,calc(50vh_-_120px))] gap-0.5 overflow-auto max-[1020px]:max-h-60">
         {#each templateLabels as { label, preview } (label.id)}
-          <div class={cn('savedRow group flex items-center gap-1 rounded-[3px] border border-transparent bg-transparent text-[var(--text)] hover:bg-[var(--panel-subtle)] focus-within:bg-[var(--panel-subtle)]', label.id === selectedId && selectedKind === 'template' && 'border-[var(--border)] bg-[var(--panel-bg)] text-[var(--text-strong)]')}>
+          <div class={['savedRow group flex items-center gap-1 rounded-[3px] border border-transparent text-[var(--text)] hover:bg-[var(--panel-subtle)] focus-within:bg-[var(--panel-subtle)]', { active: label.id === selectedId && selectedKind === 'template' }]}>
             <button class="savedRowMain grid min-w-0 flex-1 gap-1 bg-transparent px-2.5 py-[9px] text-left text-inherit max-[760px]:min-h-11" type="button" onclick={() => openLabel(label)}>
               <strong>{label.name}</strong>
               <span class="truncate text-[13px] text-[var(--text-muted)]">{preview}</span>
@@ -1338,7 +1338,7 @@
           {/if}
           <label class="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-[0.06em] text-[var(--text-muted)]">
             <span>Fit</span>
-            <select class="h-8 w-auto rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-[9px] py-0 text-[13px] tracking-normal text-[var(--text-strong)] normal-case focus-visible:border-[#d9480f] focus-visible:bg-[var(--panel-bg)] focus-visible:outline-none focus-visible:shadow-[var(--control-shadow),0_0_0_4px_rgba(217,72,15,0.28),0_0_0_7px_color-mix(in_srgb,var(--panel-bg),transparent_10%)]" value={fitMode} onchange={(event) => setFitMode(event.currentTarget.value as LabelFitMode)}>
+            <select class="h-8 w-auto rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-[9px] py-0 text-[13px] tracking-normal text-[var(--text-strong)] normal-case focus-visible:border-[var(--accent)] focus-visible:bg-[var(--panel-bg)]" value={fitMode} onchange={(event) => setFitMode(event.currentTarget.value as LabelFitMode)}>
               <option value="auto">Auto fit</option>
               <option value="shrink">Shrink to fit</option>
               <option value="none">None</option>
@@ -1394,14 +1394,14 @@
       >
         {#if templateVariables.length > 0}
           <div class="templateVarsHeader flex items-baseline justify-between gap-3 max-[760px]:items-center">
-            <strong class="text-[13px] font-bold uppercase tracking-[0.06em] text-[var(--text-strong)]">Variables</strong>
-            <button type="button" class="templateVarsReset rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-[9px] py-[5px] text-xs font-extrabold uppercase tracking-[0.06em] text-[var(--text)] hover:border-[var(--border-strong)] hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[var(--text-strong)] focus-visible:outline-none focus-visible:shadow-[var(--control-shadow),0_0_0_4px_rgba(217,72,15,0.28),0_0_0_7px_color-mix(in_srgb,var(--panel-bg),transparent_10%)] max-[760px]:min-h-11 max-[760px]:min-w-[104px] max-[760px]:rounded-lg max-[760px]:px-[18px] max-[760px]:py-0 max-[760px]:text-[13px]" tabindex={templateVariables.length + 1} onclick={resetTemplateValues}>Reset</button>
+            <strong class="text-[13px] font-bold uppercase tracking-[0.06em] text-[var(--accent)]">Variables</strong>
+            <button type="button" class="templateVarsReset rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-[9px] py-[5px] text-xs font-extrabold uppercase tracking-[0.06em] text-[var(--text)] hover:border-[var(--border-strong)] hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[var(--text-strong)] max-[760px]:min-h-11 max-[760px]:min-w-[104px] max-[760px]:rounded-lg max-[760px]:px-[18px] max-[760px]:py-0 max-[760px]:text-[13px]" tabindex={templateVariables.length + 1} onclick={resetTemplateValues}>Reset</button>
           </div>
           {#each templateVariables as variable, index (variable)}
             <label class="templateVarField grid grid-cols-[minmax(92px,0.35fr)_minmax(160px,1fr)] items-center gap-2.5">
-              <span class="truncate text-right font-mono text-[13px] text-[var(--text)]">{variable}</span>
+              <span class="truncate text-right font-mono text-[13px] text-[var(--accent)]">{variable}</span>
               <input
-                class="h-[34px] min-w-0 rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-2.5 py-0 text-[var(--text-strong)] outline-none transition-[border-color,box-shadow,background] duration-[140ms] focus-visible:border-[#d9480f] focus-visible:bg-[var(--panel-bg)] focus-visible:shadow-[var(--control-shadow),0_0_0_4px_rgba(217,72,15,0.28),0_0_0_7px_color-mix(in_srgb,var(--panel-bg),transparent_10%)]"
+                class="h-[34px] min-w-0 rounded-md border border-[var(--border)] bg-[var(--panel-subtle)] px-2.5 py-0 text-[var(--text-strong)] outline-none transition-[border-color,box-shadow,background] duration-[140ms] focus-visible:border-[var(--accent)] focus-visible:bg-[var(--panel-bg)]"
                 value={templateValues[variable] ?? ''}
                 tabindex={index + 1}
                 aria-label={`Value for ${variable}`}
@@ -1419,7 +1419,7 @@
     <div bind:this={printControls} class="buttonRow absolute right-7 bottom-7 flex min-w-0 flex-wrap items-center justify-end gap-3 max-[1020px]:fixed max-[1020px]:right-[18px] max-[1020px]:bottom-[calc(18px_+_env(safe-area-inset-bottom))] max-[1020px]:left-[18px] max-[1020px]:z-[60] max-[1020px]:grid max-[1020px]:w-auto max-[1020px]:grid-cols-[minmax(128px,1fr)_minmax(104px,auto)] max-[1020px]:justify-stretch max-[1020px]:gap-2.5 max-[520px]:right-4 max-[520px]:left-4 max-[520px]:grid-cols-[minmax(0,0.7fr)_minmax(128px,1fr)]">
       {#if showRollSelector}
         <div transition:revealRolls class="slotToggle relative grid h-[68px] w-[142px] grid-cols-2 overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--border-strong),transparent_20%)] bg-[linear-gradient(180deg,color-mix(in_srgb,var(--panel-bg),white_10%),var(--panel-subtle))] p-1 text-[var(--text-strong)] shadow-[var(--bottom-control-shadow)] max-[1020px]:h-[58px] max-[1020px]:w-full max-[1020px]:min-w-0 max-[520px]:h-[68px]" role="group" aria-label="Print roll">
-          <span class={cn('slotToggleThumb absolute top-1 left-1 h-[calc(100%_-_8px)] w-[calc((100%_-_8px)/2)] rounded-[calc(var(--radius-lg)-4px)] bg-[var(--text-strong)] shadow-[0_10px_22px_rgba(15,23,42,0.16)] transition-transform duration-[180ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]', printSlot === 'Right' && 'translate-x-full')} aria-hidden="true"></span>
+          <span class={cn('slotToggleThumb absolute top-1 left-1 h-[calc(100%_-_8px)] w-[calc((100%_-_8px)/2)] rounded-[calc(var(--radius-lg)-4px)] bg-[var(--accent)] shadow-[0_10px_22px_rgba(15,23,42,0.16)] transition-transform duration-[180ms] ease-[cubic-bezier(0.2,0.8,0.2,1)]', printSlot === 'Right' && 'translate-x-full')} aria-hidden="true"></span>
           <button class={cn('relative z-[1] min-w-0 rounded-[calc(var(--radius-lg)-4px)] bg-transparent px-2.5 py-0 text-[13px] font-black uppercase tracking-[0.08em] text-[color-mix(in_srgb,var(--text-muted),transparent_42%)] focus-visible:z-[2] max-[1020px]:min-h-12 max-[520px]:px-1.5 max-[520px]:text-[11px]', printSlot === 'Left' ? 'cursor-default text-[var(--app-bg)] opacity-100' : 'hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[color-mix(in_srgb,var(--text-muted),transparent_18%)]')} type="button" {@attach tabOrder(120)} onclick={() => setPrintSlot('Left')} disabled={busy} aria-pressed={printSlot === 'Left'} title="Use left slot">Left</button>
           <button class={cn('relative z-[1] min-w-0 rounded-[calc(var(--radius-lg)-4px)] bg-transparent px-2.5 py-0 text-[13px] font-black uppercase tracking-[0.08em] text-[color-mix(in_srgb,var(--text-muted),transparent_42%)] focus-visible:z-[2] max-[1020px]:min-h-12 max-[520px]:px-1.5 max-[520px]:text-[11px]', printSlot === 'Right' ? 'cursor-default text-[var(--app-bg)] opacity-100' : 'hover:bg-[color-mix(in_srgb,var(--text-muted),transparent_88%)] hover:text-[color-mix(in_srgb,var(--text-muted),transparent_18%)]')} type="button" {@attach tabOrder(121)} onclick={() => setPrintSlot('Right')} disabled={busy} aria-pressed={printSlot === 'Right'} title="Use right slot">Right</button>
         </div>
@@ -1446,7 +1446,7 @@
       {/if}
       {#if !virtualPrinter && engine.connect && !canPrint}
         {#if usbAvailable}
-          <Button class="h-[68px] w-[180px] shrink-0 bg-[#d9480f] px-3 text-lg font-bold text-white max-[1020px]:col-span-full max-[1020px]:h-[58px] max-[1020px]:w-full" disabled={busy} onclick={connectPrinter}>
+          <Button class="h-[68px] w-[180px] shrink-0 bg-[var(--print-action)] hover:bg-[#ad350b] px-3 text-lg font-bold text-white max-[1020px]:col-span-full max-[1020px]:h-[58px] max-[1020px]:w-full" disabled={busy} onclick={connectPrinter}>
             Connect Printer
           </Button>
         {:else}
@@ -1455,7 +1455,7 @@
           </p>
         {/if}
       {:else}
-      <Button class="printButton min-h-[68px] w-[180px] shrink-0 gap-3 bg-[#d9480f] pl-4 pr-7 text-[22px] font-black text-white shadow-[var(--bottom-control-shadow)] hover:bg-[#c2410c] focus-visible:shadow-[var(--bottom-control-shadow),0_0_0_4px_rgba(217,72,15,0.28),0_0_0_7px_color-mix(in_srgb,var(--panel-bg),transparent_10%)] focus-visible:outline-none disabled:bg-[#9a3412] disabled:text-[rgba(255,255,255,0.84)] disabled:opacity-[0.82] max-[1020px]:col-span-full max-[1020px]:min-h-[58px] max-[1020px]:w-full max-[1020px]:min-w-0 max-[1020px]:text-[19px] [&_svg]:size-[30px] [&_svg]:fill-current [&_svg]:text-inherit" type="button" size="lg" tabindex={100} onclick={printCurrentLabel} disabled={busy || !canPrint} title={canPrint ? 'Print label' : 'Printer is not connected'}>
+      <Button class="printButton min-h-[68px] w-[180px] shrink-0 gap-3 bg-[var(--print-action)] pl-4 pr-7 text-[22px] font-black text-white shadow-[var(--bottom-control-shadow)] hover:bg-[#ad350b] focus-visible:shadow-[var(--bottom-control-shadow),0_0_0_4px_var(--focus-halo),0_0_0_7px_color-mix(in_srgb,var(--panel-bg),transparent_10%)] focus-visible:outline-none disabled:bg-[#9a3412] disabled:text-[rgba(255,255,255,0.84)] disabled:opacity-[0.82] max-[1020px]:col-span-full max-[1020px]:min-h-[58px] max-[1020px]:w-full max-[1020px]:min-w-0 max-[1020px]:text-[19px] [&_svg]:size-[30px] [&_svg]:fill-current [&_svg]:text-inherit" type="button" size="lg" tabindex={100} onclick={printCurrentLabel} disabled={busy || !canPrint} title={canPrint ? 'Print label' : 'Printer is not connected'}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3ZM16 19H8v-5h8v5ZM19 12c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1ZM18 3H6v4h12V3Z"></path></svg>
         {printing ? 'Printing' : dryRun ? 'Dry Run' : 'Print'}
       </Button>
@@ -1653,6 +1653,15 @@
     background: #bdd9ff;
   }
 
+  .savedRow.active {
+    background: var(--accent-soft);
+    border-color: var(--selection-border);
+    color: var(--accent);
+  }
+
+  .savedRow.active .savedRowMain span { color: var(--text); }
+
+  .fitControls select:focus-visible,
   :global(.titleSaveButton:focus-visible),
   :global(.newLabelButton:focus-visible),
   :global(.copyCurlButton:focus-visible),
@@ -1662,7 +1671,7 @@
   .templateVarsReset:focus-visible,
   .templateVarField input:focus-visible {
     outline: none;
-    box-shadow: var(--control-shadow), 0 0 0 4px rgba(217, 72, 15, 0.28), 0 0 0 7px color-mix(in srgb, var(--panel-bg), transparent 10%);
+    box-shadow: var(--control-shadow), 0 0 0 4px var(--focus-halo), 0 0 0 7px color-mix(in srgb, var(--panel-bg), transparent 10%);
   }
 
   .selectionMenu {
