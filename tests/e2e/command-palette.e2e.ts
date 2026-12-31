@@ -213,6 +213,52 @@ test('history loads summaries on demand and inspects one snapshot without printi
   expect(requests).toEqual(['/api/history?limit=200', '/api/history/100']);
 });
 
+test('desktop title text stays aligned with Save at rest, on hover and on focus', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const { editor } = await newDraft(page);
+  const title = page.getByRole('textbox', { name: 'Label name', exact: true });
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  const checkAlignment = async (state: string) => {
+    const textLeft = await title.evaluate(input => {
+      const style = getComputedStyle(input);
+      return input.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+    });
+    const saveLeft = await save.evaluate(button => button.getBoundingClientRect().left);
+    expect.soft(Math.abs(textLeft - saveLeft), state).toBeLessThanOrEqual(1);
+  };
+
+  await editor.focus();
+  await page.mouse.move(0, 0);
+  await checkAlignment('rest');
+  await title.hover();
+  await checkAlignment('hover');
+  await page.mouse.move(0, 0);
+  await title.fill('Parcel');
+  await expect(title).toBeFocused();
+  await checkAlignment('focus');
+});
+
+test('selected scopes have small corners and results have a straight neutral 3px bar', async ({ page }) => {
+  const { editor, palette } = await newDraft(page);
+  await editor.press('Control+k');
+  const scopes = palette.getByRole('group', { name: 'Search scope' });
+  const selected = scopes.getByRole('button', { pressed: true });
+  await expect(selected).toHaveCSS('border-radius', '4px');
+  await scopes.getByRole('button', { name: 'Actions' }).click();
+  await expect(selected).toHaveAccessibleName('Actions');
+  await expect(selected).toHaveCSS('border-radius', '4px');
+
+  const result = palette.getByRole('option', { selected: true });
+  await expect(result).toHaveCSS('border-top-left-radius', '0px');
+  await expect(result).toHaveCSS('border-bottom-left-radius', '0px');
+  const foreground = await palette.evaluate(dialog => getComputedStyle(dialog).color);
+  const image = await result.evaluate(option => getComputedStyle(option).backgroundImage);
+  // Both stops must coincide for a sharp edge. Let the browser serialize the theme colors.
+  expect(image).toMatch(/^linear-gradient\((to right|90deg), /);
+  expect(image).toContain(`, ${foreground} 3px,`);
+  expect(image).toMatch(/ 3px\)$/);
+});
+
 test('desktop Search and theme controls align and share styling in both themes', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const search = page.getByRole('button', { name: 'Search commands and labels' });
@@ -254,7 +300,18 @@ test('desktop Search and theme controls align and share styling in both themes',
 test('mobile search fits the viewport and applies the selected theme', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 });
   const { palette } = await newDraft(page);
-  await page.getByRole('button', { name: 'Search commands and labels' }).click();
+  const trigger = page.getByRole('button', { name: 'Search commands and labels' });
+  const menu = page.getByRole('button', { name: 'Open saved labels menu' });
+  const title = page.getByRole('textbox', { name: 'Label name', exact: true });
+  await expect(menu).toBeVisible();
+  await expect(title).toBeVisible();
+  await expect(trigger).toBeInViewport({ ratio: 1 });
+  const searchLeft = await trigger.evaluate(button => button.getBoundingClientRect().left);
+  for (const control of [menu, title]) {
+    const right = await control.evaluate(el => el.getBoundingClientRect().right);
+    expect(right).toBeLessThanOrEqual(searchLeft);
+  }
+  await trigger.click();
   expect(await palette.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await palette.getByRole('button', { name: 'Actions' }).click();
   await palette.getByRole('option', { name: /Use dark theme/ }).click();
