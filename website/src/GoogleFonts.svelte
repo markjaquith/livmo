@@ -279,7 +279,7 @@
     margin: auto;
     padding: 0;
     width: min(64rem, 94vw);
-    height: min(42rem, 92dvh);
+    height: min(58.8rem, 92dvh);
     border: 1px solid var(--border);
     border-radius: 12px;
     color: var(--text-strong);
