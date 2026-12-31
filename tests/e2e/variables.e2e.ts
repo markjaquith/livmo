@@ -50,6 +50,16 @@ test('font size buttons stay put until the pointer leaves both the bar and label
   await expect(less).toBeDisabled();
   await size.fill('72');
   await expect(more).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(bar).toBeHidden();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 360, height: 760 });
+  await editor.fill('Mobile');
+  await editor.selectText();
+  await expect(bar).toBeVisible();
+  const mobile = (await bar.boundingBox())!;
+  expect(mobile.x).toBeGreaterThanOrEqual(0);
+  expect(mobile.x + mobile.width).toBeLessThanOrEqual(360);
 });
 
 test('formatting a filled variable affects only the selected occurrence', async ({ page }) => {

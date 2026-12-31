@@ -700,7 +700,7 @@
             },
             updateDelay: 80,
             options: {
-              onHide: releaseFormattingBar,
+              onHide: resetFormattingBar,
               placement: 'top',
               offset: 10,
               flip: true,
@@ -741,7 +741,7 @@
   });
 
   onDestroy(() => {
-    releaseFormattingBar();
+    resetFormattingBar();
     documentContext += 1;
     if (curlCopiedTimeout) window.clearTimeout(curlCopiedTimeout);
     clearApiAnimationTimeout();
@@ -860,9 +860,12 @@
   // Floating UI keeps updating inline coordinates while the pointer is over the
   // controls. Hold the visible position, then transition to its latest target.
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
-  function releaseFormattingBar() {
+  function resetFormattingBar() {
     clearTimeout(releaseTimer);
     bubbleMenuElement?.removeAttribute('data-pinned');
+    // Never animate from a previous selection's coordinates when reopening.
+    bubbleMenuElement?.style.removeProperty('left');
+    bubbleMenuElement?.style.removeProperty('top');
   }
 
   function holdFormattingBar() {
@@ -879,7 +882,7 @@
   function leaveFormattingArea() {
     // Allow crossing the gap between the label and the formatting bar.
     clearTimeout(releaseTimer);
-    releaseTimer = setTimeout(releaseFormattingBar, 120);
+    releaseTimer = setTimeout(() => bubbleMenuElement?.removeAttribute('data-pinned'), 120);
   }
 
   function setEditorTextFontSize(nextSize: number) {
